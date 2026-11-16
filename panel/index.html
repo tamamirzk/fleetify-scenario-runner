@@ -1,0 +1,1373 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleetify Runner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/panel.css">
+</head>
+<body>
+<div class="page"><div class="win">
+<header class="win-bar" id="bar"></header>
+<main id="view" class="win-body"></main>
+</div></div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script type="module">
+import { aksiKini, chipJalan, chipTiketDaftar, cincinTarget, durasiPanjang, esc, jamDetik, kartuLangkah, kerangkaRunner, langkahKini, lunakGagal, petaLangkah, relLangkah } from '/js/komponen.js'
+import { cekTerpilih, chipTabel, kartuCek, kartuLangkahHasil, kartuRingkasan, kartuRingkasanDb, kartuTransaksi, kerangkaLaporanDb, kerangkaLaporanUi, kotakMerah, LEBAR_PANEL_DB, langkahAwal, REL_HASIL, relHasil, saringTransaksi, subJudul, tabelTransaksi } from '/js/laporan.js'
+import { menuKecepatan, muatPilihan, rasioLaptop, simpanPilihan, teksKecepatan, teksSkala } from '/js/pilihan.js'
+import { aksiPintasan, dariEvent } from '/js/pintasan.js'
+import { alurLangkah, bagianLipat, bilahPutar, daftarPersona, halamanRingkasan, kartuPutar, kartuTerakhir, kepalaRingkasan } from '/js/ringkasan.js'
+import { isiKonfirmasi, lebihLama, ringkasHapus, teksByte } from '/js/riwayat.js'
+import { balik, bukaAktif, grupAktif, lipatSemua, muatSidebar, simpanSidebar, terbuka } from '/js/sidebar-ciut.js'
+import { chipFilter, daftarSkenario, kelompokModul, LABEL_FILTER, labelNilai, metaSkenario, nilaiFilter, papanSkenario, saringSkenario, sidebar, sidebarBawah } from '/js/skenario.js'
+import { perluGeser } from '/js/tata-letak.js'
+
+// ── Utilitas ───────────────────────────────────────────────────────────────
+const $ = (s, r = document) => r.querySelector(s)
+const ICON = {
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',
+  live: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM10 8.5v7l5.5-3.5z',
+  clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3 2',
+  up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
+  play: 'M8 5v14l11-7z',
+  laptop: 'M4 5h16v11H4zM2 19h20',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
+  out: 'M7 17L17 7M8 7h9v9',
+  full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  redo: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',
+  back: 'M15 5l-7 7 7 7',
+  sidebar: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 4v16',
+  playfill: 'M7 4l13 8-13 8z',
+  pause: 'M7 4h3v16H7zM14 4h3v16h-3z',
+  papan: 'M4 4h6v16H4zM14 4h6v10h-6z',
+  cari: 'M11 4.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM20 20l-4-4',
+}
+const svg = (k, s = 18, w = 1.8) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="${w ? 'none' : 'currentColor'}" stroke="${w ? 'currentColor' : 'none'}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[k]}"/></svg>`
+const jam = (iso) => (iso ? new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '')
+const tgl = (iso) => (iso ? new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
+const durasi = (ms) => {
+  if (ms == null) return ''
+  const s = Math.round(ms / 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+const dtk = (ms) => `${(ms / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} dtk`
+const kecil = (t) => (t ? t.charAt(0).toLowerCase() + t.slice(1) : '')
+const ACTIVE = ['menyiapkan', 'berjalan', 'jeda']
+const LABEL_JENIS = { bug: 'Bug aplikasi', skenario: 'Skenario salah', catatan: 'Catatan' }
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`)
+  return j
+}
+let toastT
+function toast(msg, bad) {
+  const t = $('#toast')
+  t.textContent = msg
+  t.className = `toast${bad ? ' bad' : ''}`
+  t.hidden = false
+  clearTimeout(toastT)
+  toastT = setTimeout(() => { t.hidden = true }, 3200)
+}
+async function salin(teks, label = 'Disalin') {
+  try { await navigator.clipboard.writeText(teks) } catch {
+    const ta = Object.assign(document.createElement('textarea'), { value: teks })
+    document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove()
+  }
+  toast(label)
+}
+
+// ── Keadaan ────────────────────────────────────────────────────────────────
+const S = { pilihRiwayat: new Set(), hariLama: 30, disk: null, tampilan: { ukuran: '1400x900', skala: 1, mutu: 'tajam' }, filter: {}, skView: 'daftar', skTab: 'skenario', sb: muatSidebar(localStorage), sbAwal: false, lipat: muatSidebar(localStorage).lipat, rinci: new Map(), project: null, modulAktif: null, halaman: 'skenario', peta: false, fokus: false, speedMenu: false, stopArm: 0, satuAksiSampai: 0, temuanInfo: null, cfg: null, files: [], run: null, antrean: [], logs: [], task: null, sel: null, q: '', detail: null, viewStep: null, jenis: 'bug', pausedByNote: false, frame: false, rasio: null, ai: null, startStep: 1, dataRun: '' }
+const route = () => (location.hash.replace(/^#\/?/, '') || '').split('/').map(decodeURIComponent)
+const runActive = () => !!S.run && ACTIVE.includes(S.run.status)
+
+function statusLast(l) {
+  if (!l) return { cls: 'dim', t: 'Belum diputar' }
+  if (l.status === 'selesai') return { cls: 'ok-t', t: `Lulus · ${jam(l.ended_at || l.started_at)}` }
+  if (l.status === 'gagal') return { cls: 'bad-t', t: l.failed_step ? `Gagal di langkah ${l.failed_step} · ${jam(l.ended_at)}` : `Gagal menyiapkan · ${jam(l.ended_at)}` }
+  if (l.status === 'dihentikan') return { cls: 'warn-t', t: `Dihentikan · ${jam(l.ended_at)}` }
+  return { cls: 'acc-t', t: l.status === 'jeda' ? 'Dijeda' : 'Berjalan' }
+}
+function curAksi(r) {
+  const cur = r?.current_step != null ? r.steps[r.current_step] : null
+  return cur && r.current_aksi != null ? cur.aksi[r.current_aksi] : null
+}
+function runStatusText(r) {
+  if (!r) return { cls: 'idle', t: 'Tidak ada jalan' }
+  switch (r.status) {
+    case 'menyiapkan': return { cls: 'run', t: 'Menyiapkan data' }
+    case 'siap': return { cls: 'idle', t: 'Data siap' }
+    case 'berjalan': return { cls: 'run', t: 'Berjalan' }
+    case 'jeda': { const ak = curAksi(r); return { cls: 'pause', t: ak ? `Dijeda sebelum ${kecil(ak.teks)}` : 'Dijeda' } }
+    case 'selesai': return { cls: 'ok', t: `Selesai · ${r.steps.filter((s) => s.status === 'lulus').length}/${r.steps.length} lulus` }
+    case 'gagal': {
+      const g = r.steps.find((s) => s.status === 'gagal')
+      return { cls: 'bad', t: g ? `Gagal di langkah ${g.n}` : 'Gagal menyiapkan data' }
+    }
+    case 'dihentikan': return { cls: 'idle', t: 'Dihentikan' }
+    case 'dibatalkan': return { cls: 'idle', t: 'Dibatalkan' }
+    default: return { cls: 'idle', t: r.status }
+  }
+}
+
+
+/** Origin web v2 lokal (tautan dokumen dari data jalan). */
+const webSasaran = () => S.cfg?.web_url ?? ''
+const labelSasaran = () => `Server v2 lokal · tenant ${S.cfg?.tenant ?? '?'}`
+/** Info sasaran untuk blok bawah sidebar (tetap: server v2 lokal dari .env). */
+const infoSasaran = () => (S.cfg ? { web: S.cfg.web_url, tenant: S.cfg.tenant, db: !!S.cfg.pemeriksaan, ui: !!S.cfg.pemeriksaan_ui } : null)
+
+// ── Tata letak aplikasi (sidebar) untuk Skenario, Ringkasan, Riwayat ───────────────────────
+/** Pasang sidebar + area utama (sekali), perbarui sidebar; kembalikan elemen utama. */
+function appMain(halaman) {
+  const win = document.querySelector('.win')
+  win.classList.add('sb-mode')
+  win.classList.remove('runner', 'lapor')
+  $('#bar').innerHTML = ''
+  if (!$('#app-main')) {
+    $('#view').innerHTML = `<div class="app${S.sb.ciut ? ' sb-ciut' : ''}"><button type="button" class="btn tb sb-laci-btn" id="sb-laci" aria-expanded="false" aria-controls="sb">${svg('list', 16)}Menu</button><div class="sb-latar" id="sb-latar" hidden></div><aside class="sb" id="sb" aria-label="Sidebar"><div id="sb-atas"></div>
+      ${sidebarBawah(infoSasaran(), S.sb.tutup)}</aside><main class="app-main" id="app-main"></main></div>`
+    // Grup buka-tutup, ciut/buka sidebar, laci ponsel: satu pendengar untuk seluruh sidebar.
+    $('#sb').addEventListener('click', (e) => {
+      const g = e.target.closest?.('[data-grup]')
+      if (g) { balikGrup(g.dataset.grup); return }
+      if (e.target.closest?.('#sb-ciut')) { if (layarSempit()) laci(false); else aturCiut(!S.sb.ciut); return }
+      if (layarSempit() && e.target.closest?.('a[href]')) laci(false)
+    })
+    $('#sb-laci').addEventListener('click', () => laci(true))
+    $('#sb-latar').addEventListener('click', () => laci(false))
+  }
+  renderSidebar(halaman)
+  return $('#app-main')
+}
+function renderSidebar(halaman = S.halaman) {
+  S.halaman = halaman
+  const el = $('#sb-atas')
+  if (!el) return
+  const modulAktif = halaman === 'skenario' ? S.modulAktif : null
+  // Saat halaman dimuat: grup yang memuat butir aktif dibuka (sekali; sesudahnya pilihan pengguna dihormati).
+  if (!S.sbAwal) { S.sbAwal = true; S.sb.tutup = bukaAktif(S.sb.tutup, grupAktif({ halaman, modulAktif })); simpanSidebar(localStorage, { tutup: S.sb.tutup }); sinkronGrup() }
+  el.innerHTML = sidebar({ halaman, project: S.project, modulAktif, jumlahSemua: S.files.length, jalanAktif: runActive(), tutup: S.sb.tutup, ciut: S.sb.ciut })
+  $('#sb-tambah-modul')?.addEventListener('click', () => modal('Tambah modul', `<p>Tiap modul berisi skenario uji untuk satu bagian aplikasi. Panel hanya membaca berkas skenario; modul baru muncul begitu skenario pertamanya ditulis:</p><div class="kartu-mono sk-perintah">bun run new &lt;modul&gt; &lt;slug&gt;</div><p class="dim">Nama tampilan dan urutan modul diatur di <code>src/core/project.ts</code>.</p>`))
+}
+
+const layarSempit = () => window.matchMedia('(max-width: 900px)').matches
+/** Samakan aria-expanded dan isi grup di DOM dengan S.sb.tutup (blok bawah tidak dirender ulang). */
+function sinkronGrup() {
+  for (const b of document.querySelectorAll('#sb [data-grup]')) {
+    const buka = terbuka(S.sb.tutup, b.dataset.grup)
+    b.setAttribute('aria-expanded', String(buka))
+    b.setAttribute('aria-label', `${(b.getAttribute('aria-label') ?? '').replace(/ \(tertutup\)$/, '')}${buka ? '' : ' (tertutup)'}`)
+  }
+  for (const el of document.querySelectorAll('#sb [data-isi]')) el.hidden = !terbuka(S.sb.tutup, el.dataset.isi)
+}
+function balikGrup(k) {
+  S.sb.tutup = balik(S.sb.tutup, k)
+  simpanSidebar(localStorage, { tutup: S.sb.tutup })
+  sinkronGrup()
+}
+/** Sidebar penuh ↔ rel ikon (desktop); diingat. */
+function aturCiut(ciut) {
+  S.sb.ciut = ciut
+  simpanSidebar(localStorage, { ciut })
+  document.querySelector('.app')?.classList.toggle('sb-ciut', ciut)
+  renderSidebar()
+  $('#sb-ciut')?.focus()
+}
+/** Ponsel: sidebar sebagai laci yang dibuka-tutup. */
+function laci(buka) {
+  const app = document.querySelector('.app')
+  if (!app || app.classList.contains('laci-buka') === buka) return
+  app.classList.toggle('laci-buka', buka)
+  $('#sb-latar').hidden = !buka
+  $('#sb-laci').setAttribute('aria-expanded', String(buka))
+  if (buka) $('#sb a[href], #sb button')?.focus()
+  else $('#sb-laci')?.focus({ preventScroll: true })
+}
+
+// ── Menu melayang & modal ──────────────────────────────────────────────────
+function tutupMenu() { $('#sr-menu')?.remove() }
+function bukaMenu(anchor, html, pasang) {
+  tutupMenu()
+  const box = anchor.getBoundingClientRect()
+  const m = document.createElement('div')
+  m.id = 'sr-menu'
+  m.className = 'rn-menu glass'
+  m.setAttribute('role', 'menu')
+  m.innerHTML = html
+  document.body.append(m)
+  const lebar = m.offsetWidth
+  m.style.position = 'fixed'
+  m.style.left = `${Math.max(8, Math.min(box.left, innerWidth - lebar - 8))}px`
+  m.style.top = `${box.bottom + 6}px`
+  pasang(m)
+  m.querySelector('button')?.focus()
+}
+document.addEventListener('click', (e) => { if ($('#sr-menu') && !e.target.closest?.('#sr-menu, [data-menu-anchor]')) tutupMenu() })
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { tutupMenu(); $('#sr-modal')?.remove(); if (document.querySelector('.app.laci-buka')) laci(false) } })
+function modal(judul, isi) {
+  $('#sr-modal')?.remove()
+  const m = document.createElement('div')
+  m.id = 'sr-modal'
+  m.className = 'sk-modal-latar'
+  m.innerHTML = `<div class="sk-modal glass" role="dialog" aria-modal="true" aria-label="${esc(judul)}"><div class="sk-modal-hd"><b>${esc(judul)}</b><button type="button" class="btn icon" aria-label="Tutup" id="sr-modal-x">×</button></div><div class="sk-modal-isi">${isi}</div></div>`
+  m.addEventListener('click', (e) => { if (e.target === m) m.remove() })
+  document.body.append(m)
+  $('#sr-modal-x').onclick = () => m.remove()
+  $('#sr-modal-x').focus()
+  return m
+}
+
+// ── Layar Manajemen skenario: Project › Modul › Skenario ──────────────────────
+async function renderSkenario() {
+  const [r, a, b] = route()
+  S.modulAktif = r === 'modul' || r === 'task' ? a : null
+  void b
+  if (!S.project) { try { S.project = (await api('/api/project')).projects[0] } catch { S.project = null } }
+  const main = appMain('skenario')
+  const proj = S.project
+  const modulList = proj?.modul ?? []
+  const nm = S.modulAktif ? (modulList.find((m) => m.id === S.modulAktif)?.nama ?? S.modulAktif) : 'Semua modul'
+  const files = saringSkenario(S.files, { filter: S.filter, modul: S.modulAktif, q: S.q })
+  const chips = Object.entries(S.filter).filter(([, v]) => v?.length).map(([j, v]) => chipFilter(j, v)).join('')
+  const sisaFilter = Object.keys(LABEL_FILTER).filter((j) => !S.filter[j]?.length)
+  main.innerHTML = `
+    <header class="sk-hd"><div><div class="sk-crumb">${esc(proj?.nama ?? 'Project')} › ${esc(nm)}</div><h1>Skenario</h1></div>
+      <div class="sk-hd-aksi"><div class="pill" role="group" aria-label="Tampilan">
+        <button type="button" data-view="daftar" aria-pressed="${S.skView === 'daftar'}" aria-label="Daftar" title="Daftar">${svg('list', 16)}</button>
+        <button type="button" data-view="papan" aria-pressed="${S.skView === 'papan'}" aria-label="Papan" title="Papan">${svg('papan', 16)}</button></div>
+        <button type="button" class="btn tb utama-tb" id="sk-baru">+ Skenario baru</button></div></header>
+    <div class="sk-tabs" role="tablist" aria-label="Bagian">
+      <button type="button" role="tab" data-tab="skenario" aria-selected="${S.skTab === 'skenario'}">Skenario</button>
+      <button type="button" role="tab" data-tab="rencana" aria-selected="${S.skTab === 'rencana'}">Rencana uji</button>
+      <button type="button" role="tab" aria-disabled="true" disabled title="Plane/Jira lewat MCP belum tersedia">Tugas terkait <small>belum tersedia</small></button></div>
+    <div class="sk-filter"><label class="sk-cari">${svg('cari', 15)}<span class="sr">Cari</span><input id="sk-q" type="search" placeholder="Cari skenario atau tiket" autocomplete="off" value="${esc(S.q)}"></label>
+      ${chips}${sisaFilter.length ? `<button type="button" class="btn icon sk-tambah-f" id="sk-tambah-f" data-menu-anchor aria-label="Tambah filter" title="Tambah filter">+</button>` : ''}
+      <span class="sk-jumlah">${files.length} skenario</span></div>
+    <div id="sk-isi"></div>
+    <section class="sk-ai" id="ai-tile" hidden></section>`
+  const isi = $('#sk-isi')
+  if (S.skTab === 'rencana') renderRencana(isi, files)
+  else if (S.skView === 'papan') isi.innerHTML = papanSkenario(files)
+  else isi.innerHTML = daftarSkenario(kelompokModul(files, modulList), { lipat: S.lipat, aktif: runActive() })
+  wireSkenario(main, modulList)
+  renderAi()
+}
+
+function wireSkenario(main, modulList) {
+  const q = $('#sk-q')
+  q.addEventListener('input', (e) => { S.q = e.target.value; const pos = e.target.selectionStart; renderSkenario().then(() => { const x = $('#sk-q'); x?.focus(); x?.setSelectionRange(pos, pos) }) })
+  for (const b of main.querySelectorAll('[data-view]')) b.onclick = () => { S.skView = b.dataset.view; S.skTab = 'skenario'; renderSkenario() }
+  for (const b of main.querySelectorAll('[data-tab]')) b.onclick = () => { S.skTab = b.dataset.tab; renderSkenario() }
+  for (const b of main.querySelectorAll('[data-lipat]')) b.onclick = () => { const k = b.dataset.lipat; if (S.lipat.has(k)) S.lipat.delete(k); else S.lipat.add(k); simpanSidebar(localStorage, { lipat: S.lipat }); renderSkenario().then(() => main.querySelector(`[data-lipat="${CSS.escape(k)}"]`)?.focus()) }
+  for (const b of main.querySelectorAll('[data-lipat-semua]')) b.onclick = () => { S.lipat = lipatSemua(modulList.map((m) => m.id), b.dataset.lipatSemua === 'tutup'); simpanSidebar(localStorage, { lipat: S.lipat }); renderSkenario().then(() => main.querySelector('[data-lipat-semua]')?.focus()) }
+  for (const b of main.querySelectorAll('[data-fhapus]')) b.onclick = () => { delete S.filter[b.dataset.fhapus]; renderSkenario() }
+  for (const b of main.querySelectorAll('[data-fbuka]')) { b.setAttribute('data-menu-anchor', ''); b.onclick = () => menuNilaiFilter(b, b.dataset.fbuka) }
+  $('#sk-tambah-f')?.addEventListener('click', (e) => {
+    const sisa = Object.keys(LABEL_FILTER).filter((j) => !S.filter[j]?.length)
+    bukaMenu(e.currentTarget, sisa.map((j) => `<button type="button" role="menuitem" data-fjenis="${j}">${esc(LABEL_FILTER[j])}</button>`).join(''), (m) => {
+      for (const x of m.querySelectorAll('[data-fjenis]')) x.onclick = () => { const anchor = $('#sk-tambah-f'); menuNilaiFilter(anchor, x.dataset.fjenis) }
+    })
+  })
+  for (const b of main.querySelectorAll('[data-sunting]')) b.onclick = () => api('/api/open', { slug: b.dataset.sunting }).then(() => toast('Dibuka di editor'), (e) => toast(e.message, true))
+  for (const b of main.querySelectorAll('[data-lainnya]')) { b.setAttribute('data-menu-anchor', ''); b.onclick = () => menuLainnya(b, b.dataset.lainnya) }
+  for (const b of main.querySelectorAll('[data-putar-semua]')) b.onclick = () => putarSemua(b.dataset.putarSemua)
+  $('#sk-baru').onclick = () => modal('Skenario baru', `<p>Skenario adalah berkas JSON di <code>scenarios/&lt;modul&gt;/&lt;slug&gt;.json</code> yang ditulis AI atau developer; panel hanya membaca dan memutarnya. Buat kerangka:</p><div class="kartu-mono sk-perintah">bun run new ${esc(S.modulAktif ?? '<modul>')} &lt;slug&gt; [FMS-123]</div><p class="dim">Format: <code>docs/SKEMA-SKENARIO.md</code> · alur menulis: <code>docs/MENULIS-SKENARIO.md</code>. Berkas baru muncul otomatis di daftar. Draf skenario dari tiket (Plane/Jira) belum tersedia.</p><div class="lp-aksi"><button type="button" class="btn tb utama-tb" id="sk-salin-new">Salin perintah</button></div>`)
+    .querySelector('#sk-salin-new').addEventListener('click', () => salin(`bun run new ${S.modulAktif ?? '<modul>'} <slug>`, 'Perintah disalin'))
+  void modulList
+}
+
+function menuNilaiFilter(anchor, jenis) {
+  const nilai = nilaiFilter(jenis, S.files)
+  const pilih = new Set(S.filter[jenis] ?? [])
+  bukaMenu(anchor, `<div class="sk-menu-hd">${esc(LABEL_FILTER[jenis])} · salah satu</div>${nilai.map((v) => `<button type="button" role="menuitemcheckbox" aria-checked="${pilih.has(v)}" data-fnilai="${esc(v)}"><span class="sk-cek" aria-hidden="true">${pilih.has(v) ? '✓' : ''}</span>${esc(labelNilai(jenis, v))}</button>`).join('')}`, (m) => {
+    for (const x of m.querySelectorAll('[data-fnilai]')) x.onclick = () => {
+      const v = x.dataset.fnilai
+      if (pilih.has(v)) pilih.delete(v); else pilih.add(v)
+      S.filter[jenis] = [...pilih]
+      x.setAttribute('aria-checked', String(pilih.has(v)))
+      x.querySelector('.sk-cek').textContent = pilih.has(v) ? '✓' : ''
+      renderSkenario().then(() => {
+        const a = document.querySelector(`[data-fbuka="${jenis}"]`)
+        if ($('#sr-menu') && a) { const box = a.getBoundingClientRect(); Object.assign($('#sr-menu').style, { left: `${box.left}px`, top: `${box.bottom + 6}px` }) }
+      })
+    }
+  })
+}
+
+function menuLainnya(anchor, slug) {
+  const f = S.files.find((x) => x.slug === slug)
+  if (!f) return
+  const item = (k, l, dis = false) => `<button type="button" role="menuitem" data-m="${k}" ${dis ? 'disabled' : ''}>${l}</button>`
+  bukaMenu(anchor, [item('ringkasan', 'Ringkasan sebelum putar', !f.valid), item('laporan', 'Laporan terakhir', !f.last?.started_at), item('riwayat', 'Jalan terakhir di Riwayat', !f.last), item('json', 'Pratinjau JSON'), item('path', 'Salin path')].join(''), (m) => {
+    for (const x of m.querySelectorAll('[data-m]')) x.onclick = async () => {
+      tutupMenu()
+      const k = x.dataset.m
+      if (k === 'ringkasan') location.hash = `#/ringkasan/${slug}`
+      else if (k === 'laporan') location.hash = `#/laporan/${f.last.run_id}`
+      else if (k === 'riwayat') location.hash = `#/riwayat/${f.last.run_id}`
+      else if (k === 'path') salin(f.path, 'Path disalin')
+      else if (k === 'json') {
+        try {
+          const d = await api(`/api/scenarios/${encodeURIComponent(slug)}`)
+          const m2 = modal(`${slug}.json`, previewTile(d))
+          m2.querySelector('#btn-open')?.addEventListener('click', () => api('/api/open', { slug }).then(() => toast('Dibuka di editor'), (e) => toast(e.message, true)))
+          m2.querySelector('#btn-copy')?.addEventListener('click', () => salin(d.path, 'Path disalin'))
+        } catch (e) { toast(e.message, true) }
+      }
+    }
+  })
+}
+
+async function putarSemua(modul) {
+  try { await api('/api/queue', { task: modul, speed: kecepatan() }); location.hash = '#/jalan' } catch (e) { toast(e.message, true) }
+}
+
+/** Rencana uji: langkah, Harus terlihat, jumlah cek dan pernyataan data per skenario yang tersaring. */
+async function renderRencana(el, files) {
+  el.innerHTML = '<div class="empty">Memuat rencana uji…</div>'
+  const valid = files.filter((f) => f.valid)
+  await Promise.all(valid.filter((f) => !S.rinci.has(f.slug)).map((f) => api(`/api/scenarios/${encodeURIComponent(f.slug)}`).then((d) => S.rinci.set(f.slug, d), () => {})))
+  if (S.skTab !== 'rencana' || !$('#sk-isi')) return
+  el.innerHTML = valid.length ? valid.map((f) => {
+    const d = S.rinci.get(f.slug)?.detail
+    if (!d) return ''
+    return `<section class="sk-rencana"><div class="sk-rencana-hd"><a href="#/ringkasan/${esc(f.slug)}"><b>${esc(d.judul)}</b></a><span class="dim">${d.steps.length} langkah · ${esc(d.estimasi)} · <span class="sk-slug">${esc(f.slug)}</span></span></div>
+      <ol>${d.langkah.map((l, i) => `<li><span class="sk-rl-j">${esc(l.judul)}</span><span class="dim">Harus terlihat: ${esc(l.harusTerlihat)}</span><span class="sk-rl-n">${[l.cek?.length ? `${l.cek.length} cek` : '', l.pernyataanData?.length ? `${l.pernyataanData.length} pernyataan data` : '', d.steps[i]?.belakang ? 'di belakang layar' : ''].filter(Boolean).join(' · ')}</span></li>`).join('')}</ol></section>`
+  }).join('') : '<div class="empty">Tidak ada skenario valid yang cocok dengan saringan.</div>'
+}
+
+function previewTile(f) {
+  const lines = (f.raw ?? '').split('\n')
+  const errLines = new Set(f.masalah.map((m) => Number(String(m.path).match(/^baris (\d+)/)?.[1])).filter(Boolean))
+  return `<section class="tile" aria-labelledby="h-prev">
+    <div class="thead"><h2 id="h-prev">${esc(f.slug)}.json</h2><span class="chip ${f.valid ? 'ok' : 'bad'}">${f.valid ? 'Skema valid' : `Skema tidak valid · ${f.masalah.length}`}</span></div>
+    ${f.valid ? '' : `<div class="problems" role="alert">${f.masalah.slice(0, 8).map((m) => `<div>${m.path ? `<code>${esc(m.path)}</code> ` : ''}${esc(m.message)}</div>`).join('')}${f.masalah.length > 8 ? `<div class="dim">… ${f.masalah.length - 8} masalah lagi (bun run check:scenarios)</div>` : ''}</div>`}
+    <div class="codebox" tabindex="0" aria-label="Isi berkas JSON">${lines.map((l, i) => `<div class="ln${errLines.has(i + 1) ? ' err' : ''}"><i>${i + 1}</i><span>${esc(l)}</span></div>`).join('')}</div>
+    <div class="row" style="gap:8px"><button class="btn" type="button" id="btn-open">Buka di editor</button><button class="btn" type="button" id="btn-copy">Salin path</button></div>
+  </section>`
+}
+async function renderAi() {
+  const tile = $('#ai-tile')
+  if (!tile) return
+  try { S.ai = await api(`/api/catatan-ai${S.modulAktif ? `?task=${encodeURIComponent(S.modulAktif)}` : ''}`) } catch { S.ai = { items: [], teks: '' } }
+  const it = S.ai.items
+  if (!$('#ai-tile')) return
+  tile.hidden = !it.length
+  tile.innerHTML = it.length ? `<details><summary><b>Catatan untuk AI</b> <span class="dim">· ${it.length} temuan “Skenario salah” untuk versi berkas yang sekarang</span></summary>
+    ${it.slice(0, 6).map((c) => `<div class="inner"><div style="font-size:13px;line-height:1.45">${esc(c.note)}</div><div style="margin-top:4px;font-size:12px" class="dim">${esc(c.slug)}.json${c.step_n ? ` · langkah ${c.step_n}` : ''} · ${esc(jam(c.at))}</div></div>`).join('')}
+    <div><button class="btn tb utama-tb" type="button" id="btn-ai">Salin sebagai instruksi untuk AI</button></div></details>` : ''
+  $('#btn-ai')?.addEventListener('click', () => salin(S.ai.teks, 'Instruksi untuk AI disalin'))
+}
+
+// ── Layar ringkasan ────────────────────────────────────────────────────────
+async function renderRingkasan(slug) {
+  if (!S.detail || S.detail.slug !== slug) {
+    appMain('skenario').innerHTML = '<div class="empty">Memuat ringkasan…</div>'
+    try { S.detail = await api(`/api/scenarios/${encodeURIComponent(slug)}`) } catch (e) { appMain('skenario').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return }
+    S.startStep = 1
+    S.dataRun = ''
+  }
+  const f = S.detail
+  if (!f.valid) {
+    appMain('skenario').innerHTML = `<div class="titlerow"><div class="titlebox"><div class="ctx">modul ${esc(f.task)} · <code>${esc(f.slug)}.json</code></div><div class="titleline"><h1>${esc(f.slug)}</h1><span class="status bad">Skema tidak valid</span></div></div></div><div class="row"><div class="col" style="flex:1">${previewTile(f)}</div></div>`
+    return
+  }
+  const d = f.detail
+  const st = d.steps[S.startStep - 1]
+  const butuhData = S.startStep > 1 && !st?.reach
+  const run = S.run && S.run.scenario === slug && ['menyiapkan', 'siap', 'gagal'].includes(S.run.status) && !S.run.started_at ? S.run : null
+  const docs = (run?.data?.docs ?? []).map((x) => `<a href="${esc(webSasaran() + x.url)}" target="_blank" rel="noopener"><b>${esc(x.label)}</b><code>${esc(x.nomor)}</code></a>`).join('')
+  const nonaktif = runActive() || (butuhData && !S.dataRun)
+  const ket = `${d.siapkan.length ? `${d.siapkan.length} aksi penyiapan data` : 'tanpa data tambahan'} · mulai di langkah ${S.startStep}`
+  const pengecualian = (d.pengecualian ?? []).map((x) => `Pengecualian ${x.aturan}: ${x.alasan}`)
+  appMain('skenario').innerHTML = halamanRingkasan({
+    kepala: kepalaRingkasan(f, d, { namaModul: S.project?.modul?.find((m) => m.id === f.task)?.nama, chipTiket: chipTiketDaftar(d.tiket ?? []) }),
+    tujuan: d.tujuan,
+    alur: alurLangkah(d.steps, { startStep: S.startStep, persona: d.persona }),
+    persona: daftarPersona(d.persona, d.steps),
+    lipat: [bagianLipat('Data yang disiapkan', d.data), bagianLipat('Prasyarat', d.prasyarat), bagianLipat('Setelan yang diubah', d.setelan), bagianLipat('Catatan', [...d.catatan, ...pengecualian])].join(''),
+    kartu: kartuPutar({
+      sasaran: labelSasaran(),
+      run,
+      startStep: S.startStep,
+      butuhData,
+      dataRun: S.dataRun,
+      jumpRuns: st?.jump_runs ?? [],
+      aktifLain: runActive(),
+      headed: !!S.cfg?.headed,
+      kecepatan: kecepatan(),
+      jeda: !!S.jedaTiapLangkah,
+      tampilan: S.tampilan,
+      siapkan: d.siapkan.length,
+      logTerakhir: S.logs.at(-1) ?? '',
+      docs,
+    }),
+    terakhir: kartuTerakhir(f, metaSkenario(f)),
+    bilah: bilahPutar({ run, startStep: S.startStep, nonaktif, ket: runActive() && !run ? 'Masih ada jalan aktif.' : ket }),
+  })
+  for (const b of document.querySelectorAll('[data-aksi-putar]')) b.onclick = () => $(b.dataset.aksiPutar === 'play' ? '#btn-play' : '#btn-prep')?.click()
+  for (const b of document.querySelectorAll('#app-main [data-sunting]')) b.onclick = () => api('/api/open', { slug: b.dataset.sunting }).then(() => toast('Dibuka di editor'), (e) => toast(e.message, true))
+  for (const r of document.querySelectorAll('input[name=start]')) r.onchange = () => { S.startStep = Number(r.value); S.dataRun = ''; renderRingkasan(slug) }
+  $('#datarun')?.addEventListener('change', (e) => { S.dataRun = e.target.value; renderRingkasan(slug) })
+  $('#tempo-kec')?.addEventListener('change', (e) => { simpanPilihan(localStorage, { kecepatan: Number(e.target.value) }); toast(`Kecepatan jalan berikutnya: ${teksSpeed(Number(e.target.value))}`) })
+  $('#tempo-jeda')?.addEventListener('change', (e) => aturJedaTiapLangkah(e.target.checked))
+  $('#tampil-jendela')?.addEventListener('change', (e) => aturJendela(e.target.checked).then(() => renderRingkasan(slug)))
+  $('#tampilan-ukuran')?.addEventListener('change', (e) => aturTampilan(e.target.value, S.tampilan.skala).then(() => renderRingkasan(slug)))
+  $('#tampilan-skala')?.addEventListener('change', (e) => aturTampilan(S.tampilan.ukuran, Number(e.target.value)).then(() => renderRingkasan(slug)))
+  $('#tampilan-mutu')?.addEventListener('change', (e) => aturMutu(e.target.value))
+  $('#btn-prep')?.addEventListener('click', async () => {
+    try { await api('/api/prepare', { scenario: slug, from_run: butuhData ? S.dataRun : undefined, speed: kecepatan() }) } catch (e) { toast(e.message, true) }
+  })
+  $('#btn-play')?.addEventListener('click', async () => {
+    try { await api('/api/start', { from_step: S.startStep }); location.hash = '#/jalan' } catch (e) { toast(e.message, true) }
+  })
+  $('#btn-cancel')?.addEventListener('click', () => api('/api/stop', {}).catch(() => {}))
+}
+
+/** Tuas "Tampilkan jendela browser" (jalan berikutnya): diingat peramban dan dikirim ke server. */
+async function aturJendela(tampil) {
+  simpanPilihan(localStorage, { jendela: tampil })
+  try {
+    const r = await api('/api/jendela', { tampil })
+    S.cfg.headed = r.headed
+    toast(tampil ? 'Jendela browser tampil di jalan berikutnya' : 'Tanpa jendela browser: tonton di layar Runner')
+  } catch (e) { toast(e.message, true) }
+}
+
+/** Tampilan aplikasi untuk jalan berikutnya: diingat peramban dan dikirim ke server. */
+async function aturTampilan(ukuran, skala) {
+  S.tampilan = { ...S.tampilan, ukuran, skala }
+  simpanPilihan(localStorage, { ukuran, skala })
+  try { await api('/api/tampilan', S.tampilan); toast(`Tampilan aplikasi jalan berikutnya: ${ukuran.replace('x', '×')} · ${teksSkala(skala)}`) } catch (e) { toast(e.message, true) }
+}
+
+/** Mutu tampilan langsung: berlaku seketika (juga jalan yang sedang diputar); screenshot tidak berubah. */
+async function aturMutu(mutu) {
+  S.tampilan = { ...S.tampilan, mutu }
+  simpanPilihan(localStorage, { mutu })
+  try { await api('/api/tampilan', S.tampilan); toast(`Mutu tampilan langsung: ${mutu === 'tajam' ? 'tajam' : 'hemat (perilaku lama)'}`) } catch (e) { toast(e.message, true) }
+}
+
+async function replay(runId, step, slug) {
+  try {
+    const d = await api(`/api/scenarios/${encodeURIComponent(slug)}`)
+    const s = d.detail?.steps[step - 1]
+    // Pakai data jalan itu bila ia berhenti tepat sebelum langkah ini; selain itu data segar + capai.
+    const pakaiData = s?.jump_runs.includes(runId) || !s?.reach
+    await api('/api/prepare', { scenario: slug, from_run: pakaiData ? runId : undefined, autostart_step: step, speed: kecepatan() })
+    location.hash = '#/jalan'
+  } catch (e) { toast(e.message, true) }
+}
+
+// ── Layar jalan: toolbar kendali, rel/peta langkah, screenshot besar, kartu deskripsi ─────
+let liveSrc = null
+function openLive() {
+  if (liveSrc) return
+  liveSrc = new EventSource('/live')
+  liveSrc.addEventListener('frame', (e) => {
+    const img = $('#live-img')
+    if (!img) return
+    img.src = `data:image/jpeg;base64,${e.data}`
+    amatiLayar()
+    if (!S.frame) { S.frame = true; renderJalanShot() }
+  })
+}
+function closeLive() { liveSrc?.close(); liveSrc = null; amatLayar?.disconnect(); amatLayar = null }
+
+/**
+ * Mutu Tajam: lapor ukuran area tampil (CSS px) × devicePixelRatio ke server supaya bingkai screencast
+ * tidak lebih kecil daripada yang ditampilkan (dan tidak lebih besar dari perlu). Ditunda 400 ms.
+ */
+let amatLayar = null
+let layarTerlapor = ''
+let tundaLayar = 0
+function laporLayar() {
+  const el = $('#rn-shot')
+  if (!el) return
+  const b = el.getBoundingClientRect()
+  if (b.width < 50 || b.height < 50) return
+  const l = { w: Math.round(b.width), h: Math.round(b.height), dpr: window.devicePixelRatio || 1 }
+  const k = `${l.w}x${l.h}@${l.dpr}`
+  if (k === layarTerlapor) return
+  layarTerlapor = k
+  api('/api/layar-panel', l).catch(() => { layarTerlapor = '' })
+}
+let layarDiamati = null
+function amatiLayar() {
+  const el = $('#rn-shot')
+  if (!el || (amatLayar && layarDiamati === el)) return
+  amatLayar?.disconnect()
+  layarDiamati = el
+  amatLayar = new ResizeObserver(() => { clearTimeout(tundaLayar); tundaLayar = setTimeout(laporLayar, 400) })
+  amatLayar.observe(el)
+}
+
+/** Tautan laporan satu jalan. */
+const hrefLaporan = (runId) => `#/laporan/${runId}`
+/** Kecepatan untuk jalan baru: pilihan terakhir yang diingat (localStorage), bawaan 1×. */
+const kecepatan = () => muatPilihan(localStorage).kecepatan
+const teksSpeed = teksKecepatan
+
+function renderJalan() {
+  document.querySelector('.win')?.classList.add('runner')
+  if (!$('#rn')) {
+    $('#view').innerHTML = kerangkaRunner()
+    $('#temuan').addEventListener('focus', pauseForNote)
+    $('#temuan-jenis').addEventListener('change', (e) => { S.jenis = e.target.value })
+    $('#temuan-jenis').value = S.jenis
+    openLive()
+  }
+  renderJalanBar()
+  renderJalanShot()
+  renderJalanRel()
+  renderJalanSide()
+  renderNoteInfo()
+}
+
+function renderJalanBar() {
+  const r = S.run
+  const bar = $('#bar')
+  const kembali = `<a class="btn icon" href="#/" aria-label="Kembali ke daftar skenario" title="Daftar skenario">${svg('back', 16)}</a>`
+  const toggle = `<button type="button" class="btn icon" id="b-peta" aria-label="Buka atau tutup peta langkah" aria-pressed="${S.peta}" title="Peta langkah ( [ )" ${r?.steps?.length ? '' : 'disabled'}>${svg('sidebar', 16)}</button>`
+  const fokus = `<button type="button" class="btn tb" id="b-fokus" aria-pressed="${S.fokus}">${svg('full', 14, 2)}Fokus layar <kbd>F</kbd></button>`
+  if (!r) {
+    bar.innerHTML = `${kembali}<div class="bar-title"><b>Belum ada jalan</b><span>${esc(labelSasaran())}</span></div><div class="bar-end">${fokus}</div>`
+    wireJalanBar()
+    return
+  }
+  const cur = langkahKini(r)
+  const n = r.steps.length
+  const st = {
+    menyiapkan: ['', 'Menyiapkan data lewat API…'],
+    siap: ['', 'Data siap · tekan Putar'],
+    berjalan: ['', `Berjalan · langkah ${cur?.n ?? 1} dari ${n}`],
+    jeda: ['warn-t', `Dijeda · langkah ${cur?.n ?? 1} dari ${n}`],
+    gagal: ['bad-t', cur?.status === 'gagal' ? `Gagal · langkah ${cur.n} dari ${n}` : 'Gagal menyiapkan data'],
+    selesai: lunakGagal(r) ? ['warn-t', `Selesai dengan catatan · ${lunakGagal(r)} cek lunak tidak terpenuhi · ${durasiPanjang(r.duration_ms)}`] : ['ok-t', `Selesai · ${r.steps.filter((s) => s.status === 'lulus').length} dari ${n} lulus · ${durasiPanjang(r.duration_ms)}`],
+    dihentikan: ['', `Dihentikan${cur && r.started_at ? ` · langkah ${cur.n} dari ${n}` : ''}`],
+    dibatalkan: ['', 'Dibatalkan'],
+  }[r.status] ?? ['', r.status]
+  const aktif = ['berjalan', 'jeda'].includes(r.status)
+  let pil = ''
+  if (aktif || r.status === 'menyiapkan') {
+    const yakin = S.stopArm > Date.now()
+    pil = `<div class="pill kendali" role="group" aria-label="Kendali jalan">
+      <button type="button" class="utama" id="c-pause" ${aktif ? '' : 'disabled'}>${r.status === 'jeda' ? `${svg('playfill', 11, 0)}Lanjut` : r.status === 'menyiapkan' ? 'Menyiapkan…' : `${svg('pause', 11, 0)}Jeda`}</button>
+      <button type="button" id="c-step" ${aktif ? '' : 'disabled'} title="Satu aksi (→)">Satu aksi</button>
+      <button type="button" class="stop${yakin ? ' yakin' : ''}" id="c-stop" title="Hentikan (butuh klik, tanpa pintasan)">${yakin ? 'Yakin hentikan?' : 'Hentikan'}</button>
+    </div>
+    ${tombolKecepatan(r)}`
+  } else if (r.status === 'siap') {
+    const from = S.detail?.slug === r.scenario ? S.startStep : 1
+    pil = `<div class="pill kendali" role="group" aria-label="Kendali jalan"><button type="button" class="utama" id="c-play">${svg('playfill', 11, 0)}Putar dari langkah ${from}</button><button type="button" id="c-cancel">Batal</button></div>${tombolKecepatan(r)}`
+  } else {
+    const g = r.steps.find((s) => s.status === 'gagal' || s.status === 'dihentikan')
+    const fromN = r.started_at ? g?.n : null
+    const ulang = fromN && fromN > 1 ? `<button type="button" class="utama" id="e-replay">${svg('redo', 13)}Ulang dari langkah ${fromN}</button>` : ''
+    const lap = r.started_at ? `<a class="${ulang ? '' : 'utama'}" href="${hrefLaporan(r.run_id)}" aria-current="${ulang ? 'false' : 'true'}">Lihat laporan</a>` : ''
+    pil = `<div class="pill kendali" role="group" aria-label="Setelah jalan">${ulang}${lap}<button type="button" id="e-again">${svg('play', 12, 2)}${r.status === 'selesai' ? 'Putar lagi' : 'Putar dari awal'}</button></div>`
+  }
+  // Antrean "Putar semua": skenario k dari n + nama berikutnya.
+  const total = S.antreanTotal ?? 0
+  const antre = total > 1 ? ` · skenario ${total - S.antrean.length} dari ${total}${S.antrean[0] ? ` · berikutnya: ${S.files.find((f) => f.slug === S.antrean[0])?.title ?? S.antrean[0]}` : ''}` : ''
+  bar.innerHTML = `${kembali}${toggle}<div class="bar-title"><b>${esc(r.title)}</b><span class="${st[0]}">${esc(st[1] + antre)}</span></div><div class="bar-mid">${pil}</div><div class="bar-end">${fokus}</div>`
+  wireJalanBar()
+}
+
+function wireJalanBar() {
+  const r = S.run
+  $('#b-peta')?.addEventListener('click', () => togglePeta())
+  $('#b-fokus')?.addEventListener('click', () => toggleFokus())
+  $('#c-pause')?.addEventListener('click', togglePause)
+  $('#c-step')?.addEventListener('click', stepOne)
+  $('#c-stop')?.addEventListener('click', stopRun)
+  $('#c-speed')?.addEventListener('click', (e) => { e.stopPropagation(); S.speedMenu = !S.speedMenu; renderSpeedMenu() })
+  $('#c-play')?.addEventListener('click', async () => {
+    const from = S.detail?.slug === r.scenario ? S.startStep : 1
+    try { await api('/api/start', { from_step: from }) } catch (e) { toast(e.message, true) }
+  })
+  $('#c-cancel')?.addEventListener('click', () => api('/api/stop', {}).catch(() => {}))
+  if (r) {
+    const g = r.steps.find((s) => s.status === 'gagal' || s.status === 'dihentikan')
+    $('#e-replay')?.addEventListener('click', () => replay(r.run_id, g?.n, r.scenario))
+    $('#e-again')?.addEventListener('click', () => api('/api/prepare', { scenario: r.scenario, autostart_step: 1, speed: kecepatan() }).catch((e) => toast(e.message, true)))
+  }
+  renderSpeedMenu()
+}
+
+/** Tombol kecepatan di toolbar; " · jeda" bila "Jeda tiap langkah" nyala. */
+function tombolKecepatan(r) {
+  const jeda = !!S.jedaTiapLangkah
+  return `<button type="button" class="btn tb" id="c-speed" aria-label="Kecepatan ${teksSpeed(r.speed ?? 1)}${jeda ? ', jeda tiap langkah nyala' : ''}" aria-haspopup="menu" aria-expanded="${S.speedMenu}" title="Kecepatan dan jeda tiap langkah">${teksSpeed(r.speed ?? 1)}${jeda ? ' <span class="dim">· jeda</span>' : ''}</button>`
+}
+
+function renderSpeedMenu() {
+  $('#rn-speed')?.remove()
+  const b = $('#c-speed')
+  if (!S.speedMenu || !b || !S.run) return
+  b.setAttribute('aria-expanded', 'true')
+  const box = b.getBoundingClientRect()
+  const win = document.querySelector('.win').getBoundingClientRect()
+  const m = document.createElement('div')
+  m.id = 'rn-speed'
+  m.className = 'rn-menu glass'
+  m.setAttribute('role', 'menu')
+  m.style.left = `${box.left - win.left}px`
+  m.style.top = `${box.bottom - win.top + 6}px`
+  const tj = S.run.tampilan
+  m.innerHTML = `${menuKecepatan(S.run.speed, !!S.jedaTiapLangkah)}<div class="rn-menu-sep" role="separator"></div><div class="sk-menu-hd">Tampilan aplikasi jalan ini: ${tj ? `${tj.ukuran.w}×${tj.ukuran.h} · ${teksSkala(tj.skala)}` : '1400×900 · 100%'}<br>Ubah untuk jalan berikutnya di Ringkasan.</div>`
+  document.querySelector('.win').append(m)
+  for (const x of m.querySelectorAll('[data-speed]'))
+    x.onclick = () => {
+      const v = Number(x.dataset.speed)
+      simpanPilihan(localStorage, { kecepatan: v })
+      S.speedMenu = false
+      api('/api/speed', { speed: v }).catch((e) => toast(e.message, true))
+      renderSpeedMenu()
+    }
+  m.querySelector('[data-jeda-langkah]').onclick = () => aturJedaTiapLangkah(!S.jedaTiapLangkah)
+}
+document.addEventListener('click', (e) => { if (S.speedMenu && !e.target.closest?.('#rn-speed, #c-speed')) { S.speedMenu = false; renderSpeedMenu() } })
+
+function renderJalanShot() {
+  const shot = $('#rn-shot')
+  if (!shot) return
+  const r = S.run
+  const img = $('#live-img')
+  const wait = $('#rn-wait')
+  const ring = $('#rn-ring')
+  const pill = $('#rn-pill')
+  const area = $('#rn-area')
+  // Rasio kotak = rasio bingkai yang sedang tampil (persona ponsel memberi bingkai tegak), supaya gambar
+  // tidak ber-letterbox dan cincin target tetap tepat; sebelum bingkai pertama: rasio laptop jalan ini.
+  area.style.setProperty('--ar', String(S.rasio ?? rasioLaptop(r?.tampilan)))
+  img.onload = () => {
+    const q = img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : null
+    if (q && Math.abs(q - (S.rasio ?? 0)) > 0.01) { S.rasio = q; renderJalanShot() }
+  }
+  const aktif = !!r && ACTIVE.includes(r.status)
+  const fallback = r?.last_shot ? `/runs/${r.run_id}/${r.last_shot}` : null
+  if (!r) {
+    img.hidden = true; wait.hidden = false; ring.hidden = true
+    wait.innerHTML = `<span>Belum ada jalan. Pilih skenario, siapkan data, lalu Putar.</span><a class="btn tb" href="#/">Ke daftar skenario</a>`
+  } else if (!S.frame && !aktif && fallback) {
+    if (img.getAttribute('src') !== fallback) img.src = fallback
+    img.hidden = false; wait.hidden = true
+  } else if (!S.frame) {
+    img.hidden = true; wait.hidden = false
+    wait.innerHTML = r.status === 'menyiapkan' ? `<span>Menyiapkan data lewat API…</span><span class="mono">${esc(S.logs.at(-1) ?? '')}</span>` : r.status === 'siap' ? '<span>Data siap. Tekan Putar.</span>' : aktif ? '<span>Membuka jendela browser…</span>' : '<span>Tidak ada tampilan.</span>'
+  } else { img.hidden = false; wait.hidden = true }
+  // Cincin target: hanya saat dijeda, dari bbox yang dikirim runner (bukan ditebak).
+  const c = r?.status === 'jeda' && S.frame ? cincinTarget(r.target) : null
+  ring.hidden = !c
+  if (c) Object.assign(ring.style, { left: c.left, top: c.top, width: c.width, height: c.height, borderRadius: c.radius })
+  aturGeser(c ? r.target : null)
+  // Pil status kecil di pojok saat Fokus layar.
+  pill.hidden = !S.fokus || !r
+  if (S.fokus && r) {
+    const cur = langkahKini(r)
+    const ch = chipJalan(r, { satuAksi: S.satuAksiSampai > Date.now() })
+    const nada = { warn: 's-aktif-jeda', bad: 's-gagal', ok: 's-lulus', run: 's-aktif-jalan' }[ch.n] ?? 's-menunggu'
+    pill.innerHTML = `${cur ? `<span class="rel-no ${nada}" style="width:24px;height:24px;font-size:12px;animation:none;box-shadow:none" aria-hidden="true">${cur.n}</span>` : ''}<span>${esc(ch.t)}${cur && r.started_at ? ` · ${esc(cur.title)}` : ''}</span>`
+  }
+}
+
+/**
+ * Sasaran aksi berikutnya tidak boleh tertutup kartu kanan: ukur pada tata letak biasa (tutupan ±40 px);
+ * bila cincin bertumpuk dengan kartu, perkecil screenshot (kelas .geser) sampai berhenti sebelum kartu.
+ */
+function aturGeser(target) {
+  const rn = $('#rn')
+  if (!rn) return
+  rn.classList.remove('geser')
+  if (!target || S.fokus) return
+  const shot = $('#rn-shot').getBoundingClientRect()
+  const panels = [...$('#rn-side').children].map((el) => el.getBoundingClientRect())
+  if (perluGeser(target, shot, panels)) rn.classList.add('geser')
+}
+
+function renderJalanRel() {
+  const rel = $('#rn-rel')
+  const peta = $('#rn-peta')
+  if (!rel) return
+  const r = S.run
+  const jeda = r?.status === 'jeda'
+  rel.hidden = !r
+  rel.innerHTML = r ? relLangkah(r.steps, { jeda }) : ''
+  for (const b of rel.querySelectorAll('[data-n]')) b.onclick = () => togglePeta(true)
+  peta.hidden = !S.peta || !r
+  $('#rn').classList.toggle('peta-buka', S.peta && !!r)
+  $('#rn').classList.toggle('fokus', S.fokus)
+  if (S.peta && r) peta.innerHTML = petaLangkah(r.steps, { jeda, aksi: aksiKini(r) })
+}
+
+function renderJalanSide() {
+  const el = $('#rn-side')
+  if (!el) return
+  const r = S.run
+  const nx = S.antrean.length ? S.files.find((f) => f.slug === S.antrean[0])?.title : null
+  el.innerHTML = r ? kartuLangkah(r, { satuAksi: S.satuAksiSampai > Date.now(), logTerakhir: S.logs.at(-1), hrefLaporan: r.started_at ? hrefLaporan(r.run_id) : null, antrean: nx }) : ''
+  aturGeser(r?.status === 'jeda' && S.frame ? r.target : null)
+}
+
+function renderNoteInfo() {
+  const info = $('#temuan-info')
+  if (!info) return
+  const r = S.run
+  const inp = $('#temuan')
+  inp.disabled = !r?.started_at
+  inp.placeholder = r?.started_at ? 'Apa yang terlihat dan apa yang seharusnya…  (screenshot ikut tersimpan)' : 'Temuan dicatat saat jalan diputar'
+  info.textContent = S.temuanInfo && S.temuanInfo.sampai > Date.now() ? S.temuanInfo.t : r?.last_shot_at ? `Screenshot terakhir ${jamDetik(r.last_shot_at)}` : ''
+}
+
+/** Sakelar "Jeda tiap langkah": diingat di peramban, dikirim ke server (berlaku untuk jalan ini dan berikutnya). */
+async function aturJedaTiapLangkah(nyala) {
+  S.jedaTiapLangkah = nyala
+  simpanPilihan(localStorage, { jedaTiapLangkah: nyala })
+  try { await api('/api/jeda-tiap-langkah', { nyala }) } catch (e) { toast(e.message, true) }
+  toast(nyala ? 'Jeda tiap langkah: nyala — runner berhenti di awal setiap langkah' : 'Jeda tiap langkah: mati')
+  if (route()[0] === 'jalan') { renderJalanBar(); S.speedMenu = true; renderSpeedMenu() }
+}
+
+function togglePeta(buka) {
+  S.peta = buka ?? !S.peta
+  renderJalanRel()
+  renderJalanBar()
+}
+function toggleFokus(nyala) {
+  S.fokus = nyala ?? !S.fokus
+  if (S.fokus) S.peta = false
+  renderJalan()
+}
+function pauseForNote() {
+  if (S.run?.status === 'berjalan') {
+    S.pausedByNote = true
+    api('/api/pause', {}).catch(() => {})
+  }
+}
+async function saveFinding() {
+  const inp = $('#temuan')
+  const note = inp.value.trim()
+  if (!note) { toast('Tulis dulu apa yang terlihat', true); inp.focus(); return }
+  try {
+    const f = await api('/api/finding', { jenis: S.jenis, note })
+    inp.value = ''
+    inp.blur()
+    S.temuanInfo = { t: `Tersimpan ${jamDetik(f.at)} · ${LABEL_JENIS[S.jenis]}`, sampai: Date.now() + 4000 }
+    setTimeout(renderNoteInfo, 4100)
+    renderNoteInfo()
+    toast(`Temuan disimpan: ${LABEL_JENIS[S.jenis]}`)
+    if (S.pausedByNote && S.run?.status === 'jeda') await api('/api/resume', {})
+    S.pausedByNote = false
+  } catch (e) { toast(e.message, true) }
+}
+const togglePause = () => {
+  if (!S.run || !['berjalan', 'jeda'].includes(S.run.status)) return
+  S.pausedByNote = false
+  const lanjut = S.run.status === 'jeda'
+  // Peta langkah menutup lagi otomatis saat Lanjut.
+  if (lanjut && S.peta) togglePeta(false)
+  api(lanjut ? '/api/resume' : '/api/pause', {}).catch((e) => toast(e.message, true))
+}
+const stepOne = () => {
+  if (!S.run || !['berjalan', 'jeda'].includes(S.run.status)) return
+  S.satuAksiSampai = Date.now() + 1500
+  setTimeout(() => { if (route()[0] === 'jalan') { renderJalanSide(); renderJalanShot() } }, 1600)
+  api('/api/step', {}).catch((e) => toast(e.message, true))
+}
+/** Hentikan: klik pertama meminta konfirmasi (3 dtk), klik kedua menghentikan. Tanpa pintasan keyboard. */
+const stopRun = () => {
+  if (!S.run || !['menyiapkan', 'siap', 'berjalan', 'jeda'].includes(S.run.status)) return
+  if (!(S.stopArm > Date.now())) {
+    S.stopArm = Date.now() + 3000
+    renderJalanBar()
+    setTimeout(() => { if (route()[0] === 'jalan') renderJalanBar() }, 3100)
+    return
+  }
+  S.stopArm = 0
+  api('/api/stop', {}).catch((e) => toast(e.message, true))
+}
+
+// ── Pemeriksaan (invarian DB pasca-skenario, docs/PEMERIKSAAN.md) ──────────
+S.pLihat = new Set()
+function ptable(rows, key, semua) {
+  const kolom = Object.keys(rows[0] ?? {})
+  const tampil = semua ? rows : rows.slice(0, 5)
+  return `<table class="ptbl"><thead><tr>${kolom.map((k) => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${tampil.map((r) => `<tr>${kolom.map((k) => `<td>${esc(r[k] ?? '-')}</td>`).join('')}</tr>`).join('')}</tbody></table>${rows.length > 5 ? `<div><button type="button" class="btn" data-plihat="${esc(key)}">${semua ? 'Ringkas' : `Lihat semua (${rows.length} baris)`}</button></div>` : ''}`
+}
+function pcard(it, runId, { catat, lama }) {
+  const key = `${runId}:${it.id}:${it.langkah ?? ''}:${it.sembuh ?? ''}`
+  const di = it.langkah !== undefined ? `muncul di langkah ${it.langkah}${it.sembuh !== undefined ? ` · sembuh di langkah ${it.sembuh}` : ''}` : ''
+  return `<div class="pcard${lama ? ' lama' : ''}" data-pid="${esc(it.id)}"><div class="hd"><b>${esc(it.judul)}</b><code>${esc(it.id)}</code><span class="dim" style="font-size:12px">${it.baris.length} baris${di ? ` · ${di}` : ''}</span></div>
+    <div class="ket">${esc(it.keterangan)}</div>
+    ${it.baris.length ? ptable(it.baris, key, S.pLihat.has(key)) : ''}
+    ${catat ? `<div><button type="button" class="btn h40" data-pcatat="${esc(it.id)}">Catat temuan</button></div>` : ''}</div>`
+}
+function teksTemuanPemeriksaan(it) {
+  const kolom = Object.keys(it.baris[0] ?? {})
+  const baris = it.baris.slice(0, 5).map((r) => kolom.map((k) => `${k}=${r[k] ?? '-'}`).join(', '))
+  return [`Pemeriksaan ${it.id} (${it.judul}): ${it.baris.length} baris pelanggaran baru${it.langkah !== undefined ? ` muncul di langkah ${it.langkah}` : ''}${it.sembuh !== undefined ? `, sembuh di langkah ${it.sembuh}` : ''}.`, ...baris.map((b) => `- ${b}`), it.baris.length > 5 ? `- … ${it.baris.length - 5} baris lagi` : null].filter(Boolean).join('\n')
+}
+const nilaiDiff = (v) => (v == null ? '∅' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+function teksDiff(d) {
+  if (d.jenis === 'dihapus') return `<b>${esc(d.label)}</b>: baris dihapus`
+  const isi = d.perubahan.map((p) => (d.jenis === 'dibuat' ? `${esc(p.kolom)}=<code>${esc(nilaiDiff(p.ke))}</code>` : `${esc(p.kolom)} <code>${esc(nilaiDiff(p.dari))}</code> → <code>${esc(nilaiDiff(p.ke))}</code>`)).join(', ')
+  return `<b>${esc(d.label)}</b>${d.jenis === 'dibuat' ? ' dibuat' : ''}: ${isi}`
+}
+/** Chip kecil status DB di baris langkah (live lewat SSE state). */
+function dbChip(s) {
+  const db = s.db
+  if (!db) return ''
+  if (db.status === 'memeriksa') return '<span class="dbchip" title="Pemeriksaan DB sedang berjalan">memeriksa…</span>'
+  if (db.status === 'ok') return `<span class="dbchip ok" title="Tidak ada pelanggaran invarian baru${db.durasiMs != null ? ` · ${db.durasiMs} ms` : ''}">DB ok</span>`
+  if (db.status === 'pelanggaran') return `<span class="dbchip bad" title="${esc(db.pelanggaran.map((x) => x.id).join(', '))}">DB ✗ ${db.pelanggaran.reduce((n, i) => n + i.baris.length, 0)}</span>`
+  return `<span class="dbchip warn" title="${esc(db.galat?.[0]?.pesan ?? db.status)}">DB ${esc(db.status)}</span>`
+}
+/** Panel per langkah: diff dokumen + pelanggaran baru/sembuh di langkah itu. */
+function dbLangkahBox(s, runId, { catat }) {
+  const db = s?.db
+  if (!db) return ''
+  const diff = db.dokumen?.length ? `<div class="diff">${db.dokumen.map((d) => `<div>${teksDiff(d)}</div>`).join('')}</div>` : ''
+  const sembuh = db.sembuh?.length ? `<div class="note">Sembuh di langkah ini: ${db.sembuh.map((x) => `<code>${esc(x.id)}</code> (${x.baris.length} baris)`).join(', ')}</div>` : ''
+  const galat = db.galat?.length ? `<div class="note warn-t">Galat: ${db.galat.map((g) => `${esc(g.id)} ${esc(g.pesan)}`).join('; ')}</div>` : ''
+  const judul = db.status === 'memeriksa' ? '<span class="dim">memeriksa…</span>' : db.status === 'ok' ? `<span class="ok-t">DB ok${db.durasiMs != null ? ` · ${db.durasiMs} ms` : ''}</span>` : db.status === 'pelanggaran' ? `<span class="bad-t">${db.pelanggaran.reduce((n, i) => n + i.baris.length, 0)} pelanggaran baru</span>` : `<span class="warn-t">DB ${esc(db.status)}</span>`
+  return `<div class="inner" style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:baseline;gap:8px;font-size:13px"><b>Pemeriksaan DB</b>${judul}</div>${diff || (db.status !== 'memeriksa' ? '<div class="note">Tidak ada dokumen yang diikuti berubah.</div>' : '')}${sembuh}${galat}${(db.pelanggaran ?? []).map((it) => pcard(it, runId, { catat })).join('')}${db.status === 'pelanggaran' ? tersangkaBox(s) : ''}</div>`
+}
+/** Request tulis langkah (terakhir sebelum snapshot paling atas) sebagai transaksi tersangka pelanggaran DB. */
+function tersangkaBox(s) {
+  const rs = [...(s?.requests ?? [])].reverse()
+  if (!rs.length) return '<div class="note">Transaksi tersangka: tidak ada request tulis tercatat di langkah ini (perubahan mungkin dari langkah lain atau sesi lain).</div>'
+  const satu = rs.length === 1
+  return `<div class="inner" style="background:var(--tile)"><div style="font-size:12px;margin-bottom:6px"><b class="bad-t">Transaksi tersangka</b> <span class="dim">· ${satu ? 'satu request tulis di langkah ini' : `${rs.length} request tulis di langkah ini, terakhir sebelum snapshot paling atas`}</span></div><div class="reqlist">${rs.map((q, i) => `<div class="rq ${i === 0 ? 'top' : ''}"><span class="m">${esc(q.method)}</span><span title="${esc(q.pathAsli)}">${esc(q.path)}</span><span class="s">→ ${q.status}${q.durasiMs != null ? ` · ${q.durasiMs} ms` : ''}${q.sumber === 'api' ? ' · API' : ''}</span></div>`).join('')}</div></div>`
+}
+// ── Pemeriksaan UI (DESIGN.md per langkah) ───────────────────────────────────
+const nUiBaru = (u) => (u?.statis?.baru ?? []).reduce((a, g) => a + g.baru, 0)
+const nUiLama = (u) => (u?.statis?.sudahAda ?? []).reduce((a, g) => a + g.jumlah, 0) + (u?.statis?.baru ?? []).reduce((a, g) => a + g.baseline, 0)
+const nDom = (u) => (u?.dom?.temuan ?? []).reduce((a, t) => a + t.jumlah, 0)
+/** Chip status UI di baris langkah: memeriksa… / UI ok / UI ✗ n baru (merah = statis baru, kuning = hanya DOM). */
+function uiChip(s) {
+  const u = s.ui
+  if (!u) return ''
+  if (u.status === 'tidak_dikonfigurasi') return ''
+  if (u.status === 'memeriksa') return `<span class="dbchip" title="Pemeriksa statis berjalan${nDom(u) ? ` · ${nDom(u)} temuan DOM sudah ada` : ''}">UI memeriksa…</span>`
+  if (u.status === 'dilewati') return '<span class="dbchip" title="Halaman diabaikan (pemeriksaanUi.abaikanHalaman)">UI –</span>'
+  if (u.status === 'pelanggaran') return `<span class="dbchip bad" title="${esc(u.statis.baru.map((g) => `${g.rule} ${g.file.split('/').pop()}`).join(', '))}">UI ✗ ${nUiBaru(u)} baru</span>`
+  if (u.status === 'peringatan') return `<span class="dbchip warn dom" title="${esc([...new Set(u.dom.temuan.map((t) => t.aturan))].join(', '))} · hanya DOM, tidak menggagalkan">UI ! ${nDom(u)} DOM</span>`
+  if (u.status === 'galat') return `<span class="dbchip warn" title="${esc(u.galat.join('; '))}">UI galat</span>`
+  return `<span class="dbchip ok" title="${u.statis ? `${u.statis.berkas} berkas, ${nUiLama(u)} sudah ada` : ''}${u.dom ? ` · DOM ${u.dom.evalMs} ms` : ''}">UI ok</span>`
+}
+const pathDi = (u) => { try { return new URL(u).pathname } catch { return u } }
+const tautanKode = (b) => (S.cfg?.v2_dir ? `vscode://file${S.cfg.v2_dir}/Frontend/${b.file}:${b.line}:${b.col}` : null)
+/** Kartu satu kelompok (berkas, aturan) statis yang melebihi baseline: semua baris + cuplikan + tautan editor. */
+function ucard(g, { catat, lihat }) {
+  return `<div class="pcard ui statis" data-ukey="${esc(`${g.file}|${g.rule}`)}"><div class="hd"><b>${esc(g.rule)}</b><code>${esc(g.file)}</code><span class="pasal">DESIGN.md ${esc(g.pasal)}</span><span class="dim" style="font-size:12px">${g.jumlah} pelanggaran · baseline ${g.baseline} · <b class="bad-t">${g.baru} baru</b>${g.langkah !== undefined ? ` · langkah ${g.langkah}` : ''}</span></div>
+    <div class="ket">Baseline hanya menyimpan jumlah per (berkas, aturan); semua baris pasangan ini ditampilkan supaya yang baru bisa ditemukan.</div>
+    <div class="vio">${g.baris.map((b) => { const t = tautanKode(b); return `<div class="v"><div class="loc"><code>${esc(b.file.split('/').pop())}:${b.line}:${b.col}</code><span class="rule">${esc(b.rule)}</span><span>${esc(b.message)}</span>${t ? `<a href="${esc(t)}" title="Buka di VS Code">buka di editor ↗</a>` : ''}</div>${b.cuplikan ? `<pre>${esc(b.cuplikan)}</pre>` : ''}</div>` }).join('')}</div>
+    ${catat || lihat !== undefined ? `<div class="pacts">${catat ? `<button type="button" class="btn h40" data-ucatat="${esc(`${g.file}|${g.rule}`)}">Catat temuan</button>` : ''}${lihat !== undefined ? `<button type="button" class="btn h40" data-lihat="${lihat}">Lihat langkah ${lihat}</button>` : ''}</div>` : ''}</div>`
+}
+function teksTemuanUi(g) {
+  return [`Pemeriksaan UI ${g.rule} (DESIGN.md ${g.pasal}) di ${g.file}: ${g.jumlah} pelanggaran, baseline ${g.baseline}, ${g.baru} baru${g.langkah !== undefined ? ` (langkah ${g.langkah})` : ''}.`, ...g.baris.slice(0, 8).map((b) => `- ${b.file}:${b.line}:${b.col} ${b.message}${b.cuplikan ? ` — ${b.cuplikan}` : ''}`), g.baris.length > 8 ? `- … ${g.baris.length - 8} baris lagi` : null].filter(Boolean).join('\n')
+}
+function teksTemuanDom(s) {
+  const t = s.ui?.dom?.temuan ?? []
+  return [`Pemeriksaan UI (DOM) langkah ${s.n} di ${pathDi(s.ui?.url ?? '')}: ${nDom(s.ui)} temuan.`, ...t.slice(0, 10).map((x) => `- ${x.aturan}: ${x.selector} — ${x.pesan}${x.jumlah > 1 ? ` (×${x.jumlah})` : ''}`), t.length > 10 ? `- … ${t.length - 10} lagi` : null, s.ui?.shotUi ? `Screenshot bersorot: ${s.ui.shotUi}` : null].filter(Boolean).join('\n')
+}
+/** Panel per langkah: Kode (statis baru) + Tampilan (screenshot bersorot + temuan DOM). */
+function uiLangkahBox(s, runId, { catat, ulang }) {
+  const u = s?.ui
+  if (!u || u.status === 'tidak_dikonfigurasi') return ''
+  if (u.status === 'dilewati') return `<div class="inner" style="font-size:12px"><b>Pemeriksaan UI</b> <span class="dim">dilewati — halaman <code>${esc(pathDi(u.url ?? ''))}</code> ada di abaikanHalaman</span></div>`
+  const judul = u.status === 'memeriksa' ? '<span class="dim">statis memeriksa…</span>' : u.status === 'pelanggaran' ? `<span class="bad-t">${nUiBaru(u)} pelanggaran statis baru</span>` : u.status === 'peringatan' ? `<span class="warn-t">${nDom(u)} temuan DOM</span>` : u.status === 'galat' ? '<span class="warn-t">galat</span>' : '<span class="ok-t">UI ok</span>'
+  const meta = [u.pattern ? `rute <code>${esc(u.pattern)}</code>` : u.url ? `<code>${esc(pathDi(u.url))}</code> (tidak cocok PAGE_TABLE)` : null, u.statis ? `${u.statis.berkas} berkas${u.statis.cache ? ' (cache)' : ''} · ${u.statis.durasiMs} ms` : null, u.dom ? `DOM ${u.dom.elemen} elemen · ${u.dom.evalMs} ms${u.dom.terpotong ? ' · terpotong' : ''}` : null].filter(Boolean).join(' · ')
+  // ulang(g) = langkah tempat kelompok ini pertama tampil (Riwayat): tampil ringkas supaya tidak berulang.
+  const kartuStatis = (g) => { const n = ulang?.(g); return n && n !== s.n ? `<div class="note"><b class="bad-t">${esc(g.rule)}</b> <code>${esc(g.file)}</code>: ${g.baru} baru — sama dengan langkah ${n} (berkas halaman yang sama)</div>` : ucard(g, { catat }) }
+  const kode = u.statis ? (u.statis.baru.length ? u.statis.baru.map(kartuStatis).join('') : `<div class="note">Kode: tidak ada pelanggaran statis yang melebihi baseline${nUiLama(u) ? ` (${nUiLama(u)} sudah ada di baseline, dilipat di ringkasan akhir)` : ''}.</div>`) : (u.status === 'memeriksa' ? '' : '<div class="note warn-t">Kode: pemeriksa statis tidak menghasilkan keluaran.</div>')
+  const dom = u.dom ? (u.dom.temuan.length ? `<div class="pcard ui"><div class="hd"><b>Tampilan</b><span class="dim" style="font-size:12px">${nDom(u)} temuan DOM di ${u.dom.temuan.length} kelompok · peringatan, tidak menggagalkan</span></div>
+      ${u.shotUi ? `<a href="/runs/${esc(runId)}/${esc(u.shotUi)}" target="_blank" rel="noopener"><img class="shotui" src="/runs/${esc(runId)}/${esc(u.shotUi)}" alt="Screenshot langkah ${s.n} dengan temuan DOM disorot" loading="lazy"></a>` : ''}
+      <div class="domlist">${u.dom.temuan.map((t) => `<div class="d"><code>${esc(t.aturan)}</code><span>${esc(t.selector)}</span><span class="dim">${esc(t.pesan)}</span>${t.jumlah > 1 ? `<span class="n">×${t.jumlah}</span>` : ''}</div>`).join('')}</div>
+      ${catat ? `<div class="pacts"><button type="button" class="btn h40" data-dcatat="${s.n}">Catat temuan</button></div>` : ''}</div>` : '<div class="note">Tampilan: tidak ada temuan DOM.</div>') : ''
+  const galat = u.galat?.length ? `<div class="note warn-t">Galat: ${u.galat.map(esc).join('; ')}</div>` : ''
+  return `<div class="inner" style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:baseline;gap:8px;font-size:13px;flex-wrap:wrap"><b>Pemeriksaan UI</b>${judul}<span class="dim" style="font-size:12px">${meta}</span></div>${kode}${dom}${galat}</div>`
+}
+/** Layar Selesai/Gagal dan Riwayat: KPI gabungan, kartu pelanggaran UI + DB (alert), yang sudah ada dilipat. */
+function gabunganBox(r, { catat }) {
+  const db = r.pemeriksaan
+  const ui = r.pemeriksaanUi
+  if (!db && !ui) return ''
+  const k = {
+    lulus: r.steps.filter((s) => s.status === 'lulus').length,
+    dbBaru: (db?.baru ?? []).reduce((a, i) => a + i.baris.length, 0),
+    dbLama: (db?.sudahAda ?? []).reduce((a, i) => a + i.baris.length, 0),
+    uiBaru: (ui?.baru ?? []).reduce((a, g) => a + g.baru, 0),
+    uiLama: (ui?.sudahAda ?? []).reduce((a, g) => a + g.jumlah, 0) + (ui?.baru ?? []).reduce((a, g) => a + g.baseline, 0),
+    dom: (ui?.dom ?? []).reduce((a, d) => a + d.jumlah, 0),
+  }
+  const dbOff = !db || db.status === 'tidak_dikonfigurasi'
+  const uiOff = !ui || ui.status === 'tidak_dikonfigurasi'
+  const kpis = `<div class="kpis">
+    <div class="kpi ${k.lulus === r.steps.length ? 'ok' : 'bad'}"><div class="n">${k.lulus}<small>/${r.steps.length}</small></div><div class="l">Langkah lulus</div></div>
+    <div class="kpi ${dbOff ? '' : k.dbBaru ? 'bad' : 'ok'}"><div class="n">${dbOff ? '–' : `${k.dbBaru}<small> baru · ${k.dbLama} lama</small>`}</div><div class="l">Pelanggaran DB${dbOff ? ' · tidak dikonfigurasi' : db.status === 'galat' ? ' · galat' : ''}</div></div>
+    <div class="kpi ${uiOff ? '' : k.uiBaru ? 'bad' : k.dom ? 'warn' : 'ok'}"><div class="n">${uiOff ? '–' : `${k.uiBaru}<small> baru · ${k.uiLama} lama${k.dom ? ` · ${k.dom} DOM` : ''}</small>`}</div><div class="l">Pelanggaran UI${uiOff ? ' · tidak dikonfigurasi' : ''}</div></div>
+    <div class="kpi"><div class="n">${durasi(r.duration_ms) || '–'}</div><div class="l">Durasi${db?.snapshot ? ` · DB ${db.snapshot.rataMs} ms/snapshot` : ''}${ui?.statis?.jumlah ? ` · UI ${ui.statis.rataMs} ms statis, ${ui.domWaktu.rataEvalMs} ms DOM` : ''}</div></div>
+  </div>`
+  const konfig = [dbOff ? `<div class="note">Pemeriksaan DB tidak dikonfigurasi · isi <code>V2_DATABASE_URL</code> di <code>.env</code> (DB lokal server v2).</div>` : '', uiOff ? `<div class="note">Pemeriksaan UI tidak dikonfigurasi · isi <code>V2_DIR</code> di <code>.env</code> (repo v2 yang memuat <code>Frontend/scripts/check-design.ts</code>)${ui?.pesan ? ` — ${esc(ui.pesan)}` : ''}.</div>` : ''].join('')
+  const uiCards = (ui?.baru ?? []).map((g) => ucard(g, { catat, lihat: g.langkah })).join('')
+  const domCards = (ui?.dom ?? []).length ? `<div class="pcard ui"><div class="hd"><b>Temuan DOM</b><span class="dim" style="font-size:12px">${k.dom} elemen · peringatan, tidak menggagalkan · DESIGN.md §2–§6</span></div><div class="domlist">${ui.dom.map((d) => `<div class="d"><code>${esc(d.aturan)}</code><span>${d.jumlah} elemen</span><span class="dim">langkah ${d.langkah.join(', ')}</span></div>`).join('')}</div><div class="pacts">${ui.dom.flatMap((d) => d.langkah).filter((n, i, a) => a.indexOf(n) === i).slice(0, 6).map((n) => `<button type="button" class="btn h40" data-lihat="${n}">Lihat langkah ${n}</button>`).join('')}</div></div>` : ''
+  const dbCards = (db?.baru ?? []).map((it) => `${pcard(it, r.run_id, { catat })}`.replace('</div>$', '')).join('')
+  const dbTersangka = (db?.baru ?? []).map((it) => { const s = r.steps[(it.langkah ?? 0) - 1]; return s ? `<div class="pcard" style="outline-color:var(--line-soft)"><div class="hd"><b>${esc(it.id)} · langkah ${it.langkah}</b></div>${tersangkaBox(s)}<div class="pacts"><button type="button" class="btn h40" data-lihat="${it.langkah}">Lihat langkah ${it.langkah}</button></div></div>` : '' }).join('')
+  const galatDb = db?.galat?.length ? `<div class="errbox"><b>Invarian gagal dijalankan</b>${db.galat.map((g) => `<div class="mono"><code>${esc(g.id)}</code> ${esc(g.pesan)}</div>`).join('')}</div>` : ''
+  const galatUi = ui?.galat?.length ? `<div class="note warn-t">Galat UI: ${ui.galat.map((g) => `langkah ${g.langkah}: ${esc(g.pesan)}`).join('; ')}</div>` : ''
+  const lamaN = (db?.sudahAda?.length ?? 0) + (ui?.sudahAda?.length ?? 0)
+  const lama = lamaN ? `<details class="pold"><summary class="psum">Sudah ada sebelumnya: ${k.uiLama ? `${k.uiLama} pelanggaran UI di baseline` : ''}${k.uiLama && k.dbLama ? ' · ' : ''}${k.dbLama ? `${k.dbLama} baris DB sejak sebelum skenario` : ''} (bukan akibat jalan ini)</summary>${(ui?.sudahAda ?? []).length ? `<div class="vio">${ui.sudahAda.map((g) => `<div class="v"><div class="loc"><span class="rule">${esc(g.rule)}</span><code style="color:var(--text2)">${esc(g.file)}</code><span class="dim">${g.jumlah} pelanggaran, semua di baseline</span></div></div>`).join('')}</div>` : ''}${(db?.sudahAda ?? []).map((it) => pcard(it, r.run_id, { catat: false, lama: true })).join('')}</details>` : ''
+  const lewat = [...(db?.dilewati ?? []).map((d) => `<code>${esc(d.id)}</code> (${esc(d.alasan)})`), ...(ui?.dilewati ?? []).map((d) => `UI langkah ${d.langkah} <code>${esc(pathDi(d.url))}</code> (abaikanHalaman)`)]
+  const lewatBox = lewat.length ? `<div class="note">Dilewati: ${lewat.join(', ')}</div>` : ''
+  const judul = (k.uiBaru || k.dbBaru) ? `<div class="expect"><div class="k">Pemeriksaan gabungan</div><div class="v bad-t">${[k.uiBaru ? `${k.uiBaru} pelanggaran UI baru` : null, k.dbBaru ? `${k.dbBaru} baris pelanggaran DB baru` : null].filter(Boolean).join(' · ')}</div></div>` : (!dbOff || !uiOff) ? `<div class="expect"><div class="k">Pemeriksaan gabungan</div><div class="v ${k.dom ? 'warn-t' : 'ok-t'}">${k.dom ? `Tidak ada pelanggaran baru · ${k.dom} temuan DOM (peringatan)` : 'Tidak ada pelanggaran baru'}${!dbOff && db.diperiksa ? ` · ${db.diperiksa} invarian DB` : ''}</div></div>` : ''
+  return `<section class="tile" style="padding:0;background:transparent;gap:10px" aria-label="Pemeriksaan gabungan UI dan DB">${kpis}${judul}${konfig}${uiCards}${domCards}${dbCards}${dbTersangka}${galatDb}${galatUi}${lama}${lewatBox}</section>`
+}
+function isiTemuan(teks) {
+  S.jenis = 'bug'
+  const ta = $('#temuan')
+  const j = $('#temuan-jenis')
+  if (j) j.value = 'bug'
+  if (!ta) return
+  ta.value = teks
+  ta.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  ta.focus()
+}
+function wirePemeriksaan(root, r, rerender) {
+  for (const b of root.querySelectorAll('[data-plihat]')) b.onclick = () => { const k = b.dataset.plihat; if (S.pLihat.has(k)) S.pLihat.delete(k); else S.pLihat.add(k); rerender() }
+  for (const b of root.querySelectorAll('[data-pcatat]')) b.onclick = () => {
+    const it = r.pemeriksaan?.baru.find((x) => x.id === b.dataset.pcatat) ?? r.steps.flatMap((s) => s.db?.pelanggaran ?? []).find((x) => x.id === b.dataset.pcatat)
+    if (!it) return
+    const s = r.steps[(it.langkah ?? 0) - 1]
+    const rs = [...(s?.requests ?? [])].reverse()
+    isiTemuan(teksTemuanPemeriksaan(it) + (rs.length ? `\nTransaksi tersangka: ${rs.map((q) => `${q.method} ${q.pathAsli} ${q.status}`).join('; ')}` : ''))
+  }
+  for (const b of root.querySelectorAll('[data-ucatat]')) b.onclick = () => {
+    const [file, rule] = b.dataset.ucatat.split('|')
+    const g = r.pemeriksaanUi?.baru.find((x) => x.file === file && x.rule === rule) ?? r.steps.flatMap((s) => s.ui?.statis?.baru ?? []).find((x) => x.file === file && x.rule === rule)
+    if (g) isiTemuan(teksTemuanUi(g))
+  }
+  for (const b of root.querySelectorAll('[data-dcatat]')) b.onclick = () => { const s = r.steps[Number(b.dataset.dcatat) - 1]; if (s) isiTemuan(teksTemuanDom(s)) }
+  for (const b of root.querySelectorAll('[data-lihat]')) b.onclick = () => {
+    const n = Number(b.dataset.lihat)
+    { const li = root.querySelector(`li[data-n="${n}"]`); if (li) { li.scrollIntoView({ behavior: 'smooth', block: 'start' }); li.querySelector('details')?.setAttribute('open', '') } }
+  }
+}
+
+// ── Laporan: Pemeriksaan UI | Transaksi database ─────────────────────
+/** Rute: #/laporan/<slug>/<stempel>[/ui|db[/<langkah>|<cek n.k>|<no transaksi>]] */
+async function renderLaporan(slug, stamp, tab = 'ui', sel = '') {
+  const runId = `${slug}/${stamp}`
+  document.querySelector('.win')?.classList.remove('runner')
+  document.querySelector('.win')?.classList.add('lapor')
+  if (S.lap?.runId !== runId) {
+    $('#bar').innerHTML = '<div class="bar-title"><b>Memuat laporan…</b></div>'
+    $('#view').innerHTML = ''
+    try { S.lap = { runId, r: await api(`/api/runs/${runId}`), filter: 'semua', q: '' } } catch (e) { $('#view').innerHTML = `<div class="empty" style="margin:24px">${esc(e.message)}</div>`; return }
+  }
+  const { r } = S.lap
+  const ld = r.laporan_data
+  tab = tab === 'db' ? 'db' : 'ui'
+  const gagalUi = ld.ringkasan.ui.gagal
+  const pdGagal = ld.ringkasan.db.total - ld.ringkasan.db.cocok
+  const ulangN = ld.langkah.find((l) => l.status === 'gagal')?.n
+  const ekspor = tab === 'ui'
+    ? (r.laporan ? `<a class="btn tb" href="/runs/${esc(r.run_id)}/${esc(r.laporan)}" download="laporan-${esc(r.scenario)}.md">Ekspor</a>` : '')
+    : '<button type="button" class="btn tb" id="lp-ekspor-db">Ekspor JSON</button>'
+  const ulang = ulangN && ulangN > 1
+    ? `<button type="button" class="btn tb utama-tb" id="lp-ulang">Ulang dari langkah ${ulangN}</button>`
+    : `<button type="button" class="btn tb utama-tb" id="lp-lagi">${r.status === 'selesai' ? 'Putar lagi' : 'Putar dari awal'}</button>`
+  $('#bar').innerHTML = `<a class="btn icon" href="#/riwayat/${esc(r.run_id)}" aria-label="Kembali ke riwayat jalan" title="Riwayat jalan">${svg('back', 16)}</a>
+    <div class="bar-title"><b>Laporan · ${esc(r.title)}</b><span>${esc(subJudul(r, ld, tab))}</span></div>
+    <div class="bar-mid"><div class="pill" role="tablist" aria-label="Bagian laporan">
+      <a role="tab" href="#/laporan/${esc(r.run_id)}/ui" aria-selected="${tab === 'ui'}">Pemeriksaan UI${gagalUi ? ` <span class="badge" aria-label="${gagalUi} gagal">${gagalUi}</span>` : ''}</a>
+      <a role="tab" href="#/laporan/${esc(r.run_id)}/db" aria-selected="${tab === 'db'}">Transaksi database${pdGagal > 0 ? ` <span class="badge" aria-label="${pdGagal} pernyataan tidak cocok">${pdGagal}</span>` : ''}</a>
+    </div></div>
+    <div class="bar-end">${ekspor}${ulang}</div>`
+  $('#lp-ulang')?.addEventListener('click', () => replay(r.run_id, ulangN, r.scenario))
+  $('#lp-lagi')?.addEventListener('click', () => api('/api/prepare', { scenario: r.scenario, autostart_step: 1, speed: kecepatan() }).then(() => { location.hash = '#/jalan' }, (e) => toast(e.message, true)))
+  $('#lp-ekspor-db')?.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ run_id: r.run_id, db: ld.db, ringkasan: ld.ringkasan.db, transaksi: ld.transaksi }, null, 2)], { type: 'application/json' })
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `transaksi-${r.scenario}.json` })
+    a.click()
+    URL.revokeObjectURL(a.href)
+  })
+  if (tab === 'ui') renderLaporanUi(r, ld, sel)
+  else renderLaporanDb(r, ld, sel)
+}
+
+/** Kepatuhan DESIGN.md langkah ini (check:design statis + DOM) di kolom kanan Laporan UI; kosong bila tidak ada temuan. */
+function kartuDesain(step, runId) {
+  const u = step?.ui
+  if (!u || !(u.statis?.baru?.length || u.dom?.temuan?.length || u.galat?.length)) return ''
+  return `<div class="kartu glass lp-desain">${uiLangkahBox(step, runId, { catat: false })}</div>`
+}
+
+function renderLaporanUi(r, ld, sel) {
+  const n = Number(String(sel).split('.')[0]) || langkahAwal(ld) || 1
+  const c = cekTerpilih(ld, n, String(sel).includes('.') ? sel : null)
+  const step = r.steps.find((s) => s.n === n)
+  const shot = c?.screenshot ?? step?.shot
+  const merah = c?.lulus === false ? kotakMerah(c.bbox) : null
+  const hasil = ld.langkah.find((l) => l.n === n)
+  const nada = REL_HASIL[hasil?.status] ?? 'menunggu'
+  const label = c?.lulus === false ? `Saat gagal · ${jamDetik(c.waktu)}` : step?.shot ? 'Akhir langkah' : 'Belum ada screenshot'
+  $('#view').innerHTML = kerangkaLaporanUi({
+    rel: relHasil(r, ld, n),
+    shot: `<div class="lp-shot">${shot ? `<img src="/runs/${esc(r.run_id)}/${esc(shot)}" alt=""Screenshot langkah ${n}${c?.lulus === false ? ' saat cek gagal' : ''}">` : '<div class="kosong">Langkah ini belum punya screenshot (tidak dijalankan).</div>'}
+        ${merah ? `<div class="lp-merah" style="left:${merah.left};top:${merah.top};width:${merah.width};height:${merah.height}" aria-hidden="true"></div>` : ''}
+        <div class="lp-label glass"><span class="rel-no s-${nada}" aria-hidden="true">${n}</span><span>${esc(label)}</span></div></div>`,
+    langkah: kartuLangkahHasil(r, ld, n),
+    side: `${kartuRingkasan(r, ld)}${kartuCek(r, ld, c, { trace: !!r.trace, traceDihapus: !!r.trace_dihapus })}${kartuDesain(step, r.run_id)}`,
+  })
+  wirePemeriksaan($('#view'), r, () => renderLaporanUi(r, ld, sel))
+  for (const b of document.querySelectorAll('#view .rel [data-n]')) b.onclick = () => { location.hash = `#/laporan/${r.run_id}/ui/${b.dataset.n}` }
+  $('#lp-trace')?.addEventListener('click', () => salin(`bunx playwright show-trace runs/${r.run_id}/${r.trace}`, 'Perintah trace disalin — jalankan di terminal'))
+}
+
+function renderLaporanDb(r, ld, sel) {
+  if (ld.db.status !== 'tersedia') {
+    $('#view').innerHTML = `<div class="lp"><div class="lp-stage" style="padding-right:24px"><div class="empty">${esc(ld.db.pesan ?? 'Transaksi database tidak tersedia')}</div></div></div>`
+    return
+  }
+  const list = saringTransaksi(ld.transaksi, S.lap.filter, S.lap.q)
+  const awal = ld.langkah.find((l) => l.silang && l.transaksi)?.transaksi ?? ld.langkah.find((l) => l.status === 'gagal' && l.transaksi)?.transaksi ?? (ld.transaksi.find((x) => x.langkah !== null) ?? ld.transaksi[0])?.no
+  const pilih = Number(sel) || awal
+  const t = ld.transaksi.find((x) => x.no === pilih)
+  // Rel: S = Siapkan/Capai, lalu langkah; langkah tanpa transaksi dipudarkan, yang terpilih berisi putih.
+  const pra = ld.transaksi.filter((x) => x.langkah === null)
+  const relItem = (lbl, no, aktif, judul) => `<li><button type="button" class="rel-no ${aktif ? 's-isi' : no ? 's-menunggu' : 's-menunggu s-kosong'}" ${no ? `data-trx="${no}"` : 'disabled'} aria-label="${esc(judul)}" title="${esc(judul)}"${aktif ? ' aria-current="true"' : ''}>${lbl}</button></li>`
+  const rel = `<ol class="rel" aria-label="Transaksi per langkah">${pra.map((x) => relItem(x.label === 'Capai' ? 'C' : 'S', x.no, t?.no === x.no, x.label)).join('')}${r.steps.map((s) => { const no = ld.langkah.find((l) => l.n === s.n)?.transaksi; return relItem(s.n, no, t?.langkah === s.n, `Langkah ${s.n}${no ? `, transaksi #${no}` : ', tanpa transaksi'}`) }).join('')}</ol>`
+  $('#view').innerHTML = kerangkaLaporanDb({
+    rel,
+    stage: `<div class="lp-tools"><div class="pill" role="group" aria-label="Sumber">${[['semua', 'Semua'], ['layar', 'Dari layar'], ['api', 'Lewat API']].map(([k, l]) => `<button type="button" data-filter="${k}" aria-pressed="${S.lap.filter === k}">${l}</button>`).join('')}</div>
+        <input class="field" id="lp-q" type="search" placeholder="Cari tabel atau kolom" autocomplete="off" value="${esc(S.lap.q)}" aria-label="Cari tabel atau kolom"></div>
+      ${tabelTransaksi(list, pilih)}
+      ${chipTabel(ld.tabel, S.lap.q)}
+      <p class="note">Satu transaksi = perubahan baris tenant (company_id) dalam satu langkah (jejak baris baca-saja), digabung dengan request tulis langkah itu. Status COMMIT/ROLLBACK tidak diketahui dari jejak baris; kolom Request = jumlah request tulis + kelas status HTTP terburuk.</p>`,
+    side: `${kartuRingkasanDb(ld)}${kartuTransaksi(r, ld, t)}`,
+    lebar: lebarPanelDb(),
+  })
+  pasangPemisah()
+  const ke = (no) => { location.hash = `#/laporan/${r.run_id}/db/${no}` }
+  for (const b of document.querySelectorAll('#view [data-trx]')) {
+    b.onclick = () => ke(b.dataset.trx)
+    b.onkeydown = (e) => { if (e.key === 'Enter') ke(b.dataset.trx) }
+  }
+  for (const b of document.querySelectorAll('#view [data-filter]')) b.onclick = () => { S.lap.filter = b.dataset.filter; renderLaporanDb(r, ld, sel) }
+  for (const b of document.querySelectorAll('#view [data-tabel]')) b.onclick = () => { S.lap.q = S.lap.q === b.dataset.tabel ? '' : b.dataset.tabel; renderLaporanDb(r, ld, sel) }
+  $('#lp-q').addEventListener('input', (e) => {
+    S.lap.q = e.target.value
+    const pos = e.target.selectionStart
+    renderLaporanDb(r, ld, sel)
+    const q = $('#lp-q'); q.focus(); q.setSelectionRange(pos, pos)
+  })
+}
+
+/** Lebar panel kanan Transaksi yang diseret pengguna (px), diingat peramban; null = bawaan mengikuti layar. */
+function lebarPanelDb() {
+  try { const v = Number(localStorage.getItem('srf.lebarPanelDb')); return v > 0 ? v : null } catch { return null }
+}
+function pasangPemisah() {
+  const h = $('#lp-pemisah')
+  const lp = $('#lp')
+  if (!h || !lp) return
+  const atur = (px) => {
+    const v = Math.round(Math.min(LEBAR_PANEL_DB.maks, Math.max(LEBAR_PANEL_DB.min, px)))
+    lp.style.setProperty('--lp-side', `${v}px`)
+    try { localStorage.setItem('srf.lebarPanelDb', String(v)) } catch {}
+  }
+  h.addEventListener('pointerdown', (e) => {
+    e.preventDefault()
+    h.setPointerCapture(e.pointerId)
+    const kanan = lp.getBoundingClientRect().right - 16
+    const gerak = (ev) => atur(kanan - ev.clientX)
+    h.addEventListener('pointermove', gerak)
+    h.addEventListener('pointerup', () => h.removeEventListener('pointermove', gerak), { once: true })
+  })
+  h.addEventListener('keydown', (e) => {
+    const kini = $('#lp-side').getBoundingClientRect().width
+    if (e.key === 'ArrowLeft') { e.preventDefault(); atur(kini + 24) } else if (e.key === 'ArrowRight') { e.preventDefault(); atur(kini - 24) }
+  })
+  h.addEventListener('dblclick', () => { lp.style.removeProperty('--lp-side'); try { localStorage.removeItem('srf.lebarPanelDb') } catch {} })
+}
+
+// ── Layar riwayat ──────────────────────────────────────────────────────────
+async function renderRiwayat(runId) {
+  let runs = []
+  let disk = { runs: [], total: 0, total_trace: 0, retensi: null, aktif: [] }
+  ;[runs, disk] = await Promise.all([api('/api/runs').catch(() => []), api('/api/riwayat').catch(() => disk)])
+  S.disk = disk
+  const info = new Map(disk.runs.map((j) => [j.run_id, j]))
+  const aktif = new Set(disk.aktif)
+  runs = runs.filter((r) => r.started_at && info.has(r.run_id))
+  for (const id of [...S.pilihRiwayat]) if (!info.has(id)) S.pilihRiwayat.delete(id)
+  const sel = runId || runs[0]?.run_id
+  const lulus = runs.filter((r) => r.status === 'selesai').length
+  const gagal = runs.filter((r) => r.status === 'gagal').length
+  const n = S.pilihRiwayat.size
+  const rt = disk.retensi
+  appMain('riwayat').innerHTML = `
+  <div class="titlerow">
+    <div class="titlebox"><div class="ctx">Tersimpan di komputer ini, tidak diunggah</div><h1>Riwayat jalan</h1></div>
+    <div class="stat"><div class="n">${runs.length}</div><div class="l">Jalan</div></div>
+    <div class="stat"><div class="n">${lulus}</div><div class="l">Lulus</div></div>
+    <div class="stat"><div class="n">${gagal}</div><div class="l">Gagal</div></div>
+    <div class="stat"><div class="n">${teksByte(disk.total)}</div><div class="l">Disk · trace ${teksByte(disk.total_trace)}</div></div>
+  </div>
+  <div class="rw-alat">
+    <label class="chk"><input type="checkbox" id="rw-semua" ${n && n === runs.filter((r) => !aktif.has(r.run_id)).length ? 'checked' : ''}>Pilih semua</label>
+    <button type="button" class="btn tb rw-bahaya" id="rw-hapus" ${n ? '' : 'disabled'}>Hapus terpilih${n ? ` (${n})` : ''}</button>
+    <button type="button" class="btn tb" id="rw-trace" ${n ? '' : 'disabled'}>Hapus trace terpilih</button>
+    <span class="rw-lama">Lebih lama dari <input type="number" id="rw-hari" class="field" min="1" max="3650" value="${S.hariLama}" aria-label="Jumlah hari"> hari <button type="button" class="btn tb" id="rw-lama-hapus">Hapus…</button></span>
+    <span class="grow"></span>
+    <button type="button" class="btn tb" id="rw-retensi" title="Simpan N jalan terakhir per skenario; trace hanya untuk beberapa terakhir dan jalan gagal">Retensi otomatis: ${rt?.aktif ? `simpan ${rt.simpan}, trace ${rt.trace}` : 'mati'}</button>
+  </div>
+  <div class="row">
+    <section class="tile" style="flex:1 1 340px;max-width:460px" aria-labelledby="h-runs">
+      <div class="thead"><h2 id="h-runs">Jalan</h2><span class="meta">terbaru dulu</span></div>
+      <div class="col" style="gap:8px;max-height:calc(100vh - 280px);overflow:auto;padding:2px">${runs.length ? runs.slice(0, 300).map((r) => { const st = statusLast(r); const j = info.get(r.run_id); const akt = aktif.has(r.run_id); return `<div class="rw-baris"><input type="checkbox" data-pilih="${esc(r.run_id)}" aria-label="Pilih ${esc(r.title)}" ${S.pilihRiwayat.has(r.run_id) ? 'checked' : ''} ${akt ? 'disabled title="Sedang berjalan"' : ''}><a class="runrow" href="#/riwayat/${esc(r.run_id)}" aria-current="${r.run_id === sel}"><span class="w"><b>${esc(r.title)}</b><span>${esc(tgl(r.started_at))} · ${r.steps_passed}/${r.steps_total} langkah${r.findings ? ` · <b class="warn-t">${r.findings} temuan</b>` : ''}</span></span><span class="s"><span class="${st.cls}">${esc(st.t.split(' · ')[0])}</span><span class="rw-uk">${teksByte(j?.ukuran ?? 0)}${j?.trace_dihapus ? ' · tanpa trace' : ''}${akt ? ' · berjalan' : ''}</span></span></a></div>` }).join('') : '<div class="empty">Belum ada jalan. Putar satu skenario dulu.</div>'}</div>
+    </section>
+    <section class="tile" style="flex:999 1 560px" id="run-detail" aria-label="Detail jalan">${sel ? '<div class="empty">Memuat…</div>' : runs.length ? '<div class="empty">Pilih jalan di kiri.</div>' : '<div class="empty">Detail jalan muncul di sini sesudah satu skenario diputar.</div>'}</section>
+  </div>`
+  const items = (ids) => ids.map((id) => info.get(id)).filter(Boolean)
+  // Mencentang hanya memperbarui tombol (tanpa memuat ulang daftar).
+  const bisa = runs.filter((r) => !aktif.has(r.run_id)).map((r) => r.run_id)
+  const perbaruiAlat = () => {
+    const k = S.pilihRiwayat.size
+    $('#rw-hapus').disabled = !k
+    $('#rw-hapus').textContent = `Hapus terpilih${k ? ` (${k})` : ''}`
+    $('#rw-trace').disabled = !k
+    $('#rw-semua').checked = !!k && k === bisa.length
+  }
+  for (const c of document.querySelectorAll('[data-pilih]')) c.onchange = () => { if (c.checked) S.pilihRiwayat.add(c.dataset.pilih); else S.pilihRiwayat.delete(c.dataset.pilih); perbaruiAlat() }
+  $('#rw-semua').onchange = (e) => {
+    S.pilihRiwayat = new Set(e.target.checked ? bisa : [])
+    for (const c of document.querySelectorAll('[data-pilih]')) if (!c.disabled) c.checked = S.pilihRiwayat.has(c.dataset.pilih)
+    perbaruiAlat()
+  }
+  $('#rw-hapus').onclick = () => konfirmasiHapus(items([...S.pilihRiwayat]), 'jalan', aktif, runId)
+  $('#rw-trace').onclick = () => konfirmasiHapus(items([...S.pilihRiwayat]), 'trace', aktif, runId)
+  $('#rw-hari').onchange = (e) => { S.hariLama = Math.max(1, Number(e.target.value) || 30) }
+  $('#rw-lama-hapus').onclick = () => { S.hariLama = Math.max(1, Number($('#rw-hari').value) || 30); konfirmasiHapus(lebihLama(disk.runs, S.hariLama), 'jalan', aktif, runId, `Jalan lebih lama dari ${S.hariLama} hari`) }
+  $('#rw-retensi').onclick = () => modalRetensi(runId)
+  if (sel) renderRunDetail(sel)
+}
+
+/** Dialog konfirmasi hapus (tidak ada hapus tanpa konfirmasi di panel). */
+function konfirmasiHapus(items, jenis, aktif, runId, judul = null) {
+  const r = ringkasHapus(items, jenis, aktif)
+  const m = modal(judul ?? (jenis === 'jalan' ? 'Hapus jalan' : 'Hapus trace saja'), `${isiKonfirmasi(items, jenis, aktif)}<div class="lp-aksi"><button type="button" class="btn tb" id="rw-batal">Batal</button>${r.ikut.length ? `<button type="button" class="btn tb rw-bahaya-isi" id="rw-ya">${jenis === 'jalan' ? `Hapus ${r.ikut.length} jalan` : `Hapus ${r.ikut.length} trace`}</button>` : ''}</div>`)
+  m.querySelector('#rw-batal').onclick = () => m.remove()
+  m.querySelector('#rw-ya')?.addEventListener('click', async () => {
+    m.remove()
+    try {
+      const h = await api(jenis === 'jalan' ? '/api/riwayat/hapus' : '/api/riwayat/hapus-trace', { run_ids: r.ikut.map((j) => j.run_id), konfirmasi: true })
+      for (const id of h.dihapus) S.pilihRiwayat.delete(id)
+      toast(`${h.dihapus.length} ${jenis === 'jalan' ? 'jalan' : 'trace'} dihapus (${teksByte(h.byte)})${h.gagal.length ? ` · ${h.gagal.length} ditolak` : ''}`, !!h.gagal.length)
+      const tetap = runId && !(jenis === 'jalan' && h.dihapus.includes(runId)) ? runId : null
+      if (!tetap && route()[0] === 'riwayat' && route()[1]) location.hash = '#/riwayat'
+      else renderRiwayat(tetap)
+      loadFiles()
+    } catch (e) { toast(e.message, true) }
+  })
+}
+
+/** Setelan retensi otomatis + pratinjau dan "jalankan sekarang". */
+async function modalRetensi(runId) {
+  const r = S.disk?.retensi ?? { aktif: true, simpan: 10, trace: 3, traceGagal: true }
+  const m = modal('Retensi otomatis riwayat', `<p>Berjalan sesudah tiap jalan selesai dan dicatat di log. Jalan bertemuan dan jalan yang sedang berjalan tidak dihapus otomatis.</p>
+    <label class="chk"><input type="checkbox" id="rt-aktif" ${r.aktif ? 'checked' : ''}>Aktif</label>
+    <label class="rw-isian">Simpan <input type="number" class="field" id="rt-simpan" min="1" max="1000" value="${r.simpan}"> jalan terakhir per skenario</label>
+    <label class="rw-isian">Trace hanya untuk <input type="number" class="field" id="rt-trace" min="1" max="1000" value="${r.trace}"> jalan terakhir</label>
+    <label class="chk"><input type="checkbox" id="rt-gagal" ${r.traceGagal ? 'checked' : ''}>… dan untuk jalan yang gagal</label>
+    <div class="dim" id="rt-rencana"></div>
+    <div class="lp-aksi"><button type="button" class="btn tb" id="rt-simpan-btn">Simpan setelan</button><button type="button" class="btn tb rw-bahaya" id="rt-jalan">Jalankan sekarang…</button></div>`)
+  const nilai = () => ({ aktif: m.querySelector('#rt-aktif').checked, simpan: Number(m.querySelector('#rt-simpan').value), trace: Number(m.querySelector('#rt-trace').value), traceGagal: m.querySelector('#rt-gagal').checked })
+  const rencana = async () => {
+    const p = await api('/api/riwayat/rencana-retensi').catch(() => null)
+    const el = m.querySelector('#rt-rencana')
+    if (p && el) el.textContent = `Dengan setelan tersimpan: ${p.hapus.length} jalan dan ${p.hapusTrace.length} trace akan dihapus.`
+    return p
+  }
+  await rencana()
+  m.querySelector('#rt-simpan-btn').onclick = async () => {
+    try { const x = await api('/api/riwayat/retensi', nilai()); S.disk.retensi = x.retensi; toast(`Retensi: ${x.retensi.aktif ? `simpan ${x.retensi.simpan}, trace ${x.retensi.trace}` : 'mati'}`); await rencana() } catch (e) { toast(e.message, true) }
+  }
+  m.querySelector('#rt-jalan').onclick = async () => {
+    await api('/api/riwayat/retensi', nilai()).catch(() => {})
+    const p = await rencana()
+    if (!p) return
+    const info = new Map((S.disk?.runs ?? []).map((j) => [j.run_id, j]))
+    m.remove()
+    const aktif = new Set(S.disk?.aktif ?? [])
+    if (p.hapus.length) konfirmasiHapus(p.hapus.map((id) => info.get(id)).filter(Boolean), 'jalan', aktif, runId, 'Retensi: hapus jalan lama')
+    else if (p.hapusTrace.length) konfirmasiHapus(p.hapusTrace.map((id) => info.get(id)).filter(Boolean), 'trace', aktif, runId, 'Retensi: hapus trace lama')
+    else toast('Retensi: tidak ada yang perlu dihapus')
+  }
+}
+async function renderRunDetail(id) {
+  const el = $('#run-detail')
+  let r
+  try { r = await api(`/api/runs/${id}`) } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return }
+  const st = runStatusText(r)
+  const fin = (n) => r.findings.filter((f) => f.step_n === n)
+  const ic = (s) => ({ lulus: ['ok', '✓'], gagal: ['bad', '✕'], dihentikan: ['warn', '■'], dilompati: ['', '–'] })[s.status] ?? ['', s.n]
+  const label = { lulus: 'Lulus', gagal: 'Gagal', dihentikan: 'Dihentikan', dilompati: 'Dilompati', menunggu: 'Tidak dijalankan', berjalan: ACTIVE.includes(r.status) ? 'Sedang berjalan' : 'Terputus' }
+  const g = r.steps.find((s) => s.status === 'gagal')
+  const fromN = g?.n ?? null
+  el.innerHTML = `<div class="thead"><h2>Linimasa langkah</h2><span class="status ${st.cls}">${esc(st.t)}</span></div>
+    <div><div style="font-size:16px;font-weight:600">${esc(r.title)}</div><div class="dim" style="font-size:12px;margin-top:4px">${esc(tgl(r.started_at))} · durasi ${durasi(r.duration_ms) || '–'} · ${r.headed ? 'dengan jendela browser' : 'tanpa jendela browser'}${r.from_step ? ` · mulai di langkah ${r.from_step + 1}` : ''}${r.data_from ? ` · data dari ${esc(r.data_from)}` : ''} · <span class="sk-slug">${esc(r.scenario)}</span></div></div>
+    ${r.status === 'gagal' && !g ? `<div class="errbox"><b>Siapkan data gagal</b><div class="mono">${esc(r.error)}</div></div>` : ''}
+    ${r.data?.docs?.length ? `<div class="docs">${r.data.docs.map((x) => `<a href="${esc(webSasaran() + x.url)}" target="_blank" rel="noopener"><b>${esc(x.label)}</b><code>${esc(x.nomor)}</code></a>`).join('')}</div>` : ''}
+    <ol class="tl">${r.steps.map((s, i) => {
+      const [c, t] = ic(s)
+      const stc = { lulus: 'ok-t', gagal: 'bad-t', dihentikan: 'warn-t' }[s.status] ?? 'dim'
+      const fa = s.aksi.find((a) => a.status === 'gagal')
+      return `<li data-n="${s.n}"><div class="rail"><span class="ic ${c}">${t}</span>${i < r.steps.length - 1 ? '<div class="line"></div>' : ''}</div><div class="body">
+        <div class="hd"><b>${s.n}. ${esc(s.title)}</b><span class="st ${stc}">${label[s.status] ?? s.status}</span>${s.ms ? `<span class="sub">${dtk(s.ms)}</span>` : ''}${dbChip(s)}${uiChip(s)}</div>
+        <div class="sub">Harus terlihat: ${esc(s.expect)}${s.who_name ? ` · ${esc(s.who_name)}` : ''}</div>
+        ${s.status === 'gagal' ? `<div class="errbox"><b>${fa ? `Aksi gagal: ${esc(fa.teks)}` : 'Langkah gagal'}</b><div class="mono">${esc(s.error ?? '')}</div>${s.shot ? `<img src="/runs/${esc(r.run_id)}/${esc(s.shot)}" alt="Screenshot langkah ${s.n} gagal">` : ''}</div>` : ''}
+        ${s.notes?.length ? `<div class="finding"><b class="warn-t">Catatan langkah</b>${s.notes.map(esc).join('<br>')}</div>` : ''}
+        ${s.ui && (s.ui.statis?.baru?.length || s.ui.dom?.temuan?.length || s.ui.galat?.length) ? uiLangkahBox(s, r.run_id, { catat: false }) : ''}
+        ${s.db && (s.db.dokumen?.length || s.db.pelanggaran?.length || s.db.sembuh?.length || s.db.status === 'galat') ? dbLangkahBox(s, r.run_id, { catat: false }) : ''}
+        ${fin(s.n).map((f) => `<div class="finding"><span><span class="chip ${f.jenis === 'bug' ? 'bad' : f.jenis === 'skenario' ? 'acc' : ''}">${LABEL_JENIS[f.jenis] ?? f.jenis}</span> <span class="dim" style="font-size:12px">${esc(jam(f.at))}${f.aksi ? ` · ${esc(f.aksi)}` : ''}</span></span><span>${esc(f.note)}</span>${f.screenshot ? `<a href="/runs/${esc(r.run_id)}/${esc(f.screenshot)}" target="_blank" rel="noopener"><img class="thumb" src="/runs/${esc(r.run_id)}/${esc(f.screenshot)}" alt="Screenshot temuan"></a>` : ''}</div>`).join('')}
+        ${s.aksi?.length && !['menunggu', 'dilompati'].includes(s.status) ? `<details><summary>${s.aksi.length} aksi${s.shot && s.status === 'lulus' ? ' · screenshot akhir langkah' : ''}</summary><ol>${s.aksi.map((a) => `<li class="${a.status === 'gagal' ? 'bad-t' : ''}">${esc(a.teks)}${a.ms != null ? ` <span class="dim">· ${dtk(a.ms)}</span>` : ''}</li>`).join('')}</ol>${s.shot && s.status === 'lulus' ? `<a href="/runs/${esc(r.run_id)}/${esc(s.shot)}" target="_blank" rel="noopener"><img class="thumb" style="margin-top:8px" src="/runs/${esc(r.run_id)}/${esc(s.shot)}" alt="Screenshot akhir langkah ${s.n}" loading="lazy"></a>` : ''}</details>` : ''}
+      </div></li>`
+    }).join('')}</ol>
+    ${gabunganBox(r, { catat: false })}
+    ${r.cleanup_error ? `<div class="errbox"><b>Pembersihan bermasalah</b><div class="mono">${esc(r.cleanup_error)}</div></div>` : ''}
+    <div class="ctlbar">
+      ${r.started_at ? `<a class="btn primary h44" href="#/laporan/${esc(r.run_id)}">Buka laporan</a>` : ''}
+      ${fromN && fromN > 1 ? `<button type="button" class="btn h44" id="h-replay">${svg('redo', 16)}Ulang dari langkah ${fromN}</button>` : ''}
+      <a class="btn h44" href="#/ringkasan/${esc(r.scenario)}">Ringkasan skenario</a>
+      ${r.laporan ? `<a class="btn h44" href="/runs/${esc(r.run_id)}/${esc(r.laporan)}" download="laporan-${esc(r.scenario)}.md">Unduh laporan</a>` : ''}
+      ${r.trace ? '<button type="button" class="btn h44" id="h-trace">Salin perintah trace</button>' : r.trace_dihapus ? '<button type="button" class="btn h44" disabled title="Trace sudah dihapus untuk menghemat disk; laporan dan screenshot tetap">Trace dihapus</button>' : ''}
+      ${r.trace ? '<button type="button" class="btn h44" id="h-hapus-trace">Hapus trace saja</button>' : ''}
+      <button type="button" class="btn h44 rw-bahaya" id="h-hapus">Hapus jalan ini</button>
+      <button type="button" class="btn h44 rw-bahaya" id="h-hapus-skenario">Hapus semua jalan skenario ini</button>
+    </div>`
+  wirePemeriksaan(el, r, () => renderRunDetail(id))
+  $('#h-replay')?.addEventListener('click', () => replay(r.run_id, fromN, r.scenario))
+  $('#h-trace')?.addEventListener('click', () => salin(`bunx playwright show-trace runs/${r.run_id}/${r.trace}`, 'Perintah trace disalin'))
+  const infoIni = (S.disk?.runs ?? []).find((j) => j.run_id === r.run_id)
+  const aktifSet = new Set(S.disk?.aktif ?? [])
+  $('#h-hapus-trace')?.addEventListener('click', () => konfirmasiHapus(infoIni ? [infoIni] : [], 'trace', aktifSet, id))
+  $('#h-hapus')?.addEventListener('click', () => konfirmasiHapus(infoIni ? [infoIni] : [], 'jalan', aktifSet, id))
+  $('#h-hapus-skenario')?.addEventListener('click', () => konfirmasiHapus((S.disk?.runs ?? []).filter((j) => j.scenario === r.scenario), 'jalan', aktifSet, id, `Hapus semua jalan: ${r.title}`))
+}
+
+// ── Router & data ──────────────────────────────────────────────────────────
+let lastPage = ''
+async function render() {
+  const [r, a, b] = route()
+  const page = r === 'jalan' ? 'jalan' : r === 'laporan' ? 'laporan' : r === 'riwayat' ? 'riwayat' : r === 'ringkasan' ? 'ringkasan' : 'skenario'
+  if (page !== 'laporan') document.querySelector('.win')?.classList.remove('lapor')
+  if (page === 'jalan' || page === 'laporan') document.querySelector('.win')?.classList.remove('sb-mode')
+  if (page !== 'jalan') { closeLive(); S.frame = false; S.fokus = false; S.peta = false }
+  if (page !== lastPage) {
+    S.viewStep = null
+    window.scrollTo(0, 0)
+    if (page === 'jalan' || page === 'laporan' || lastPage === 'jalan' || lastPage === 'laporan') $('#view').innerHTML = ''
+  }
+  lastPage = page
+  tutupMenu()
+  if (page === 'jalan') renderJalan()
+  else if (page === 'laporan') await renderLaporan(a, b, ...route().slice(3))
+  else if (page === 'riwayat') await renderRiwayat(a && b ? `${a}/${b}` : null)
+  else if (page === 'ringkasan') await renderRingkasan(a)
+  else await renderSkenario()
+}
+async function loadFiles(notify) {
+  try { S.files = await api('/api/scenarios') } catch (e) { toast(e.message, true) }
+  try { S.project = (await api('/api/project')).projects[0] ?? null } catch { S.project = null }
+  if (notify) toast('Folder dimuat ulang')
+}
+
+function onState(st) {
+  const prev = S.run
+  S.run = st.run
+  S.antrean = st.antrean ?? []
+  S.antreanTotal = st.antrean_total ?? 0
+  if (S.cfg && st.headed !== undefined) S.cfg.headed = st.headed
+  if (prev?.run_id !== S.run?.run_id) { S.frame = false; S.rasio = null; S.viewStep = null; $('#live-img')?.removeAttribute('src') }
+  const [r, a] = route()
+  // Jalan mulai (Putar, Ulang, Putar semua): pindah ke layar jalan.
+  if (S.run?.status === 'berjalan' && !['berjalan', 'jeda'].includes(prev?.status) && r !== 'jalan') { location.hash = '#/jalan'; return }
+  if (r === 'jalan') renderJalan()
+  else if ($('#sb-atas')) renderSidebar()
+  else if (r === 'ringkasan' && S.run?.scenario === a && !S.run.started_at) renderRingkasan(a)
+  const ended = prev && ACTIVE.includes(prev.status) && S.run && !ACTIVE.includes(S.run.status)
+  if (ended) S.lap = null
+  if (ended) loadFiles().then(() => { if (route()[0] !== 'jalan') render() })
+}
+
+async function init() {
+  S.cfg = await api('/api/config')
+  // Pilihan tontonan yang diingat: "Jeda tiap langkah" dikirim ke server bila berbeda.
+  S.jedaTiapLangkah = muatPilihan(localStorage).jedaTiapLangkah
+  { const p = muatPilihan(localStorage); S.tampilan = { ukuran: p.ukuran, skala: p.skala, mutu: p.mutu } }
+  await loadFiles()
+  const st = await api('/api/state')
+  S.logs = st.logs ?? []
+  S.run = st.run
+  S.antrean = st.antrean ?? []
+  // Peramban yang pernah memilih sakelar mengirim pilihannya; yang belum, mengikuti server.
+  // Tampilan aplikasi: peramban yang punya pilihan tersimpan mengirimnya; yang belum, mengikuti server.
+  { const p = muatPilihan(localStorage)
+    if (!p.tampilanTersimpan && st.tampilan) S.tampilan = { ...S.tampilan, ukuran: `${st.tampilan.ukuran.w}x${st.tampilan.ukuran.h}`, skala: st.tampilan.skala }
+    if (!p.mutuTersimpan && st.mutu_langsung) S.tampilan.mutu = st.mutu_langsung
+    if (p.tampilanTersimpan || p.mutuTersimpan) api('/api/tampilan', S.tampilan).catch(() => {}) }
+  // Tuas jendela browser: peramban yang pernah memilih mengirim pilihannya; yang belum, mengikuti server (.env).
+  { const w = muatPilihan(localStorage).jendela
+    if (w === null) S.cfg.headed = !!st.headed
+    else if (w !== !!st.headed) { S.cfg.headed = w; api('/api/jendela', { tampil: w }).catch(() => {}) } }
+  if (!muatPilihan(localStorage).jedaTersimpan) S.jedaTiapLangkah = !!st.jeda_tiap_langkah
+  else if (!!st.jeda_tiap_langkah !== S.jedaTiapLangkah) api('/api/jeda-tiap-langkah', { nyala: S.jedaTiapLangkah }).catch(() => {})
+  const es = new EventSource('/events')
+  es.addEventListener('state', (e) => onState(JSON.parse(e.data)))
+  es.addEventListener('log', (e) => {
+    S.logs.push(JSON.parse(e.data))
+    if (S.logs.length > 200) S.logs.shift()
+    if (S.run?.status === 'menyiapkan') { const [r, a] = route(); if (r === 'jalan') { renderJalanShot(); renderJalanSide() } else if (r === 'ringkasan' && a === S.run.scenario) renderRingkasan(a) }
+  })
+  es.addEventListener('riwayat', () => { if (route()[0] === 'riwayat') renderRiwayat(route()[1] ? `${route()[1]}/${route()[2]}` : null) })
+  es.addEventListener('scenarios', async () => {
+    await loadFiles()
+    S.detail = null
+    if (route()[0] !== 'jalan') render()
+  })
+  window.addEventListener('hashchange', () => { if (document.querySelector('.app.laci-buka')) laci(false); render() })
+  render()
+}
+
+// ── Pintasan: Spasi, →, T, Ctrl/⌘↩, F, [, Esc. Tidak aktif saat mengetik; Hentikan tanpa pintasan ─
+document.addEventListener('keydown', (ev) => {
+  const aksi = aksiPintasan(dariEvent(ev), { halaman: route()[0], peta: S.peta, fokus: S.fokus, sidebar: !!$('#app-main') && !['jalan', 'laporan'].includes(route()[0]) })
+  if (!aksi) return
+  ev.preventDefault()
+  if (aksi === 'jeda-lanjut') togglePause()
+  else if (aksi === 'satu-aksi') stepOne()
+  else if (aksi === 'fokus-temuan') { const t = $('#temuan'); if (t && !t.disabled) t.focus() }
+  else if (aksi === 'simpan-temuan') saveFinding()
+  else if (aksi === 'fokus-layar') toggleFokus()
+  else if (aksi === 'peta') { if (S.run?.steps?.length) togglePeta() }
+  else if (aksi === 'tutup-peta') togglePeta(false)
+  else if (aksi === 'keluar-fokus') toggleFokus(false)
+  else if (aksi === 'lepas-isian') ev.target.blur()
+  else if (aksi === 'sidebar') { if (layarSempit()) laci(!document.querySelector('.app.laci-buka')); else aturCiut(!S.sb.ciut) }
+})
+
+init().catch((e) => { $('#view').innerHTML = `<div class="empty">Panel gagal memuat: ${esc(e.message)}</div>` })
+</script>
+</body>
+</html>
