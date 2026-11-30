@@ -10,7 +10,7 @@ export const NOMOR_SLOT = [1, 2, 3] as const
 export type NomorSlot = (typeof NOMOR_SLOT)[number]
 
 /**
- * Slot tetap untuk sesi chat dan bug tanpa tiket (BUG-n / REQ-n). Tiket Plane memakai slot lain;
+ * Slot tetap untuk sesi chat dan bug tanpa tiket (BUG-n / REQ-n). Tiket Qolab memakai slot lain;
  * slot ini baru dipinjam bila semuanya penuh. DB-nya tidak pernah di-reset dari template: data
  * uji yang disiapkan saat chat dipakai lagi di sesi berikutnya.
  */

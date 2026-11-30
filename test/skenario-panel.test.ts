@@ -64,7 +64,7 @@ describe('skema: tiket, pemilik, status', () => {
       { id: 'a', judul: 'Wati membuka', harusTerlihat: 'Tabel tampil', aksi: [{ buka: '/x' }] },
     ],
   }
-  it('tiket Plane berformat FMS-123 (tautan dari TICKET_URL); pemilik dan status opsional', () => {
+  it('tiket Qolab berformat FMS-123 (tautan dari Tugas saya); pemilik dan status opsional', () => {
     const ok = SkenarioSchema.safeParse({
       ...dasar,
       tiket: ['FMS-63', 'FMS-71'],
@@ -157,7 +157,7 @@ describe('daftar skenario', () => {
     expect(h).toMatch(/· <span class="sk-slug" title="Nama berkas skenario">a<\/span><\/div>/)
     expect(h).toContain('di langkah 5')
     expect(h).toContain('href="#/laporan/a/1">lihat laporan')
-    expect(h).toContain('Plane ·</span> FMS-63')
+    expect(h).toContain('Qolab ·</span> FMS-63')
     expect(h).toContain('Ada kegagalan')
     expect(h).toContain('href="#/ringkasan/a"')
     expect(h).toContain('data-sunting="a"')

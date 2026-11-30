@@ -1,4 +1,4 @@
-// Kerja per tiket (kerja/<KEY>/) dan Dasbor operasional: fungsi murni model, beda DB, komentar Plane,
+// Kerja per tiket (kerja/<KEY>/) dan Dasbor operasional: fungsi murni model, beda DB, komentar Qolab,
 // susunan dasbor, dan HTML halaman panel.
 import { describe, expect, it } from 'vitest'
 import {
@@ -38,6 +38,7 @@ import {
   bedaBaris,
   dirKerja,
   hitungTahap,
+  htmlKeMarkdown,
   htmlKeTeks,
   type Kerja,
   kerjaDariTiket,
@@ -55,7 +56,7 @@ const tiket = {
   id: 'isu-1',
   projectId: 'proj-1',
   judul: 'Lewati pemeriksaan',
-  deskripsiHtml: '<p>Latar <b>belakang</b></p><ul><li>Satu</li><li>Dua &amp; tiga</li></ul>',
+  deskripsi: 'Latar **belakang**\n\n- Satu\n- Dua & tiga',
   status: 'Ready in Staging and for Testing',
   url: 'https://plane/x/FMS-87',
 }
@@ -76,7 +77,7 @@ describe('kerja: model', () => {
     expect(() => dirKerja('fms-87')).toThrow(/tidak sah/)
   })
 
-  it('kerja baru dari tiket: tahap diambil, riwayat, tiket.md dari HTML', () => {
+  it('kerja baru dari tiket: tahap diambil, riwayat, tiket.md dari deskripsi Markdown', () => {
     const { kerja, tiketMd } = kerjaDariTiket(tiket, null)
     expect(kerja).toMatchObject({
       key: 'FMS-87',
@@ -85,8 +86,12 @@ describe('kerja: model', () => {
     })
     expect(kerja.riwayat).toHaveLength(1)
     expect(tiketMd).toContain('# FMS-87 · Lewati pemeriksaan')
+    expect(tiketMd).toContain('Status Qolab: Ready in Staging')
     expect(tiketMd).toContain('- Dua & tiga')
     expect(htmlKeTeks('<p>a</p><p>b<br>c</p>')).toBe('a\nb\nc')
+    expect(
+      htmlKeMarkdown('<p><strong>Judul</strong></p><ul><li>Kode <code>a</code></li></ul>'),
+    ).toBe('**Judul**\n\n- Kode `a`')
   })
 
   it('ambil ulang mempertahankan tahap dan potret, memperbarui judul dan status', () => {
@@ -165,7 +170,7 @@ describe('kerja: target potret', () => {
   })
 })
 
-describe('kerja: beda DB dan komentar Plane', () => {
+describe('kerja: beda DB dan komentar Qolab', () => {
   it('baris dikenali lewat id: ditambah, dihapus, berubah beserta kolom', () => {
     const b = bedaBaris(
       [
@@ -222,7 +227,7 @@ describe('kerja: beda DB dan komentar Plane', () => {
     expect(b.berubah).toHaveLength(0)
   })
 
-  it('komentar Plane merangkum verifikasi, potret, skenario, kode v2; isi di-escape', () => {
+  it('komentar Qolab merangkum verifikasi, potret, skenario, kode v2; isi di-escape', () => {
     const k = setCek(
       kerjaContoh({ branch: 'feat/<x>', skenario: ['tiket-order'], commit: ['abc123'] }),
       'Alasan <wajib>',
@@ -451,7 +456,7 @@ describe('dasbor', () => {
     ])
       expect(st).toContain(x)
     expect(h).not.toContain('contoh data')
-    expect(halamanDasbor({ ...d, tugas: null })).toContain('PLANE_API_KEY')
+    expect(halamanDasbor({ ...d, tugas: null })).toContain('QOLAB_API_KEY')
     expect(halamanDasbor(null)).toContain('Memuat')
     expect(halamanDasbor(null, { galat: 'putus' })).toContain('putus')
   })
@@ -507,7 +512,7 @@ describe('halaman Kerja', () => {
     expect(laporanKerja(adaCommit, { tab: 'kode' }).view).toContain('Memuat perubahan kode')
   })
 
-  it('keadaan: memuat berkerangka, gagal dengan Coba lagi, status Plane belum segar', () => {
+  it('keadaan: memuat berkerangka, gagal dengan Coba lagi, status Qolab belum segar', () => {
     const memuat = laporanKerja(null, { kunci: 'FMS-1' })
     expect(memuat.bar).toContain('FMS-1')
     expect(memuat.bar).toContain('Memuat kerja…')
@@ -527,7 +532,7 @@ describe('halaman Kerja', () => {
       plane: { dicek: '2026-11-16T09:34:00Z', segar: false },
     }
     expect(laporanKerja(d, { cekPlane: 'memeriksa' }).bar).toMatch(
-      /<i>Plane: .*\?<\/i> · cache .*memeriksa…/,
+      /<i>Qolab: .*\?<\/i> · cache .*memeriksa…/,
     )
     expect(laporanKerja(d, { cekPlane: 'gagal' }).bar).toContain('gagal dicek')
     expect(laporanKerja(d, { cekPlane: 'gagal' }).bar).toContain('data-kj-cek-plane')
@@ -573,7 +578,7 @@ describe('halaman Kerja', () => {
 
   it('ringkasan: tiket tanpa kepala, ref modul + REQ, poin commit, bukti tanpa berkas lokal', () => {
     const md =
-      '# FMS-1 · Judul\n\nStatus Plane: Todo · https://x\n\nScope / Modules Affected\n\n- Fleet & Asset / Meter Reading (KM / HM)\n\nRef Request: REQ-2026-033 | Sheet'
+      '# FMS-1 · Judul\n\nStatus Qolab: Todo · https://x\n\nScope / Modules Affected\n\n- Fleet & Asset / Meter Reading (KM / HM)\n\nRef Request: REQ-2026-033 | Sheet'
     expect(tiketTanpaKepala(md)).toMatch(/^Scope/)
     expect(refTiket(md)).toBe('Fleet & Asset / Meter Reading · REQ-2026-033')
     const kode = {

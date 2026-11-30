@@ -1,6 +1,6 @@
-// bun run kerja — monitoring dan dokumentasi tugas Plane (docs/KERJA.md). Dipakai di sesi Claude Code dan langsung.
+// bun run kerja — monitoring dan dokumentasi tugas Qolab (docs/KERJA.md). Dipakai di sesi Claude Code dan langsung.
 //   bun run kerja daftar
-//   bun run kerja ambil FMS-87                  salin tiket dari Plane ke kerja/FMS-87/
+//   bun run kerja ambil FMS-87                  salin tiket dari Qolab ke kerja/FMS-87/
 //   bun run kerja lihat FMS-87                  ringkasan keadaan
 //   bun run kerja tahap FMS-87 dipelajari "catatan"
 //   bun run kerja target FMS-87 target.json     sasaran potret (halaman + query DB)
@@ -27,8 +27,8 @@
 //   bun run kerja metrik [FMS-87]            lama per tahap, kerja ulang, token sesi Claude
 //   bun run kerja cek FMS-87 lulus|gagal|belum "kriteria" ["bukti"]
 //   bun run kerja catat FMS-87 --skenario slug [--branch feat/x --commit abc123 --worktree dir]
-//   bun run kerja plane FMS-87 komentar ["catatan"] [--ya]   tanpa --ya: pratinjau saja
-//   bun run kerja plane FMS-87 status "Done" [--ya]
+//   bun run kerja qolab FMS-87 komentar ["catatan"] [--ya]   tanpa --ya: pratinjau saja (alias lama: plane)
+//   bun run kerja qolab FMS-87 status "Done" [--ya]
 
 import { readFileSync } from 'node:fs'
 import { antreanSlot, slotAntre } from './core/antrean.ts'
@@ -156,7 +156,7 @@ function ringkas(k: Kerja) {
   }
   console.log(`${k.key} · ${k.judul}`)
   console.log(`  Tahap      : ${LABEL_TAHAP[k.tahap]} (${k.tahap})`)
-  console.log(`  Plane      : ${k.plane.status} · ${k.url}`)
+  console.log(`  Qolab      : ${k.plane.status} · ${k.url}`)
   const tanda = { lulus: '✓', gagal: '×', belum: '○' } as const
   const v = k.verifikasi
   console.log(
@@ -183,7 +183,7 @@ function ringkas(k: Kerja) {
 }
 
 const PAKAI =
-  'Pakai: bun run kerja <daftar|ambil|baru|lihat|tahap|target|potret|gerbang|kesehatan|catatan|tanya|jawab|putuskan|minta-ubah|ubah-selesai|staging|tunda|aktifkan|slot|antre|antre-urut|antre-pindah|antre-mulai|lepas|gabung|workspace|panen|metrik|cek|catat|plane> [KEY] ... (lihat docs/KERJA.md)'
+  'Pakai: bun run kerja <daftar|ambil|baru|lihat|tahap|target|potret|gerbang|kesehatan|catatan|tanya|jawab|putuskan|minta-ubah|ubah-selesai|staging|tunda|aktifkan|slot|antre|antre-urut|antre-pindah|antre-mulai|lepas|gabung|workspace|panen|metrik|cek|catat|qolab> [KEY] ... (lihat docs/KERJA.md)'
 
 try {
   switch (perintah) {
@@ -429,7 +429,7 @@ try {
       break
     }
     case 'baru': {
-      // Kerja lokal tanpa tiket Plane: `kerja baru BUG "judul"` → BUG-n di slot chat.
+      // Kerja lokal tanpa tiket Qolab: `kerja baru BUG "judul"` → BUG-n di slot chat.
       const awalan = key as AwalanLokal
       const judul = posisi[0]
       if (!AWALAN_LOKAL.includes(awalan) || !judul)
@@ -652,17 +652,18 @@ try {
       )
       break
     }
+    case 'qolab':
     case 'plane': {
       const jenis = posisi[0]
       if (!key || !['komentar', 'status'].includes(jenis ?? ''))
         throw new Error(
-          'Pakai: bun run kerja plane KEY komentar ["catatan"] | status "<nama>"  [--ya]',
+          'Pakai: bun run kerja qolab KEY komentar ["catatan"] | status "<nama>"  [--ya]',
         )
       const arg = posisi.slice(1).join(' ')
       if (jenis === 'status' && !arg) throw new Error('Sebutkan nama status, mis. "Done"')
       if (!ya) {
         console.log(
-          'PRATINJAU (belum dikirim). Menulis ke Plane terlihat oleh tim; ulangi dengan --ya setelah dikonfirmasi.\n',
+          'PRATINJAU (belum dikirim). Menulis ke Qolab terlihat oleh tim; ulangi dengan --ya setelah dikonfirmasi.\n',
         )
         if (jenis === 'komentar') console.log(komentarHtml(bacaKerja(key), arg))
         else console.log(`Pindahkan ${key} dari "${bacaKerja(key).plane.status}" ke "${arg}"`)

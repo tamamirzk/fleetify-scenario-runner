@@ -1,4 +1,4 @@
-// Tugas saya dari Plane: pemetaan isu dan status, Papan/Daftar, saringan, dan config dari TICKET_URL.
+// Tugas saya dari Qolab: pemetaan kolom dan tugas, Papan/Daftar, saringan, dan config QOLAB_*.
 import { describe, expect, it } from 'vitest'
 import {
   barisTugas,
@@ -10,95 +10,90 @@ import {
   saringTugas,
 } from '../panel/js/tugas.js'
 import { loadConfig } from '../src/core/config.ts'
-import { petakanTugas, urutStatus } from '../src/core/plane.ts'
+import { idSaya, petakanTugas, urutKolom } from '../src/core/qolab.ts'
 
-const isu = (seq: number, o: Record<string, unknown> = {}) => ({
-  sequence_id: seq,
-  name: `Isu ${seq}`,
-  priority: 'medium',
-  assignees: ['saya'],
+const kolom = [
+  { id: 'k-done', name: 'Done', color: '#46A758', position: 7000, is_done: true },
+  { id: 'k-back', name: 'Backlog', color: '#60646C', position: 1000, is_done: false },
+  { id: 'k-todo', name: 'Todo', color: '#60646C', position: 2000, is_done: false },
+  { id: 'k-ip', name: 'In Progress', color: '#F59E0B', position: 3000, is_done: false },
+  { id: 'k-cc', name: 'Code Complete', color: '#8ed1fc', position: 5000, is_done: false },
+  {
+    id: 'k-rs',
+    name: 'Ready in Staging and for Testing',
+    color: '#0693e3',
+    position: 6000,
+    is_done: true,
+  },
+  { id: 'k-x', name: 'Cancelled', color: '#f41045', position: 8000, is_done: true },
+]
+const status = urutKolom(kolom)
+const saya = { id: 'saya', display_name: 'Tams' }
+const tugas = (n: number, o: Record<string, unknown> = {}) => ({
+  id: `t-${n}`,
+  key: `FMS-${n}`,
+  title: `Tugas ${n}`,
+  priority: 'NORMAL',
+  column_id: 'k-ip',
+  assignees: [saya],
   labels: [],
-  state: { id: 'st-ip', name: 'In Progress', group: 'started' },
+  due_date: null,
+  created_at: '2026-11-01T00:00:00Z',
+  completed_at: null,
   ...o,
+})
+const peta = (t: Record<string, unknown>[]) =>
+  petakanTugas(t, { meId: 'saya', status, urlTugas: (id) => `https://q/board/b?task=${id}` })
+
+describe('urutKolom', () => {
+  it('urut posisi; grup diturunkan dari nama dan is_done; Done dan Cancelled selesai', () => {
+    expect(status.map((s) => [s.nama, s.grup, s.selesai])).toEqual([
+      ['Backlog', 'backlog', false],
+      ['Todo', 'unstarted', false],
+      ['In Progress', 'started', false],
+      ['Code Complete', 'started', false],
+      ['Ready in Staging and for Testing', 'completed', false],
+      ['Done', 'completed', true],
+      ['Cancelled', 'cancelled', true],
+    ])
+    expect(urutKolom(kolom, ['Done', 'Ready in Staging and for Testing'])[4]?.selesai).toBe(true)
+  })
 })
 
 describe('petakanTugas', () => {
-  const o = { meId: 'saya', identifier: 'FMS', urlTiket: (k: string) => `https://plane/x/${k}` }
-
-  it('hanya milik saya; Done dan cancelled ikut tapi ditandai selesai; kunci dan tautan', () => {
-    const t = petakanTugas(
-      [
-        isu(1),
-        isu(2, { assignees: ['orang-lain'] }),
-        isu(3, { state: { name: 'Done', group: 'completed' } }),
-        isu(4, { state: { name: 'Cancelled', group: 'cancelled' } }),
-        isu(5, { assignees: [{ id: 'saya' }] }),
-        isu(6, { state: { name: 'Ready in Staging and for Testing', group: 'completed' } }),
-      ],
-      o,
-    )
-    expect(t.map((x) => [x.key, x.selesai])).toEqual([
-      ['FMS-1', false],
-      ['FMS-5', false],
-      ['FMS-3', true],
-      ['FMS-6', false],
-      ['FMS-4', true],
+  it('hanya milik saya; status dari kolom; prioritas, label, tautan', () => {
+    const hasil = peta([
+      tugas(1, { priority: 'URGENT', labels: [{ name: 'BUG', color: '#f00' }] }),
+      tugas(2, { assignees: [{ id: 'lain' }] }),
+      tugas(3, { column_id: 'k-done' }),
     ])
-    expect(t[0]).toMatchObject({
-      judul: 'Isu 1',
+    expect(hasil.map((t) => t.key)).toEqual(['FMS-1', 'FMS-3'])
+    expect(hasil[0]).toMatchObject({
       status: 'In Progress',
-      statusId: 'st-ip',
       grup: 'started',
-      url: 'https://plane/x/FMS-1',
+      prioritas: 'urgent',
+      label: [{ nama: 'BUG', warna: '#f00' }],
+      url: 'https://q/board/b?task=t-1',
+      selesai: false,
     })
+    expect(hasil[1]).toMatchObject({ status: 'Done', selesai: true })
   })
 
-  it('status selesai bisa diatur; label dipetakan ke nama dan warna', () => {
-    const [t] = petakanTugas(
-      [isu(1, { state: { name: 'Code Complete', group: 'started' }, labels: ['l1', 'l9'] })],
-      {
-        ...o,
-        selesai: ['Code Complete'],
-        labels: [{ id: 'l1', name: 'BUG', color: '#eb144c' }],
-      },
-    )
-    expect(t?.selesai).toBe(true)
-    expect(t?.label).toEqual([{ nama: 'BUG', warna: '#eb144c' }])
-  })
-
-  it('urut: grup papan Plane, lalu prioritas, lalu nomor', () => {
-    const t = petakanTugas(
-      [
-        isu(9, { state: { name: 'Todo', group: 'unstarted' }, priority: 'urgent' }),
-        isu(7, { priority: 'low' }),
-        isu(8, { priority: 'high' }),
-        isu(3, { priority: 'high' }),
-      ],
-      o,
-    )
-    expect(t.map((x) => x.key)).toEqual(['FMS-9', 'FMS-3', 'FMS-8', 'FMS-7'])
-  })
-})
-
-describe('urutStatus', () => {
-  it('urutan papan Plane: grup lalu sequence; Done dan cancelled ditandai selesai', () => {
-    const s = urutStatus([
-      { id: 'c', name: 'Cancelled', group: 'cancelled', sequence: 55000, color: '#9AA4BC' },
-      { id: 'r', name: 'Ready in Staging', group: 'completed', sequence: 97767 },
-      { id: 'cc', name: 'Code Complete', group: 'started', sequence: 70000 },
-      { id: 'd', name: 'Done', group: 'completed', sequence: 163302 },
-      { id: 'ip', name: 'In Progress', group: 'started', sequence: 35000 },
-      { id: 'b', name: 'Backlog', group: 'backlog', sequence: 15000 },
+  it('urut: kolom papan, lalu prioritas, lalu nomor', () => {
+    const hasil = peta([
+      tugas(5, { column_id: 'k-todo', priority: 'LOW' }),
+      tugas(4, { column_id: 'k-todo', priority: 'HIGH' }),
+      tugas(2, { column_id: 'k-back' }),
+      tugas(9, { column_id: 'k-ip' }),
     ])
-    expect(s.map((x) => x.nama)).toEqual([
-      'Backlog',
-      'In Progress',
-      'Code Complete',
-      'Ready in Staging',
-      'Done',
-      'Cancelled',
-    ])
-    expect(s.filter((x) => x.selesai).map((x) => x.nama)).toEqual(['Done', 'Cancelled'])
+    expect(hasil.map((t) => t.key)).toEqual(['FMS-2', 'FMS-4', 'FMS-5', 'FMS-9'])
+  })
+
+  it('idSaya: assignee yang ada di semua tugas "assigned to me"', () => {
+    expect(
+      idSaya([{ assignees: [{ id: 'a' }, { id: 'saya' }] }, { assignees: [{ id: 'saya' }] }]),
+    ).toBe('saya')
+    expect(idSaya([])).toBeNull()
   })
 })
 
@@ -155,7 +150,7 @@ describe('halaman Tugas saya', () => {
     expect(k({ skenario: 'belum', selesai: true })).toEqual(['FMS-90', 'FMS-12'])
   })
 
-  it('kolom mengikuti urutan status Plane; kolom selesai hanya saat diminta; kolom kosong tetap ada', () => {
+  it('kolom mengikuti urutan status Qolab; kolom selesai hanya saat diminta; kolom kosong tetap ada', () => {
     const nama = (o: object, t = tugas) =>
       kolomStatus(status, t, o).map((x: { status: { nama: string } }) => x.status.nama)
     expect(nama({})).toEqual(['Todo', 'In Progress'])
@@ -163,7 +158,7 @@ describe('halaman Tugas saya', () => {
     expect(kolomStatus(status, [tugas[0]], {})[0]?.tugas).toEqual([])
   })
 
-  it('kartu dan baris: kunci ke Plane, prioritas, label, skenario atau penanda belum ada', () => {
+  it('kartu dan baris: kunci ke Qolab, prioritas, label, skenario atau penanda belum ada', () => {
     expect(kartuTugas(tugas[0])).toContain('href="u1"')
     expect(kartuTugas(tugas[0])).toContain('#/ringkasan/tiket-order')
     expect(kartuTugas(tugas[0])).toContain('BUG')
@@ -173,15 +168,15 @@ describe('halaman Tugas saya', () => {
     expect(ikonPrioritas('urgent')).toContain('pr-urgent')
   })
 
-  it('warna dari Plane hanya dipakai bila hex', () => {
+  it('warna dari Qolab hanya dipakai bila hex', () => {
     expect(ikonStatus({ grup: 'started', warna: '#F59E0B' })).toContain('color:#F59E0B')
     expect(ikonStatus({ grup: 'started', warna: 'red;background:url(x)' })).not.toContain('style')
   })
 
   it('Papan atau Daftar; belum dikonfigurasi; galat; statistik hanya tugas terbuka', () => {
-    expect(halamanTugas({ dikonfigurasi: false })).toContain('PLANE_API_KEY')
-    expect(halamanTugas(null, { galat: 'Plane menolak API key (401)' })).toContain(
-      'Plane menolak API key',
+    expect(halamanTugas({ dikonfigurasi: false })).toContain('QOLAB_API_KEY')
+    expect(halamanTugas(null, { galat: 'Qolab menolak API key (401)' })).toContain(
+      'Qolab menolak API key',
     )
     const data = { dikonfigurasi: true, project: 'Fleetify v2', saya: 'Tams', status, tugas }
     const papan = halamanTugas(data)
@@ -198,19 +193,16 @@ describe('halaman Tugas saya', () => {
   })
 })
 
-describe('config Plane', () => {
-  it('alamat dan workspace diturunkan dari TICKET_URL; project bawaan FMS', () => {
-    const c = loadConfig({
-      TICKET_URL: 'https://plane.contoh.id/fleetify/browse/',
-      PLANE_API_KEY: 'x',
-    })
-    expect(c.plane).toEqual({
+describe('config Qolab', () => {
+  it('alamat web diturunkan dari alamat API; board bawaan FMS', () => {
+    const c = loadConfig({ QOLAB_URL: 'https://api.forest-hub.id/', QOLAB_API_KEY: 'x' })
+    expect(c.qolab).toEqual({
       apiKey: 'x',
-      url: 'https://plane.contoh.id',
-      workspace: 'fleetify',
-      project: 'FMS',
+      url: 'https://api.forest-hub.id',
+      webUrl: 'https://forest-hub.id',
+      board: 'FMS',
       statusSelesai: ['Done'],
     })
-    expect(loadConfig({}).plane.apiKey).toBeNull()
+    expect(loadConfig({}).qolab.apiKey).toBeNull()
   })
 })

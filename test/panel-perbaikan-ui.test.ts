@@ -1,4 +1,4 @@
-// Perbaikan UI panel: kartu Tugas saya bisa diklik + laci pratinjau, kerja lokal (tanpa Plane),
+// Perbaikan UI panel: kartu Tugas saya bisa diklik + laci pratinjau, kerja lokal (tanpa Qolab),
 // kerangka Dashboard, ringkasan slot sidebar, penanda slot chat.
 import { describe, expect, it, vi } from 'vitest'
 import { halamanDasbor, kerangkaDasbor, stripMini } from '../panel/js/dasbor.js'
@@ -63,7 +63,7 @@ describe('Tugas saya: kartu dan baris bisa diklik seluruhnya', () => {
     expect(barisTugas(tugas())).toContain('data-tg-buka="FMS-11"')
   })
 
-  it('elemen interaktif tetap ada di dalam kartu (kunci ke Plane, chip skenario, tombol Ambil)', () => {
+  it('elemen interaktif tetap ada di dalam kartu (kunci ke Qolab, chip skenario, tombol Ambil)', () => {
     const h = kartuTugas(tugas())
     expect(h).toContain('class="tg-kunci" href="https://plane/x/FMS-11"')
     expect(h).toContain('href="#/ringkasan/sk-1"')
@@ -73,7 +73,7 @@ describe('Tugas saya: kartu dan baris bisa diklik seluruhnya', () => {
 
 describe('Tugas saya: laci pratinjau', () => {
   const status = [{ nama: 'In Progress', grup: 'started', warna: '#00f' }]
-  it('menampilkan kunci, judul, status, prioritas, skenario, deskripsi, Ambil dan Buka di Plane', () => {
+  it('menampilkan kunci, judul, status, prioritas, skenario, deskripsi, Ambil dan Buka di Qolab', () => {
     const h = laciPratinjau(tugas(), status, {
       data: { deskripsi: 'Baris <script>x</script>\n- butir', dipotong: false },
     })
@@ -86,7 +86,7 @@ describe('Tugas saya: laci pratinjau', () => {
     expect(h).toContain('Baris &lt;script&gt;x&lt;/script&gt;')
     expect(h).not.toContain('<script>')
     expect(h).toContain('data-tg-ambil="FMS-11"')
-    expect(h).toContain('Buka di Plane ↗')
+    expect(h).toContain('Buka di Qolab ↗')
   })
   it('keadaan memuat, galat (Coba lagi), tanpa deskripsi', () => {
     expect(laciPratinjau(tugas(), status, { memuat: true })).toContain('Memuat deskripsi')
@@ -105,7 +105,7 @@ describe('Tugas saya: laci pratinjau', () => {
 
 describe('Tugas saya: Kerja lokal', () => {
   const lokal = [{ key: 'BUG-1', judul: 'Bug satu', tahap: 'dikerjakan', slot: 3 }]
-  it('kartu menaut ke #/kerja/<KEY>, tanpa tombol Plane atau Ambil', () => {
+  it('kartu menaut ke #/kerja/<KEY>, tanpa tombol Qolab atau Ambil', () => {
     const h = kartuLokal(lokal[0])
     expect(h).toContain('data-tg-ke="kerja"')
     expect(h).toContain('href="#/kerja/BUG-1"')
@@ -131,7 +131,7 @@ describe('kerja lokal: deteksi dan langkah ◆D', () => {
     )
     expect(adalahKerjaLokal({ url: '', plane: { status: 'Todo' } })).toBe(false)
   })
-  it('lokal sudah di-merge → "Tandai selesai" tanpa Plane; tiket Plane tetap Code Complete', () => {
+  it('lokal sudah di-merge → "Tandai selesai" tanpa Qolab; tiket Qolab tetap Code Complete', () => {
     const merge = { at: '', head: 'h' }
     const b = butuhKamu(lokalKerja({ merge }), { brief: ok, akhir: ok })
     expect(b).toMatchObject({
@@ -139,7 +139,7 @@ describe('kerja lokal: deteksi dan langkah ◆D', () => {
       alasan: 'MR sudah di-merge ke development: tandai selesai',
       aksi: { jenis: 'tahap', label: 'Tandai selesai', tahap: 'selesai' },
     })
-    expect(b?.alasan).not.toContain('Plane')
+    expect(b?.alasan).not.toContain('Qolab')
     const p = butuhKamu(
       lokalKerja({
         merge,
@@ -149,7 +149,7 @@ describe('kerja lokal: deteksi dan langkah ◆D', () => {
       { brief: ok, akhir: ok },
     )
     expect(p?.alasan).toContain('Code Complete')
-    expect(p?.aksi.label).toBe('Plane')
+    expect(p?.aksi.label).toBe('Qolab')
   })
 })
 
@@ -163,18 +163,18 @@ describe('halaman Kerja untuk kerja lokal', () => {
     komentar: '',
     plane: { lokal: true, dicek: null, segar: false },
   }
-  it('tanpa tombol Plane, label statis, kartu "Tugas (tanpa Plane)"', () => {
+  it('tanpa tombol Qolab, label statis, kartu "Tugas (tanpa Qolab)"', () => {
     const { bar, view } = laporanKerja(d)
     expect(bar).not.toContain('kj-komentar')
     expect(bar).not.toContain('kj-status')
     expect(bar).toContain('Salin perintah AI')
-    expect(bar).toContain('Tanpa tiket Plane')
+    expect(bar).toContain('Tanpa tiket Qolab')
     expect(bar).not.toContain('memeriksa')
     expect(bar).not.toContain('target="_blank"')
-    expect(view).toContain('Tugas (tanpa Plane)')
-    expect(view).not.toContain('Buka di Plane')
-    expect(view).not.toContain('Tugas di Plane')
-    expect(view).toContain('Tanpa tiket Plane')
+    expect(view).toContain('Tugas (tanpa Qolab)')
+    expect(view).not.toContain('Buka di Qolab')
+    expect(view).not.toContain('Tugas di Qolab')
+    expect(view).toContain('Tanpa tiket Qolab')
   })
   it('tombol ◆D lokal = Tandai selesai', () => {
     const butuh = {
@@ -188,7 +188,7 @@ describe('halaman Kerja untuk kerja lokal', () => {
     expect(view).toContain('data-kj-tandai-selesai="selesai"')
     expect(view).toContain('Tandai selesai')
   })
-  it('tiket Plane biasa tetap punya tombol Plane', () => {
+  it('tiket Qolab biasa tetap punya tombol Qolab', () => {
     const biasa = {
       ...d,
       plane: { dicek: null, segar: false },
@@ -196,9 +196,9 @@ describe('halaman Kerja untuk kerja lokal', () => {
     }
     const { bar, view } = laporanKerja(biasa)
     expect(bar).toContain('kj-komentar')
-    expect(view).toContain('Tugas di Plane')
+    expect(view).toContain('Tugas di Qolab')
   })
-  it('bar memuat untuk kunci lokal tanpa tombol Plane', () => {
+  it('bar memuat untuk kunci lokal tanpa tombol Qolab', () => {
     expect(laporanKerja(null, { kunci: 'REQ-1' }).bar).not.toContain('kj-komentar')
     expect(laporanKerja(null, { kunci: 'FMS-1' }).bar).toContain('kj-komentar')
   })
@@ -223,22 +223,20 @@ describe('Pratinjau tiket', () => {
     status: 'Todo',
     prioritas: 'low',
     url: 'u',
-    deskripsiHtml: '<p>Satu &amp; dua</p><ul><li>a</li></ul><script>alert(1)</script>',
+    deskripsi: 'Satu & dua\r\n\n\n\n- a',
     ...o,
   })
-  it('HTML dibuang jadi teks; deskripsi panjang dipotong', () => {
+  it('deskripsi Markdown dirapikan; deskripsi panjang dipotong', () => {
     const p = susunPratinjau(tiket())
     expect(p.deskripsi).toContain('Satu & dua')
     expect(p.deskripsi).toContain('- a')
-    expect(p.deskripsi).not.toContain('<p>')
-    const panjang = susunPratinjau(
-      tiket({ deskripsiHtml: `<p>${'x'.repeat(BATAS_DESKRIPSI + 50)}</p>` }),
-    )
+    expect(p.deskripsi).not.toContain('\n\n\n')
+    const panjang = susunPratinjau(tiket({ deskripsi: 'x'.repeat(BATAS_DESKRIPSI + 50) }))
     expect(panjang.dipotong).toBe(true)
     expect(panjang.deskripsi.length).toBeLessThanOrEqual(BATAS_DESKRIPSI + 1)
-    expect(susunPratinjau(tiket({ deskripsiHtml: '' })).deskripsi).toBe('')
+    expect(susunPratinjau(tiket({ deskripsi: '' })).deskripsi).toBe('')
   })
-  it('cache memori: panggilan kedua tidak ke Plane sampai kedaluwarsa atau disegarkan', async () => {
+  it('cache memori: panggilan kedua tidak ke Qolab sampai kedaluwarsa atau disegarkan', async () => {
     kosongkanPratinjau()
     const ambil = vi.fn(async (k: string) => tiket({ key: k }))
     await pratinjauTiket('FMS-11', { ambil, kini: 1000 })

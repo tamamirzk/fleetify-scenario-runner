@@ -1,0 +1,316 @@
+{
+  "slug": "kelompok-pisah-hapus",
+  "judul": "Pisahkan, hapus, dan bubarkan kelompok",
+  "tujuan": "Membuktikan anggota kelompok yang sudah selesai bisa dipisahkan (D3), dokumentasi kelompok bisa dihapus dengan alasan (D4), kelompok bisa dibubarkan, dan ketiganya tercatat di Riwayat WO.",
+  "modul": "insidentil",
+  "alur": {
+    "jenis": "belok",
+    "dari": "insidentil-lurus",
+    "langkah": 12
+  },
+  "tiket": ["REQ-4"],
+  "estimasi": "7 menit",
+  "persona": [
+    {
+      "siapa": "mbl.mechanic",
+      "peran": "mengerjakan, memisahkan, menghapus, dan membubarkan kelompok"
+    },
+    {
+      "siapa": "mbl.foreman",
+      "peran": "membuka sesi (lewat API) dan membaca riwayat"
+    },
+    {
+      "siapa": "mbl.planner",
+      "peran": "membuat WO (lewat API)"
+    },
+    {
+      "siapa": "mbl.supervisor",
+      "peran": "merilis WO (lewat API)"
+    },
+    {
+      "siapa": "mbl.storekeeper",
+      "peran": "membuat barang dan menyerahkan material (lewat API)"
+    }
+  ],
+  "data": [
+    "Empat barang part tanpa nomor seri tiap jalan, saldo 5 di WH-ALPHA",
+    "WO langsung DT-014 dengan keempat part ×2, dirilis, material diserahkan penuh ke Fajar",
+    "Sesi 1 dibuka untuk Made (lewat API)",
+    "Foto kelompok diunggah ke penyimpanan tiruan di browser jalan (storage-foto)"
+  ],
+  "setelan": [],
+  "prasyarat": ["Penjaga Gudang boleh membuat barang dan memasang saldo awal"],
+  "catatan": [],
+  "siapkan": [
+    {
+      "siapkan": "barang",
+      "simpan": "baut",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-BAUT",
+      "nama": "Uji SR Baut Roda",
+      "jumlah": 5
+    },
+    {
+      "siapkan": "barang",
+      "simpan": "mur",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-MUR",
+      "nama": "Uji SR Mur Roda",
+      "jumlah": 5
+    },
+    {
+      "siapkan": "barang",
+      "simpan": "klem",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-KLEM",
+      "nama": "Uji SR Klem Selang",
+      "jumlah": 5
+    },
+    {
+      "siapkan": "barang",
+      "simpan": "seal",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-SEAL",
+      "nama": "Uji SR Seal Oli",
+      "jumlah": 5
+    },
+    {
+      "siapkan": "wo-dirilis",
+      "simpan": "wo",
+      "pembuat": "mbl.planner",
+      "perilis": "mbl.supervisor",
+      "unit": "DT-014",
+      "bengkel": "Workshop Site Alpha",
+      "gudang": "{baut.gudang_id}",
+      "baris": [
+        {
+          "barang": "{baut}",
+          "jumlah": 2
+        },
+        {
+          "barang": "{mur}",
+          "jumlah": 2
+        },
+        {
+          "barang": "{klem}",
+          "jumlah": 2
+        },
+        {
+          "barang": "{seal}",
+          "jumlah": 2
+        }
+      ]
+    },
+    {
+      "siapkan": "serah-mr-wo",
+      "simpan": "mr",
+      "sebagai": "mbl.storekeeper",
+      "wo": "{wo.id}",
+      "gudang": "{baut.gudang_id}",
+      "penerima": "mbl.foreman"
+    },
+    {
+      "siapkan": "buka-sesi",
+      "sebagai": "mbl.foreman",
+      "wo": "{wo.id}",
+      "nama": "Sesi 1",
+      "mekanik": "mbl.mechanic"
+    },
+    {
+      "dokumen": {
+        "label": "Work Order (Sesi 1 berjalan)",
+        "nomor": "{wo.nomor}",
+        "url": "/work-orders/wo/{wo.id}"
+      }
+    }
+  ],
+  "langkah": [
+    {
+      "id": "selesai",
+      "judul": "Made menyelesaikan kelompok 3 item",
+      "sebagai": "mbl.mechanic",
+      "capai": [],
+      "harusTerlihat": "Ketiga anggota memakai Dokumentasi kelompok · 3 item",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "layar": "storage-foto",
+          "mode": "normal"
+        },
+        {
+          "banner": "Made mengerjakan baut, mur, dan klem sebagai satu kelompok lalu menyelesaikannya (disiapkan untuk uji pisah dan hapus)",
+          "tahan": 4000
+        },
+        {
+          "layar": "kelompok-mulai",
+          "wo": "{wo.id}",
+          "item": ["{baut.nama}", "{mur.nama}", "{klem.nama}"]
+        },
+        {
+          "layar": "kelompok-selesai",
+          "wo": "{wo.id}",
+          "catatan": "Baut, mur, dan klem diganti bersamaan",
+          "foto": 2
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Dokumentasi kelompok · 3 item"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pisahkan",
+      "judul": "Made memisahkan klem dari dokumentasi kelompok",
+      "sebagai": "mbl.mechanic",
+      "harusTerlihat": "Dialog D3; klem kembali Sedang dikerjakan, kelompok tinggal 2 item",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "layar": "storage-foto",
+          "mode": "normal"
+        },
+        {
+          "banner": "Klem ternyata perlu catatan sendiri. Made membuka ⋮ pada klem lalu Pisahkan item",
+          "tahan": 4000
+        },
+        {
+          "layar": "kelompok-ubah",
+          "wo": "{wo.id}",
+          "aksi": "pisahkan",
+          "item": "{klem.nama}"
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Dokumentasi kelompok · 2 item"
+          }
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "tombol": "Aksi lain untuk {klem.nama}"
+          }
+        },
+        {
+          "banner": "Klem kembali Sedang dikerjakan dengan draf catatan dan foto kelompok; baut dan mur tetap di kelompok",
+          "tahan": 5000
+        }
+      ]
+    },
+    {
+      "id": "hapus",
+      "judul": "Made menghapus dokumentasi kelompok dengan alasan",
+      "sebagai": "mbl.mechanic",
+      "harusTerlihat": "Dialog D4 dengan alasan; baut dan mur kembali Sedang dikerjakan",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "layar": "storage-foto",
+          "mode": "normal"
+        },
+        {
+          "banner": "Foto kelompok salah unit. Made menghapus dokumentasi kelompok dengan alasan",
+          "tahan": 4000
+        },
+        {
+          "layar": "kelompok-ubah",
+          "wo": "{wo.id}",
+          "aksi": "hapus",
+          "item": "{baut.nama}",
+          "alasan": "Foto salah unit, diulang"
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "teks": "/Dokumentasi kelompok · \\d+ item/"
+          }
+        },
+        {
+          "banner": "Dokumentasi kelompok terhapus dan tercatat di riwayat",
+          "tahan": 5000
+        }
+      ]
+    },
+    {
+      "id": "bubarkan",
+      "judul": "Made membubarkan kelompok",
+      "sebagai": "mbl.mechanic",
+      "harusTerlihat": "Kartu kelompok hilang; item kembali Menunggu dikerjakan",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "layar": "storage-foto",
+          "mode": "normal"
+        },
+        {
+          "banner": "Made memutuskan mengerjakan item satu per satu: ia membubarkan kelompok",
+          "tahan": 4000
+        },
+        {
+          "layar": "kelompok-ubah",
+          "wo": "{wo.id}",
+          "aksi": "bubarkan"
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "peran": "region",
+            "nama": "/^Kelompok · \\d+ item$/"
+          }
+        },
+        {
+          "banner": "Kelompok dibubarkan; itemnya kembali dikerjakan satu per satu",
+          "tahan": 4000
+        }
+      ]
+    },
+    {
+      "id": "riwayat",
+      "judul": "Fajar membaca kejadian kelompok di Riwayat WO",
+      "sebagai": "mbl.foreman",
+      "harusTerlihat": "Timeline memuat dipisahkan, dihapus, dan dibubarkan",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "banner": "Fajar membuka Riwayat: setiap tindakan pada kelompok tercatat",
+          "tahan": 3000
+        },
+        {
+          "gulir": {
+            "teks": "Riwayat",
+            "persis": true
+          }
+        },
+        {
+          "tahan": 2500
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "/{klem.nama} dipisahkan dari kelompok/"
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "/Dokumentasi kelompok 2 item dihapus/"
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "/Kelompok \\d+ item dibubarkan/"
+          }
+        },
+        {
+          "banner": "Riwayat mencatat dipisahkan, dihapus, dan dibubarkan",
+          "tahan": 5000
+        }
+      ]
+    }
+  ]
+}

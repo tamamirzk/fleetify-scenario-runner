@@ -153,7 +153,7 @@ describe('panen dan deskripsi MR format 2', () => {
 })
 
 describe('kerja baru dan kerja lama', () => {
-  it('kerja lokal dan kerja dari tiket Plane ber-format 2; kerja lokal mengisi masalah dari judul', () => {
+  it('kerja lokal dan kerja dari tiket Qolab ber-format 2; kerja lokal mengisi masalah dari judul', () => {
     const k = kerjaLokal('BUG-9', 'Judul bug', 'chat', '2026-11-19T00:00:00Z')
     expect(formatDua(k)).toBe(true)
     expect(k.masalah?.ringkas).toBe('Judul bug')
@@ -163,7 +163,7 @@ describe('kerja baru dan kerja lama', () => {
         id: 'i',
         projectId: 'p',
         judul: 'J',
-        deskripsiHtml: '',
+        deskripsi: '',
         status: 'To Do',
         url: 'u',
       },
@@ -178,7 +178,7 @@ describe('kerja baru dan kerja lama', () => {
         id: 'i',
         projectId: 'p',
         judul: 'J',
-        deskripsiHtml: '',
+        deskripsi: '',
         status: 'To Do',
         url: 'u',
       },
@@ -195,7 +195,7 @@ describe('kerja baru dan kerja lama', () => {
           id: 'i',
           projectId: 'p',
           judul: 'J2',
-          deskripsiHtml: '',
+          deskripsi: '',
           status: 'x',
           url: 'u',
         },

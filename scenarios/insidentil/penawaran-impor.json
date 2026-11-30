@@ -1,0 +1,471 @@
+{
+  "slug": "penawaran-impor",
+  "judul": "Penawaran ratusan baris lewat impor Excel",
+  "tujuan": "Membuktikan Putri bisa mengisi penawaran dari Excel atau teks tempelan: template terunduh, SKU ganda digabung, ban dan SKU tak dikenal ditolak sampai diperbaiki di sel, saringan status bekerja, mode Tambahkan dan Ganti semua baris berlaku, ratusan baris tetap lancar, lalu penawaran diajukan dan Perintah Kerja terbit dengan jumlah item yang sama.",
+  "modul": "insidentil",
+  "alur": { "jenis": "belok", "dari": "insidentil-lurus", "langkah": 7 },
+  "tiket": ["REQ-2"],
+  "estimasi": "12 menit",
+  "persona": [
+    { "siapa": "mbl.planner", "peran": "mengimpor baris penawaran, menyimpan, dan mengajukan" },
+    { "siapa": "mbl.superintendent", "peran": "menerbitkan Perintah Kerja dari penawaran" },
+    { "siapa": "mbl.mcr", "peran": "melaporkan tiket (lewat API)" },
+    { "siapa": "mbl.dispatcher", "peran": "menyetujui tiket (lewat API)" },
+    { "siapa": "mbl.storekeeper", "peran": "membuat barang uji (lewat API)" }
+  ],
+  "data": [
+    "Empat barang baru tiap jalan di WH-ALPHA: Filter Oli, Filter Udara, Sabuk Kipas, Lampu Kerja (saldo awal 50)",
+    "Satu barang ban dari katalog (kategori ban), untuk kasus yang ditolak",
+    "Tiket DT-014 disetujui, Order tanpa pemeriksaan, dan draf penawaran awal kosong (lewat API)",
+    "Daftar SKU katalog yang lolos pratinjau impor (maks. 150) untuk tempelan 500 baris"
+  ],
+  "setelan": [],
+  "prasyarat": [
+    "Pemetaan approval tiket (VEHICLE_COMPLAINT) aktif dengan Dedi sebagai approver",
+    "Katalog MBL punya minimal satu barang berkategori ban"
+  ],
+  "catatan": [
+    "Katalog MBL di slot lokal hanya ±180 suku cadang, jadi tempelan 500 baris memakai 150 SKU berulang: 500 baris dibaca, digabung jadi 150 baris penawaran. Alat (TOOL) tidak ikut diimpor.",
+    "Penawaran disetujui otomatis di MBL (lihat insidentil-lurus), jadi Bagus bisa langsung menerbitkan Perintah Kerja."
+  ],
+  "siapkan": [
+    {
+      "siapkan": "barang",
+      "simpan": "oli",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-IMO",
+      "nama": "Uji SR Filter Oli",
+      "jumlah": 50
+    },
+    {
+      "siapkan": "barang",
+      "simpan": "udara",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-IMU",
+      "nama": "Uji SR Filter Udara",
+      "jumlah": 50
+    },
+    {
+      "siapkan": "barang",
+      "simpan": "sabuk",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-IMS",
+      "nama": "Uji SR Sabuk Kipas",
+      "jumlah": 50
+    },
+    {
+      "siapkan": "barang",
+      "simpan": "lampu",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-IML",
+      "nama": "Uji SR Lampu Kerja",
+      "jumlah": 50
+    },
+    { "siapkan": "barang-ban", "simpan": "ban" },
+    {
+      "siapkan": "penawaran-draf",
+      "simpan": "pnw",
+      "judul": "Uji skenario {stempel}: servis besar DT-014 (impor penawaran)"
+    },
+    {
+      "siapkan": "katalog-impor",
+      "simpan": "katalog",
+      "penawaran": "{pnw.id}",
+      "gudang": "{oli.gudang_id}",
+      "maks": 150
+    },
+    {
+      "dokumen": {
+        "label": "Order",
+        "nomor": "{pnw.order_nomor}",
+        "url": "/work-orders/orders/{pnw.order_id}"
+      }
+    },
+    {
+      "dokumen": {
+        "label": "Penawaran (draf kosong)",
+        "nomor": "{pnw.nomor}",
+        "url": "/work-orders/offers/{pnw.id}"
+      }
+    }
+  ],
+  "langkah": [
+    {
+      "id": "buka-impor",
+      "judul": "Putri membuka impor di penawaran kosong dan mengunduh template",
+      "deskripsi": "Draf penawaran awal masih kosong. Putri menekan Impor dari Excel: dialog membawa gudang penawaran supaya stok terlihat, lalu ia mengunduh template Excel (daftar SKU berupa dropdown, katalog, stok gudang, petunjuk).",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Dialog Impor baris penawaran dengan gudang terisi, lalu template .xlsx terunduh",
+      "capai": [],
+      "aksi": [
+        { "buka": "/work-orders/offers/{pnw.id}" },
+        {
+          "banner": "(di belakang layar) Tiket DT-014 disetujui, {pnw.order_nomor} dibuat tanpa pemeriksaan, dan draf penawaran awal kosong disiapkan",
+          "tahan": 3500
+        },
+        { "tunggu": { "tombol": "Impor dari Excel" }, "batas": 20000 },
+        {
+          "banner": "Putri harus memasukkan puluhan sampai ratusan part. Alih-alih satu per satu, ia menekan Impor dari Excel",
+          "tahan": 3000
+        },
+        { "klik": { "tombol": "Impor dari Excel" } },
+        { "tunggu": { "dialog": "Impor baris penawaran" }, "batas": 10000 },
+        {
+          "pastikanTerlihat": {
+            "combobox": "/^Gudang/",
+            "dalam": { "dialog": "Impor baris penawaran" }
+          }
+        },
+        { "pastikanTerlihat": "Gudang Site Alpha" },
+        { "pastikanTidakTerlihat": "Pilih gudang dulu agar stok terlihat" },
+        {
+          "banner": "Gudang mengikuti penawaran (Gudang Site Alpha), jadi stok per baris langsung terlihat. Pilihan mode: Tambahkan (bawaan) atau Ganti semua baris",
+          "tahan": 3500
+        },
+        {
+          "banner": "Putri mengunduh template: dropdown SKU, katalog beserta stok gudang, dan petunjuk",
+          "tahan": 3000
+        },
+        {
+          "layar": "unduh-berkas",
+          "simpan": "template",
+          "klik": { "tombol": "Unduh template", "dalam": { "dialog": "Impor baris penawaran" } },
+          "nama": "/\\.xlsx$/"
+        },
+        { "banner": "Template {template.nama} terunduh", "tahan": 2500 }
+      ]
+    },
+    {
+      "id": "tempel-campur",
+      "judul": "Putri menempel baris dengan SKU ganda, ban, dan SKU salah ketik",
+      "deskripsi": "Putri menyalin kolom dari spreadsheet: Filter Oli muncul dua kali, ada satu ban, dan satu SKU salah ketik. Pratinjau menggabungkan SKU ganda dan menandainya ⚠, menolak ban dan SKU yang tidak dikenal, dan Terapkan dikunci selama masih ada baris ditolak.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "5 baris dibaca; ganda digabung ⚠; ban dan SKU salah ditolak; Terapkan nonaktif",
+      "aksi": [
+        { "klik": { "peran": "tab", "nama": "Tempel dari spreadsheet" } },
+        {
+          "banner": "Putri menempel 5 baris dari spreadsheet: Filter Oli dua kali, satu ban, satu SKU salah ketik",
+          "tahan": 3000
+        },
+        {
+          "isi": {
+            "peran": "textbox",
+            "nama": "Tempel dari spreadsheet",
+            "dalam": { "dialog": "Impor baris penawaran" }
+          },
+          "nilai": "SKU\tQty\n{oli.sku}\t2\n{oli.sku}\t3\n{ban.sku}\t1\n{sabuk.sku}X\t1\n{udara.sku}\t4"
+        },
+        { "klik": { "tombol": "Periksa", "persis": true } },
+        { "tunggu": { "teks": "5 baris dibaca" }, "batas": 20000 },
+        { "pastikanTerlihat": "Barang ban tidak bisa diimpor" },
+        { "pastikanTerlihat": "SKU tidak ada di katalog" },
+        { "pastikanTerlihat": "Perbaiki 2 baris ditolak dulu" },
+        { "pastikanNonaktif": { "tombol": "/^Terapkan \\d+ baris/" } },
+        {
+          "banner": "Dua baris ditolak: ban harus lewat tiket ganti ban, dan SKU-nya salah ketik. Terapkan terkunci",
+          "tahan": 4000
+        },
+        { "klik": { "tombol": "/^Semua \\(5\\)/" } },
+        { "pastikanTerlihat": "/SKU sama dengan baris .*total qty 5/" },
+        {
+          "banner": "Filter Oli yang ganda digabung jadi satu baris qty 5 dan ditandai ⚠",
+          "tahan": 4000
+        },
+        { "screenshot": "pratinjau-campur" }
+      ]
+    },
+    {
+      "id": "saring-status",
+      "judul": "Putri menyaring pratinjau menurut status",
+      "deskripsi": "Pada impor ratusan baris, saringan Ditolak / Diperiksa / Siap membantu menemukan baris yang perlu perhatian. Jumlah di tiap tombol cocok dengan baris yang tersaring.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Ditolak (2), Diperiksa (2), Siap (1) menampilkan baris yang sesuai",
+      "aksi": [
+        { "klik": { "tombol": "/^Ditolak \\(2\\)/" } },
+        { "pastikanTerlihat": "{ban.sku}" },
+        { "pastikanTidakTerlihat": { "tombol": "/^SKU baris 6:/" } },
+        { "banner": "Ditolak (2): ban dan SKU salah ketik", "tahan": 3000 },
+        { "klik": { "tombol": "/^Diperiksa \\(2\\)/" } },
+        { "pastikanTerlihat": { "tombol": "/^SKU baris 2:/" } },
+        { "pastikanTidakTerlihat": "{ban.sku}" },
+        { "banner": "Diperiksa (2): dua baris Filter Oli yang digabung", "tahan": 3000 },
+        { "klik": { "tombol": "/^Siap \\(1\\)/" } },
+        { "pastikanTerlihat": { "tombol": "/^SKU baris 6:/" } },
+        { "banner": "Siap (1): Filter Udara", "tahan": 3000 },
+        { "klik": { "tombol": "/^Semua \\(5\\)/" } }
+      ]
+    },
+    {
+      "id": "perbaiki-sel",
+      "judul": "Putri memperbaiki dua baris ditolak langsung di selnya",
+      "deskripsi": "Tanpa kembali ke Excel, Putri mengklik sel SKU baris yang ditolak dan menggantinya. Baris diperiksa ulang otomatis; setelah tidak ada yang ditolak, Terapkan aktif.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Kedua baris menjadi Siap, Terapkan 5 baris aktif",
+      "aksi": [
+        {
+          "banner": "SKU baris 5 salah ketik. Putri mengklik selnya dan membetulkannya",
+          "tahan": 3000
+        },
+        { "klik": { "tombol": "/^SKU baris 5:/" } },
+        { "isi": { "peran": "textbox", "nama": "SKU baris 5" }, "nilai": "{sabuk.sku}" },
+        { "klik": { "teks": "Klik sel SKU, Qty, atau Harga untuk memperbaiki" }, "tahan": 1500 },
+        { "tunggu": { "teks": "Perbaiki 1 baris ditolak dulu" }, "batas": 15000 },
+        {
+          "banner": "Baris 5 diperiksa ulang dan kini Siap. Ban di baris 4 diganti Lampu Kerja; ban ditawarkan lewat tiket ganti ban",
+          "tahan": 3500
+        },
+        { "klik": { "tombol": "/^SKU baris 4:/" } },
+        { "isi": { "peran": "textbox", "nama": "SKU baris 4" }, "nilai": "{lampu.sku}" },
+        { "klik": { "teks": "Klik sel SKU, Qty, atau Harga untuk memperbaiki" }, "tahan": 1500 },
+        { "tunggu": { "teks": "/Ditolak 0/" }, "batas": 15000 },
+        { "pastikanTidakTerlihat": "/Perbaiki \\d+ baris ditolak dulu/" },
+        { "pastikanTerlihat": { "tombol": "Terapkan 5 baris" } },
+        { "banner": "Tidak ada lagi baris ditolak: Terapkan 5 baris aktif", "tahan": 3000 }
+      ]
+    },
+    {
+      "id": "terapkan-tambah",
+      "judul": "Putri menerapkan impor dengan mode Tambahkan",
+      "deskripsi": "Mode bawaan Tambahkan ke baris yang ada. Lima baris masuk sebagai empat baris penawaran (Filter Oli digabung) dan tersimpan di draf; editor menghitung totalnya.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Impor selesai, penawaran sekarang 4 baris; editor memuat keempat barang",
+      "aksi": [
+        { "pastikanTerlihat": "Tambahkan ke baris yang ada" },
+        { "klik": { "tombol": "Terapkan 5 baris" } },
+        { "tunggu": { "teks": "Impor selesai" }, "batas": 30000 },
+        { "pastikanTerlihat": "/penawaran sekarang 4 baris/" },
+        {
+          "banner": "Impor selesai: 5 baris masuk, 1 digabung, penawaran sekarang 4 baris",
+          "tahan": 3500
+        },
+        { "klik": { "tombol": "Selesai", "persis": true } },
+        { "tunggu": { "dialog": "Impor baris penawaran" }, "hilang": true },
+        { "pastikanTerlihat": "{oli.nama}" },
+        { "pastikanTerlihat": "{lampu.nama}" },
+        {
+          "banner": "Keempat barang masuk ke editor penawaran dan totalnya dihitung",
+          "tahan": 4000
+        }
+      ],
+      "pernyataanData": [
+        {
+          "judul": "Draf penawaran berisi 4 baris",
+          "tabel": "work_order_offer_details",
+          "cocok": { "offer_id": "{pnw.id}" },
+          "jumlah": 4
+        },
+        {
+          "judul": "Filter Oli digabung jadi satu baris",
+          "tabel": "work_order_offer_details",
+          "cocok": { "offer_id": "{pnw.id}", "part_id": "{oli.id}" },
+          "jumlah": 1
+        }
+      ]
+    },
+    {
+      "id": "impor-ganti",
+      "judul": "Putri mengimpor ulang dengan Ganti semua baris",
+      "deskripsi": "Impor kedua memuat SKU yang sudah ada. Dalam mode Tambahkan pratinjau menandai qty-nya digabung ke baris lama ⚠. Putri lalu memilih Ganti semua baris: aplikasi meminta konfirmasi karena seluruh baris lama dihapus.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "⚠ SKU sudah ada di penawaran; konfirmasi Ganti semua baris?; penawaran sekarang 2 baris",
+      "aksi": [
+        { "buka": "/work-orders/offers/{pnw.id}" },
+        { "tunggu": { "tombol": "Impor dari Excel" }, "batas": 20000 },
+        { "klik": { "tombol": "Impor dari Excel" } },
+        { "tunggu": { "dialog": "Impor baris penawaran" }, "batas": 10000 },
+        { "klik": { "peran": "tab", "nama": "Tempel dari spreadsheet" } },
+        {
+          "isi": {
+            "peran": "textbox",
+            "nama": "Tempel dari spreadsheet",
+            "dalam": { "dialog": "Impor baris penawaran" }
+          },
+          "nilai": "{oli.sku}\t1\n{udara.sku}\t2"
+        },
+        { "klik": { "tombol": "Periksa", "persis": true } },
+        { "tunggu": { "teks": "2 baris dibaca" }, "batas": 20000 },
+        { "pastikanTerlihat": "/SKU sudah ada di penawaran \\(qty 5\\)/" },
+        {
+          "banner": "Mode Tambahkan: Filter Oli dan Filter Udara sudah ada, qty-nya akan digabung ke baris lama ⚠",
+          "tahan": 4000
+        },
+        { "klik": { "peran": "radio", "nama": "/Ganti semua baris/" } },
+        { "tunggu": { "teks": "/penawaran jadi 2 dari/" }, "batas": 15000 },
+        {
+          "banner": "Putri memilih Ganti semua baris: isi penawaran diganti seluruhnya",
+          "tahan": 3000
+        },
+        { "klik": { "tombol": "Terapkan 2 baris" } },
+        { "tunggu": { "dialog": "Ganti semua baris?" }, "batas": 10000 },
+        { "pastikanTerlihat": "/4 baris penawaran sekarang akan dihapus dan diganti 2 baris/" },
+        {
+          "banner": "Konfirmasi: 4 baris sekarang akan dihapus dan diganti 2 baris",
+          "tahan": 3500
+        },
+        {
+          "klik": {
+            "tombol": "Ganti semua",
+            "persis": true,
+            "dalam": { "dialog": "Ganti semua baris?" }
+          }
+        },
+        { "tunggu": { "teks": "Impor selesai" }, "batas": 30000 },
+        { "pastikanTerlihat": "/penawaran sekarang 2 baris/" },
+        { "klik": { "tombol": "Selesai", "persis": true } },
+        { "tunggu": { "dialog": "Impor baris penawaran" }, "hilang": true },
+        { "pastikanTidakTerlihat": "{lampu.nama}" },
+        { "banner": "Penawaran kini hanya 2 baris: Filter Oli 1 dan Filter Udara 2", "tahan": 3500 }
+      ],
+      "pernyataanData": [
+        {
+          "judul": "Penawaran tinggal 2 baris",
+          "tabel": "work_order_offer_details",
+          "cocok": { "offer_id": "{pnw.id}" },
+          "jumlah": 2
+        },
+        {
+          "judul": "Lampu Kerja sudah terhapus",
+          "tabel": "work_order_offer_details",
+          "cocok": { "offer_id": "{pnw.id}", "part_id": "{lampu.id}" },
+          "jumlah": 0
+        }
+      ]
+    },
+    {
+      "id": "impor-500",
+      "judul": "Putri menempel 500 baris lalu menerapkannya",
+      "deskripsi": "Uji beban: 500 baris tempelan dari SKU katalog (berulang, karena katalog lokal lebih kecil). Pratinjau berpaging 50, tetap responsif, dan seluruhnya diterapkan dengan Ganti semua baris.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "500 baris dibaca, berpaging 1–50 / 500; penawaran sekarang {katalog.jumlah} baris",
+      "aksi": [
+        { "buka": "/work-orders/offers/{pnw.id}" },
+        { "tunggu": { "tombol": "Impor dari Excel" }, "batas": 20000 },
+        { "klik": { "tombol": "Impor dari Excel" } },
+        { "tunggu": { "dialog": "Impor baris penawaran" }, "batas": 10000 },
+        { "klik": { "peran": "radio", "nama": "/Ganti semua baris/" } },
+        { "klik": { "peran": "tab", "nama": "Tempel dari spreadsheet" } },
+        { "banner": "Putri menempel 500 baris dari {katalog.jumlah} SKU katalog", "tahan": 3000 },
+        { "layar": "tempel-impor", "sku": "{katalog.sku}", "baris": 500 },
+        { "klik": { "tombol": "Periksa", "persis": true } },
+        { "tunggu": { "teks": "500 baris dibaca" }, "batas": 60000 },
+        { "pastikanTerlihat": "1–50 / 500" },
+        { "pastikanTerlihat": "/penawaran jadi {katalog.jumlah} dari/" },
+        {
+          "banner": "500 baris dibaca dan digabung menjadi {katalog.jumlah} baris penawaran; tabel berpaging 50",
+          "tahan": 4000
+        },
+        { "klik": { "tombol": "/next page|berikutnya/i" }, "opsional": true },
+        { "pastikanTerlihat": "51–100 / 500", "lunak": true },
+        { "klik": { "tombol": "Terapkan 500 baris" } },
+        { "tunggu": { "dialog": "Ganti semua baris?" }, "batas": 10000 },
+        {
+          "klik": {
+            "tombol": "Ganti semua",
+            "persis": true,
+            "dalam": { "dialog": "Ganti semua baris?" }
+          }
+        },
+        { "tunggu": { "teks": "Impor selesai" }, "batas": 60000 },
+        { "pastikanTerlihat": "/penawaran sekarang {katalog.jumlah} baris/" },
+        { "klik": { "tombol": "Selesai", "persis": true } },
+        { "tunggu": { "dialog": "Impor baris penawaran" }, "hilang": true }
+      ],
+      "pernyataanData": [
+        {
+          "judul": "Draf penawaran berisi 150 baris dari 500 baris tempelan",
+          "tabel": "work_order_offer_details",
+          "cocok": { "offer_id": "{pnw.id}" },
+          "jumlah": 150
+        }
+      ]
+    },
+    {
+      "id": "simpan-draf",
+      "judul": "Putri meninjau penawaran ratusan baris dan menyimpan draf",
+      "deskripsi": "Editor menampilkan ratusan baris dengan paging dan pencarian. Putri mencari satu barang, lalu menyimpan draf; jumlah baris tetap terlihat.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Baris 1–50 dari {katalog.jumlah}; draf tersimpan",
+      "aksi": [
+        { "buka": "/work-orders/offers/{pnw.id}" },
+        { "tunggu": { "teks": "/dari {katalog.jumlah}/" }, "batas": 30000 },
+        { "pastikanTerlihat": "/Baris 1–\\d+ dari {katalog.jumlah}/" },
+        {
+          "banner": "Editor memuat {katalog.jumlah} baris dengan paging; Putri mencari Filter Oli",
+          "tahan": 3500
+        },
+        { "isi": { "label": "Cari baris penawaran" }, "nilai": "{oli.sku}" },
+        { "pastikanTerlihat": "{oli.nama}" },
+        { "isi": { "label": "Cari baris penawaran" }, "nilai": "" },
+        { "klik": { "tombol": "Simpan draf" }, "opsional": true },
+        { "tahan": 3000 },
+        { "pastikanTerlihat": "/dari {katalog.jumlah}/" },
+        { "banner": "Draf berisi {katalog.jumlah} baris tersimpan", "tahan": 3000 }
+      ]
+    },
+    {
+      "id": "ajukan",
+      "judul": "Putri mengajukan penawaran ratusan baris",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Penawaran terkirim dan Disetujui otomatis",
+      "aksi": [
+        { "buka": "/work-orders/offers/{pnw.id}" },
+        { "tunggu": { "teks": "/dari {katalog.jumlah}/" }, "batas": 30000 },
+        { "banner": "Putri mengajukan penawaran {katalog.jumlah} baris", "tahan": 2500 },
+        { "klik": { "tombol": "/^(Ajukan penawaran|Submit)$/" } },
+        { "tunggu": { "dialog": "/penawaran ini\\?/" }, "batas": 10000 },
+        { "tahan": 2000 },
+        {
+          "klik": {
+            "tombol": "/^(Ajukan penawaran|Submit)$/",
+            "dalam": { "dialog": "/penawaran ini\\?/" }
+          }
+        },
+        { "tunggu": { "dialog": "/penawaran ini\\?/" }, "hilang": true, "batas": 60000 },
+        { "tahan": 3000 },
+        { "buka": "/work-orders/offers/{pnw.id}" },
+        { "tunggu": { "tombol": "Terbitkan Perintah Kerja" }, "batas": 30000, "opsional": true },
+        { "pastikanTerlihat": "/Disetujui/" }
+      ]
+    },
+    {
+      "id": "terbitkan-wo",
+      "judul": "Bagus menerbitkan Perintah Kerja dengan jumlah item yang sama",
+      "sebagai": "mbl.superintendent",
+      "harusTerlihat": "Perintah Kerja terbit dengan {katalog.jumlah} item",
+      "aksi": [
+        { "buka": "/work-orders/offers/{pnw.id}" },
+        {
+          "banner": "Bagus menerbitkan Perintah Kerja dari penawaran {katalog.jumlah} baris",
+          "tahan": 2500
+        },
+        { "klik": { "tombol": "Terbitkan Perintah Kerja" } },
+        { "tunggu": { "tombol": "/Buka perintah kerja/" }, "batas": 60000 },
+        { "klik": { "tombol": "/Buka perintah kerja/" } },
+        { "tungguUrl": "/\\/work-orders\\/wo\\/[0-9a-f-]{36}/", "batas": 30000 },
+        { "simpan": "wo_id", "dariUrl": "/wo\\/([0-9a-f-]{36})/" },
+        { "simpan": "wo_nomor", "dariTeks": "/WO-\\d{6}-\\d+/" },
+        {
+          "dokumen": {
+            "label": "Perintah Kerja",
+            "nomor": "{wo_nomor}",
+            "url": "/work-orders/wo/{wo_id}"
+          }
+        },
+        { "gulir": { "teks": "/dari {katalog.jumlah}/" }, "opsional": true },
+        { "pastikanTerlihat": "/dari {katalog.jumlah}/", "lunak": true },
+        {
+          "banner": "{wo_nomor} terbit dengan {katalog.jumlah} item, sama dengan penawaran",
+          "tahan": 4000
+        }
+      ],
+      "pernyataanData": [
+        {
+          "judul": "Perintah Kerja membawa 150 item, sama dengan penawaran",
+          "tabel": "work_order_details",
+          "cocok": { "work_order_id": "{wo_id}" },
+          "jumlah": 150
+        }
+      ]
+    }
+  ]
+}

@@ -1,17 +1,20 @@
 // CLI Scenario Runner (tanpa panel). Format skenario sama dengan panel.
 //   bun run scenario <slug> [--headed] [--speed 1.5] [--from <n>] [--data <slug>/<waktu>] [--tanpa-pemeriksaan] [--tanpa-ui]
 //                           [--ukuran 1400x900] [--skala 0.8] [--mutu hemat|tajam]
+//   bun run scenario <slug> --slot 3      # putar ke server slot 3 (web, API, DB dari worktree slot)
 //   bun run scenario --list
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { config } from './core/config.ts'
 import { Run } from './core/run.ts'
 import { bacaSemua, muatSkenario } from './core/scenarios.ts'
+import { defSlot, lingkunganSlot, type NomorSlot } from './core/slot.ts'
 import { bacaMutu, bacaTampilan, teksTampilan } from './core/tampilan.ts'
 import { teksDiff, teksHasil } from './pemeriksaan/banding.ts'
 import { teksHasilUi, teksUiLangkah } from './pemeriksaan/ui.ts'
 
 const USAGE =
-  'Pakai: bun run scenario <slug> [--headed] [--speed n] [--from n] [--data <slug>/<waktu>] [--tanpa-pemeriksaan] [--tanpa-ui] [--ukuran 1400x900] [--skala 0.8] [--mutu hemat|tajam] | --list'
+  'Pakai: bun run scenario <slug> [--headed] [--speed n] [--from n] [--data <slug>/<waktu>] [--tanpa-pemeriksaan] [--tanpa-ui] [--ukuran 1400x900] [--skala 0.8] [--mutu hemat|tajam] [--slot 1|2|3] | --list'
 
 const { values, positionals } = parseArgs({
   args: Bun.argv.slice(2),
@@ -27,6 +30,7 @@ const { values, positionals } = parseArgs({
     ukuran: { type: 'string' },
     skala: { type: 'string' },
     mutu: { type: 'string' },
+    slot: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
 })
@@ -48,6 +52,16 @@ const slug = positionals[0]
 if (!slug) {
   console.error(USAGE)
   process.exit(2)
+}
+
+if (values.slot) {
+  const n = Number(values.slot)
+  if (![1, 2, 3].includes(n)) {
+    console.error('--slot harus 1, 2, atau 3')
+    process.exit(2)
+  }
+  Object.assign(config, lingkunganSlot(defSlot(n as NomorSlot)))
+  console.log(`Slot ${n}: ${config.webUrl} · ${config.apiUrl}`)
 }
 
 const berkas = muatSkenario(slug)

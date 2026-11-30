@@ -1,8 +1,7 @@
-// Pratinjau tiket Plane untuk laci di "Tugas saya": deskripsi tiket sebagai teks aman (tanpa HTML).
-// Hanya membaca Plane (ambilTiket); hasilnya disimpan di memori beberapa menit supaya klik berulang
-// pada kartu yang sama tidak memanggil Plane lagi.
-import { htmlKeTeks } from './kerja.ts'
-import { ambilTiket, type TiketPlane } from './plane.ts'
+// Pratinjau tiket Qolab untuk laci di "Tugas saya": deskripsi tiket sebagai teks (Markdown apa adanya).
+// Hanya membaca Qolab (ambilTiket); hasilnya disimpan di memori beberapa menit supaya klik berulang
+// pada kartu yang sama tidak memanggil Qolab lagi.
+import { ambilTiket, type Tiket } from './qolab.ts'
 
 export interface Pratinjau {
   key: string
@@ -19,9 +18,12 @@ export interface Pratinjau {
 export const UMUR_PRATINJAU_MS = 5 * 60_000
 export const BATAS_DESKRIPSI = 4000
 
-/** Satu tiket → pratinjau: HTML dibuang jadi teks, dipotong di batas karakter. */
-export function susunPratinjau(t: TiketPlane): Pratinjau {
-  const teks = htmlKeTeks(t.deskripsiHtml)
+/** Satu tiket → pratinjau: deskripsi dirapikan, dipotong di batas karakter. */
+export function susunPratinjau(t: Tiket): Pratinjau {
+  const teks = t.deskripsi
+    .replace(/\r\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
   const dipotong = teks.length > BATAS_DESKRIPSI
   return {
     key: t.key,

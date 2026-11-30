@@ -251,7 +251,7 @@ export function isiPilihSlot(key, pilihan) {
     )
     .join('')
   return `<div class="kj-dialog-kepala"><h2>Ambil ${esc(key)} ke…</h2></div>
-    <fieldset><legend class="db-eyebrow">Slot</legend>${opsi}${antreSlot}<label class="kj-pilihan"><input type="radio" name="ws-slot" value="antre"><span><b>⏸ Antrekan</b><span class="kj-ket">Tunggu slot kosong; tiket tetap diambil dari Plane</span></span></label></fieldset>
+    <fieldset><legend class="db-eyebrow">Slot</legend>${opsi}${antreSlot}<label class="kj-pilihan"><input type="radio" name="ws-slot" value="antre"><span><b>⏸ Antrekan</b><span class="kj-ket">Tunggu slot kosong; tiket tetap diambil dari Qolab</span></span></label></fieldset>
     <p class="dim kj-catatan-kecil">Slot kosong: branch <span class="mono">feat/${esc(key.toLowerCase())}</span> dari development, server slot dimatikan, DB di-reset dari template lalu dimigrasi (±1 menit).</p>
     <div class="kj-dialog-aksi"><button class="btn tb" value="batal">Batal</button><button class="btn tb utama-tb" value="ok" id="ws-pilih-ok" disabled>Ambil</button></div>`
 }

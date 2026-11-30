@@ -34,7 +34,7 @@ export const LABEL_JALAN = {
   dihentikan: 'Dihentikan',
   belum: 'Belum',
 }
-export const LABEL_TIKET = { plane: 'Plane', jira: 'Jira', tanpa: 'Tanpa tiket' }
+export const LABEL_TIKET = { plane: 'Qolab', jira: 'Jira', tanpa: 'Tanpa tiket' }
 
 export const statusFile = (f) => (f.valid ? (f.status ?? 'siap') : 'tidak_valid')
 
@@ -279,12 +279,12 @@ export function sidebar({
 function bagSumberTugas(tutup, plane = null) {
   const buka = terbuka(tutup, 'mcp')
   const judul = plane
-    ? `<span class="sb-titik ok" aria-hidden="true"></span><span>Sumber tugas Plane · ${esc(plane.workspace)}/${esc(plane.project)}</span>`
-    : '<span class="sb-titik" aria-hidden="true"></span><span>Sumber tugas Plane · belum tersambung</span>'
+    ? `<span class="sb-titik ok" aria-hidden="true"></span><span>Sumber tugas Qolab · ${esc(plane.workspace)}/${esc(plane.project)}</span>`
+    : '<span class="sb-titik" aria-hidden="true"></span><span>Sumber tugas Qolab · belum tersambung</span>'
   const isi = plane
     ? `"Tugas saya" membaca isu ${esc(plane.project)} yang di-assign ke Anda di ${esc(hostDari(plane.url))} (hanya baca). Tiket tertaut tampil sebagai chip dari field "tiket".`
-    : 'Isi PLANE_API_KEY di .env lalu nyalakan ulang panel untuk menampilkan "Tugas saya". Tiket tertaut tetap tampil sebagai chip dari field "tiket".'
-  return `<section class="sb-bag sb-mcp">${tombolGrup('mcp', buka, judul, 'sb-mcp-hd', 'Sumber tugas Plane')}
+    : 'Isi QOLAB_API_KEY di .env lalu nyalakan ulang panel untuk menampilkan "Tugas saya". Tiket tertaut tetap tampil sebagai chip dari field "tiket".'
+  return `<section class="sb-bag sb-mcp">${tombolGrup('mcp', buka, judul, 'sb-mcp-hd', 'Sumber tugas Qolab')}
       <div class="sb-isi sb-status dim" data-isi="mcp" id="${idGrup('mcp')}"${buka ? '' : ' hidden'}>${isi}</div></section>`
 }
 

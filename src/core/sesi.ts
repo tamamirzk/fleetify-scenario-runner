@@ -45,7 +45,7 @@ export function promptFase(
   fase: FaseSesi,
   o: { worktree: string; teks?: string },
 ): string {
-  const umum = `Worktree v2: ${o.worktree}. Jangan push dan jangan menulis ke Plane: keduanya lewat tombol panel. Berhenti dan tanya (bun run kerja tanya) bila ada keputusan milik Tams.`
+  const umum = `Worktree v2: ${o.worktree}. Jangan push dan jangan menulis ke Qolab: keduanya lewat tombol panel. Berhenti dan tanya (bun run kerja tanya) bila ada keputusan milik Tams.`
   switch (fase) {
     case 'pahami':
       return `/kerjakan ${key} — fase PAHAMI saja: telusuri kode dan data, tulis Brief sesuai format kerja (format 2: kerja masalah/temuan/lakukan --rencana; format lama: catatan.md Masalah & penyebab, Rencana), kriteria lewat "kerja cek ${key} belum", pertanyaan lewat "kerja tanya", lalu potret sebelum. Jangan mengubah kode v2. Selesai bila "bun run kerja catatan ${key} brief" ✓. ${umum}`
@@ -58,15 +58,20 @@ export function promptFase(
   }
 }
 
-/** Larangan untuk semua fase: push, tulis Plane, migrasi deploy (R-6.5, R-2.3). */
+/** Larangan untuk semua fase: push, tulis Qolab, migrasi deploy (R-6.5, R-2.3). */
 export const LARANG_UMUM = [
   'Bash(git push *)',
   'Bash(git push)',
   'Bash(bun run kerja plane *)',
   'Bash(bun src/kerja.ts plane *)',
+  'Bash(bun run kerja qolab *)',
+  'Bash(bun src/kerja.ts qolab *)',
+  // Tulis langsung ke API Qolab (token ada di .env) juga hanya lewat Tams.
+  'Bash(curl *forest-hub*)',
+  'Bash(wget *forest-hub*)',
   'Bash(* prisma migrate deploy*)',
   'Bash(prisma migrate deploy*)',
-  // API panel (push, Plane) hanya lewat klik Tams; hook memakai curl di luar sistem izin alat.
+  // API panel (push, Qolab) hanya lewat klik Tams; hook memakai curl di luar sistem izin alat.
   'Bash(curl *:5800*)',
   'Bash(wget *:5800*)',
 ]

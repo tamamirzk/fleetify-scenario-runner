@@ -104,7 +104,7 @@ export async function pickOption(page: Page, label: string | RegExp, optionName:
 }
 
 // Satu foto lewat jalur "tempel URL" (penyimpanan media lokal biasanya tidak dikonfigurasi).
-const PNG = Buffer.from(
+export const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
 )

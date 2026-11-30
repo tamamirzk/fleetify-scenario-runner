@@ -275,14 +275,14 @@ describe('gabungan: integrasi git di repo sementara', () => {
     expect(g2.tiket.map((t) => t.status)).toEqual(['tergabung', 'tergabung', 'dikeluarkan'])
     expect(calonGabungKerja().map((k) => k.key)).toEqual(['FMS-3'])
 
-    // deskripsi MR gabungan: format 2 (lima kartu) untuk semua tiket tergabung, tanda tanpa Plane
+    // deskripsi MR gabungan: format 2 (lima kartu) untuk semua tiket tergabung, tanda tanpa Qolab
     s = keadaanGabungan()
     if (!('mr' in s) || !s.mr) throw new Error('mr kosong')
     expect(s.mr.judul).toContain('FMS-1 · FMS-2')
     expect(s.mr.isi).toContain('### FMS-1 · Judul FMS-1')
     expect(s.mr.isi).toContain('Tiket: https://plane/FMS-1')
     expect(s.mr.isi).toContain('### FMS-2 · Judul FMS-2')
-    expect(s.mr.isi).toContain('Tiket: — (tanpa tiket Plane)')
+    expect(s.mr.isi).toContain('Tiket: — (tanpa tiket Qolab)')
     expect(s.mr.isi).not.toContain('FMS-3')
 
     // gerbang CI lulus (disuntik; gerbang sungguhan tak dijalankan di tes), lalu push disuntik

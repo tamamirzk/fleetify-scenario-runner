@@ -135,11 +135,11 @@ describe('Butuh kamu untuk pergantian otomatis', () => {
         at: 'x',
         jenis: 'dilewati',
         slot: 1,
-        alasan: 'sudah selesai di Plane (Done)',
+        alasan: 'sudah selesai di Qolab (Done)',
       },
     } as never
     const b = butuhKamu(lewat, { brief: ok, akhir: ok })
-    expect(b?.alasan).toBe('Dilewati dari antrean slot 1: sudah selesai di Plane (Done)')
+    expect(b?.alasan).toBe('Dilewati dari antrean slot 1: sudah selesai di Qolab (Done)')
     expect(lajurKerja(lewat, { brief: ok, akhir: ok }).lajur).toBe('butuh')
     const gagal = {
       ...k,

@@ -1,4 +1,4 @@
-// Laporan Kerja satu tugas Plane (GET /api/kerja/<KEY>), dengan kerangka dan komponen yang sama
+// Laporan Kerja satu tugas Qolab (GET /api/kerja/<KEY>), dengan kerangka dan komponen yang sama
 // dengan laporan skenario: bar atas (judul, tab, aksi), rel bernomor, panggung, dan panel kartu kaca.
 // Tab: Layar (screenshot sebelum/sesudah), Data (query DB + perubahan baris), Kode (commit + diff),
 // Catatan (catatan.md, tiket, riwayat). Fungsi murni → HTML (diuji Vitest).
@@ -271,33 +271,33 @@ function statusQuery(q) {
 const JAM = (iso) =>
   iso ? new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : ''
 
-/** Kerja lokal = tanpa tiket Plane (BUG-n / REQ-n / FMS-0 lama): tidak ada yang dicek atau ditulis ke Plane. */
+/** Kerja lokal = tanpa tiket Qolab (BUG-n / REQ-n / FMS-0 lama): tidak ada yang dicek atau ditulis ke Qolab. */
 export const kerjaLokal = (d) =>
   d?.plane?.lokal === true || (d?.kerja?.plane?.status === 'Tanpa Plane' && !d?.kerja?.url)
 
 /**
- * Status Plane selalu dengan jam cek (§6.1). Belum segar: miring + "?" + jam cache, tidak pernah
+ * Status Qolab selalu dengan jam cek (§6.1). Belum segar: miring + "?" + jam cache, tidak pernah
  * tampil seperti fakta. `cek`: 'memeriksa' | 'gagal' | null. `chip` = bentuk chip (bilah tahap).
  */
 export function statusPlane(d, cek = null, { chip = false } = {}) {
   if (kerjaLokal(d))
-    return chip ? '<span class="chip">Tanpa tiket Plane</span>' : 'Tanpa tiket Plane'
+    return chip ? '<span class="chip">Tanpa tiket Qolab</span>' : 'Tanpa tiket Qolab'
   const s = esc(d.kerja.plane.status)
   const jam = d.plane?.dicek ? JAM(d.plane.dicek) : ''
   if (d.plane?.segar)
     return chip
-      ? `<span class="chip">Plane: ${s}</span>${jam ? `<span class="dim">dicek ${jam}</span>` : ''}`
-      : `Plane: ${s}${jam ? ` · dicek ${jam}` : ''}`
+      ? `<span class="chip">Qolab: ${s}</span>${jam ? `<span class="dim">dicek ${jam}</span>` : ''}`
+      : `Qolab: ${s}${jam ? ` · dicek ${jam}` : ''}`
   if (cek === 'gagal')
-    return `<span class="chip warn">! Plane: ${s}? · gagal dicek</span><button type="button" class="btn tb kj-kecil" data-kj-cek-plane>Cek ulang</button>`
+    return `<span class="chip warn">! Qolab: ${s}? · gagal dicek</span><button type="button" class="btn tb kj-kecil" data-kj-cek-plane>Cek ulang</button>`
   const cache = jam ? `cache ${jam}` : 'salinan lokal'
   if (cek === 'memeriksa')
     return chip
-      ? `<span class="chip basi" title="Nilai dari ${cache}, belum dicek ulang">Plane: ${s}?</span><span class="putar kecil" aria-hidden="true"></span><span class="dim">memeriksa…</span>`
-      : `<span class="putar kecil" aria-hidden="true"></span><i>Plane: ${s}?</i> · ${cache}, memeriksa…`
+      ? `<span class="chip basi" title="Nilai dari ${cache}, belum dicek ulang">Qolab: ${s}?</span><span class="putar kecil" aria-hidden="true"></span><span class="dim">memeriksa…</span>`
+      : `<span class="putar kecil" aria-hidden="true"></span><i>Qolab: ${s}?</i> · ${cache}, memeriksa…`
   return chip
-    ? `<span class="chip basi" title="Nilai dari cache, belum dicek ulang">Plane: ${s}?</span><span class="dim">${cache}</span>`
-    : `<i>Plane: ${s}?</i> · ${cache}`
+    ? `<span class="chip basi" title="Nilai dari cache, belum dicek ulang">Qolab: ${s}?</span><span class="dim">${cache}</span>`
+    : `<i>Qolab: ${s}?</i> · ${cache}`
 }
 
 /** Tebakan dari kunci saat data belum ada (bar memuat/gagal): BUG-n, REQ-n, FMS-0 lama. */
@@ -307,11 +307,11 @@ const tombolBar = (mati = false, lokal = false) => {
   const m = mati ? ' disabled' : ''
   const plane = lokal
     ? ''
-    : `<button type="button" class="btn tb" id="kj-komentar"${m}>Komentar Plane…</button><button type="button" class="btn tb" id="kj-status"${m}>Status Plane…</button>`
+    : `<button type="button" class="btn tb" id="kj-komentar"${m}>Komentar Qolab…</button><button type="button" class="btn tb" id="kj-status"${m}>Status Qolab…</button>`
   return `<div class="bar-end kj-bar-aksi">${plane}<button type="button" class="btn tb utama-tb" id="kj-salin"${m}>Salin perintah AI</button></div>`
 }
 
-/** Bar atas: kembali, judul, sub-judul (Plane + jam cek · tahap · kriteria), aksi Plane. */
+/** Bar atas: kembali, judul, sub-judul (Qolab + jam cek · tahap · kriteria), aksi Qolab. */
 export function barKerja(d, { kembali = '‹', cekPlane = null } = {}) {
   const k = d.kerja
   const c = hitungCek(k)
@@ -759,11 +759,11 @@ export function tabCatatan(d) {
 
 // ── Ringkasan (di atas laporan) ─────────────────────────────────────────────
 
-/** Tiket tanpa baris judul (# KEY · judul) dan baris status Plane — itu sudah di bar atas. */
+/** Tiket tanpa baris judul (# KEY · judul) dan baris status Qolab — itu sudah di bar atas. */
 export function tiketTanpaKepala(md) {
   return (md ?? '')
     .split('\n')
-    .filter((b, i) => !(i < 4 && (/^#\s/.test(b) || /^Status Plane:/.test(b))))
+    .filter((b, i) => !(i < 4 && (/^#\s/.test(b) || /^Status (Qolab|Qolab):/.test(b))))
     .join('\n')
     .trim()
 }
@@ -819,7 +819,7 @@ export function pisahBukti(bukti) {
 const lipat = (id, judul, isi, tinggi, buka) =>
   `<div class="kj-lipat${buka ? ' buka' : ''}" data-kj-lipat="${id}" style="--kj-lipat-h:${tinggi}px"><div class="kj-lipat-isi kj-md">${isi}</div></div><button type="button" class="btn tb kj-kecil kj-lipat-tombol" data-kj-buka="${id}" aria-expanded="${buka}">${buka ? `Ringkas ${judul} ↑` : `Tampilkan ${judul} lengkap ↓`}</button>`
 
-/** Bilah tahap kerja satu baris: langkah (bisa diklik) + ringkasan Plane · Kriteria · Kode. */
+/** Bilah tahap kerja satu baris: langkah (bisa diklik) + ringkasan Qolab · Kriteria · Kode. */
 export function bilahTahap(d, kode = null, cekPlane = null) {
   const k = d.kerja
   const c = hitungCek(k)
@@ -954,7 +954,7 @@ export function paketReview(d, kode = null) {
       <form class="kj-tanya-isi" data-kj-review-ubah><input type="text" name="teks" placeholder="Yang perlu diubah…" aria-label="Yang perlu diubah"><button type="submit" class="btn tb">Minta ubah</button></form></div></section>`
 }
 
-/** Kartu Tugas di Plane: deskripsi tiket apa adanya, dipotong 170 px dengan buka/tutup. */
+/** Kartu Tugas di Qolab: deskripsi tiket apa adanya, dipotong 170 px dengan buka/tutup. */
 function kartuTugas(d, buka) {
   const k = d.kerja
   const lokal = kerjaLokal(d)
@@ -963,7 +963,7 @@ function kartuTugas(d, buka) {
   const kosong = lokal
     ? '<p class="dim">Belum ada deskripsi di <code>tiket.md</code>.</p>'
     : '<p class="dim">Deskripsi tiket belum disalin. Jalankan <code>bun run kerja ambil</code> untuk menyalin ulang.</p>'
-  return `<article class="kartu glass kj-ring-kartu"><div class="kj-ring-hd"><h2>${lokal ? 'Tugas (tanpa Plane)' : 'Tugas di Plane'}</h2>${ref ? `<span class="dim kj-ring-ket">${esc(ref)}</span>` : ''}${lokal ? '' : `<a class="btn tb kj-kecil" href="${esc(k.url)}" target="_blank" rel="noopener">Buka di Plane ↗</a>`}</div>
+  return `<article class="kartu glass kj-ring-kartu"><div class="kj-ring-hd"><h2>${lokal ? 'Tugas (tanpa Qolab)' : 'Tugas di Qolab'}</h2>${ref ? `<span class="dim kj-ring-ket">${esc(ref)}</span>` : ''}${lokal ? '' : `<a class="btn tb kj-kecil" href="${esc(k.url)}" target="_blank" rel="noopener">Buka di Qolab ↗</a>`}</div>
     ${isi ? lipat('tiket', 'tiket', mdRingan(isi), 170, buka.has('tiket')) : kosong}</article>`
 }
 
@@ -1229,7 +1229,7 @@ export function kartuMasalah(d, buka = new Set()) {
     : ''
   return `<section class="kartu glass kj-ring-kartu kj-lk kj-lk-masalah" aria-label="Masalah"><div class="kj-ring-hd"><h2>Masalah</h2>${m ? `<span class="dim kj-ring-meta">${esc(waktu(m.diubah_at))}</span>` : ''}</div>
     ${m ? `<p class="kj-masalah-ringkas">${mdBaris(m.ringkas)}</p>${m.penyebab ? `<p class="kj-masalah-penyebab"><span class="db-eyebrow">Penyebab</span> ${mdBaris(m.penyebab)}</p>` : `<p class="dim kj-butir-kosong">Penyebab belum ditulis: <code>bun run kerja masalah ${esc(k.key)} "…" --penyebab "…"</code>.</p>`}` : kosongButir(`Masalah belum ditulis. AI menulisnya di fase Pahami: <code>bun run kerja masalah ${esc(k.key)} "ringkas" --penyebab "…"</code>.`)}
-    <div class="kj-masalah-aksi">${lihat}${lokal ? '' : `<a class="btn tb kj-kecil" href="${esc(k.url)}" target="_blank" rel="noopener">Buka di Plane ↗</a>`}</div>
+    <div class="kj-masalah-aksi">${lihat}${lokal ? '' : `<a class="btn tb kj-kecil" href="${esc(k.url)}" target="_blank" rel="noopener">Buka di Qolab ↗</a>`}</div>
     ${terbuka && tiket ? `<div class="kj-md kj-masalah-tiket">${mdRingan(tiket)}</div>` : ''}</section>`
 }
 

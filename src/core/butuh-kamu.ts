@@ -44,7 +44,7 @@ export function butuhKamu(k: Kerja, periksa: Periksa): ButuhKamu | null {
       alasan: `${tanya} pertanyaan menunggu jawabanmu`,
       aksi: { jenis: 'buka', label: 'Jawab' },
     }
-  // Pergantian otomatis antrean slot (K21) berhenti di kerja ini: dilewati (selesai di Plane) atau gagal.
+  // Pergantian otomatis antrean slot (K21) berhenti di kerja ini: dilewati (selesai di Qolab) atau gagal.
   const w = k.peringatanAntre
   if (w && !k.slot)
     return w.jenis === 'dilewati'
@@ -69,10 +69,10 @@ export function butuhKamu(k: Kerja, periksa: Periksa): ButuhKamu | null {
           ? { jenis: 'terminal', label: 'Buka terminal' }
           : { jenis: 'buka', label: 'Lihat hasil' },
     }
-  // Sesudah push: buat MR (C); setelah MR di-merge ke development, kirim Plane Code Complete (D).
+  // Sesudah push: buat MR (C); setelah MR di-merge ke development, kirim Qolab Code Complete (D).
   // Deploy dan cek staging tugas tim lain (K19).
   if (k.push) {
-    // Kerja lokal (tanpa tiket Plane): tidak ada status Plane untuk diubah; cukup tandai selesai.
+    // Kerja lokal (tanpa tiket Qolab): tidak ada status Qolab untuk diubah; cukup tandai selesai.
     if (k.merge && adalahKerjaLokal(k))
       return {
         ...dasar,
@@ -85,8 +85,8 @@ export function butuhKamu(k: Kerja, periksa: Periksa): ButuhKamu | null {
         ...dasar,
         titik: 'D',
         alasan:
-          'MR sudah di-merge ke development: ubah status Plane ke Code Complete lalu tandai selesai',
-        aksi: { jenis: 'buka', label: 'Plane' },
+          'MR sudah di-merge ke development: ubah status Qolab ke Code Complete lalu tandai selesai',
+        aksi: { jenis: 'buka', label: 'Qolab' },
       }
     if (!k.mr)
       return {

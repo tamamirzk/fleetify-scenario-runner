@@ -129,7 +129,7 @@ describe('panen ke docs-site (R-8.3)', () => {
     expect(isi).not.toContain('<!--')
   })
 
-  it('kerja tanpa tiket Plane: tanpa tautan kosong', () => {
+  it('kerja tanpa tiket Qolab: tanpa tautan kosong', () => {
     const isi = isiPanen(
       {
         key: 'FMS-0',
@@ -144,7 +144,7 @@ describe('panen ke docs-site (R-8.3)', () => {
       },
       '2026-11-17',
     )
-    expect(isi).toContain('| Tiket | FMS-0 (tanpa tiket Plane) |')
+    expect(isi).toContain('| Tiket | FMS-0 (tanpa tiket Qolab) |')
     expect(isi).not.toContain('[FMS-0]()')
   })
 

@@ -15,7 +15,7 @@ describe('komponen dasar', () => {
   test('chip tiket: sumber · key, tautan hanya untuk http(s)', () => {
     const a = chipTiket({ sumber: 'plane', key: 'FMS-63', url: 'https://plane.example/FMS-63' })
     expect(a).toMatch(/^<a class="ticket" href="https:\/\/plane.example\/FMS-63"/)
-    expect(a).toContain('Plane ·')
+    expect(a).toContain('Qolab ·')
     const b = chipTiket({ sumber: 'jira', key: 'FMS-1', url: 'javascript:alert(1)' })
     expect(b).toMatch(/^<span class="ticket"/)
     expect(chipTiket({ sumber: 'jira', key: 'FMS-2' }, { ringkas: true })).not.toContain('Jira ·')
@@ -28,6 +28,6 @@ describe('komponen dasar', () => {
       { sumber: 'plane', key: 'FMS-9' },
     ])
     expect(h.match(/Jira ·/g)).toHaveLength(1)
-    expect(h.match(/Plane ·/g)).toHaveLength(1)
+    expect(h.match(/Qolab ·/g)).toHaveLength(1)
   })
 })

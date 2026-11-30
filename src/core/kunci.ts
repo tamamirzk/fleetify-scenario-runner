@@ -11,7 +11,12 @@ export interface IsiKunci {
   mulai: string
 }
 
-const berkasKunci = (tenant: string) => path.join(config.cacheDir, `kunci-${tenant}.json`)
+// Per tenant DAN per server API: tiap slot v2 punya DB sendiri, jadi jalan di slot 3 tidak
+// bertabrakan dengan jalan di v2 utama (config.apiUrl ikut berganti di denganSlot / --slot).
+const berkasKunci = (tenant: string) => {
+  const port = new URL(config.apiUrl).port
+  return path.join(config.cacheDir, `kunci-${tenant}${port ? `-${port}` : ''}.json`)
+}
 
 /** Proses masih hidup? (sinyal 0 hanya memeriksa keberadaan). */
 export function hidup(pid: number): boolean {

@@ -17,10 +17,10 @@ export function chipStatus(teks, nada = 'idle') {
   return `<span class="st-chip ${n}">${esc(teks)}</span>`
 }
 
-const SUMBER_TIKET = { plane: 'Plane', jira: 'Jira' }
+const SUMBER_TIKET = { plane: 'Qolab', jira: 'Jira' }
 
 /**
- * Chip tiket "Plane · FMS-63" (tanpa logo merek, lebar mengikuti isi). `ringkas` = tanpa nama sumber
+ * Chip tiket "Qolab · FMS-63" (tanpa logo merek, lebar mengikuti isi). `ringkas` = tanpa nama sumber
  * (untuk tiket kedua dan seterusnya dari sumber yang sama). Tautan bila tiket punya url http(s).
  */
 export function chipTiket(t, { ringkas = false } = {}) {

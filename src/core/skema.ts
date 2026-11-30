@@ -296,7 +296,7 @@ export const SkenarioSchema = z
     judul: kalimat,
     tujuan: z.string().trim().min(20),
     modul: z.enum(MODUL),
-    /** Tiket Plane tertaut (FMS-123); tautan = TICKET_URL + kunci. Tanpa sinkron Plane/Jira. */
+    /** Tiket Qolab tertaut (FMS-123); tautan dari daftar Tugas saya (Qolab). */
     tiket: z.array(z.string().regex(/^[A-Z]+-\d+$/, 'format FMS-123')),
     /** Pemilik skenario, untuk filter Pemilik. */
     pemilik: z.string().trim().min(2).optional(),

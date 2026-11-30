@@ -85,14 +85,14 @@ export function deskripsiMr(o: {
     const kepala = o.tiket.length > 1 ? `### ${t.key} · ${t.judul}\n\n` : ''
     const isi = t.laporan
       ? [
-          t.url ? `Tiket: ${t.url}` : 'Tiket: — (tanpa tiket Plane)',
+          t.url ? `Tiket: ${t.url}` : 'Tiket: — (tanpa tiket Qolab)',
           ...bagianLaporanMd(t.laporan, {
             tinjauAi: 'diambil AI, sudah ditinjau',
             kepala: (j) => `**${j}**`,
           }).map(([j, i]) => `${j}\n\n${i}`),
         ].join('\n\n')
       : [
-          t.url ? `Tiket: ${t.url}` : 'Tiket: — (tanpa tiket Plane)',
+          t.url ? `Tiket: ${t.url}` : 'Tiket: — (tanpa tiket Qolab)',
           bagian(t.md, 'masalah') && `**Masalah & penyebab**\n\n${bagian(t.md, 'masalah')}`,
           bagian(t.md, 'dikerjakan') && `**Yang dikerjakan**\n\n${bagian(t.md, 'dikerjakan')}`,
           t.data.keputusan.length &&

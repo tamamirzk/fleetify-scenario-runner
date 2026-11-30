@@ -1,5 +1,5 @@
-// Aksi Kerja yang dipakai CLI (bun run kerja) dan panel: ambil dari Plane, target, potret, cek, catat,
-// tulis ke Plane. Menulis ke Plane terlihat tim: pemanggil wajib sudah mendapat konfirmasi pengguna.
+// Aksi Kerja yang dipakai CLI (bun run kerja) dan panel: ambil dari Qolab, target, potret, cek, catat,
+// tulis ke Qolab. Menulis ke Qolab terlihat tim: pemanggil wajib sudah mendapat konfirmasi pengguna.
 import { spawn, spawnSync } from 'node:child_process'
 import {
   closeSync,
@@ -54,6 +54,7 @@ import {
   type Fase,
   formatDua,
   type HasilCek,
+  htmlKeMarkdown,
   type Kerja,
   kerjaDariTiket,
   komentarHtml,
@@ -74,14 +75,14 @@ import {
 } from './laporan-kerja.ts'
 import { metrikKerja, tokenSesi } from './metrik.ts'
 import { MODUL_V2, panen, tebakModul } from './panen.ts'
+import { potret } from './potret.ts'
 import {
   ambilTiket,
   komentarTiket,
   pindahStatusTiket,
-  planeDikonfigurasi,
+  qolabDikonfigurasi,
   tugasSayaTersimpan,
-} from './plane.ts'
-import { potret } from './potret.ts'
+} from './qolab.ts'
 import { deskripsiMr, keadaanGit, pushBranch, sudahDiMerge, syaratPush } from './serah.ts'
 import {
   argsClaude,
@@ -302,21 +303,21 @@ export function cekKerja(key: string, kriteria: string, hasil: HasilCek, bukti =
   return k
 }
 
-/** Kirim komentar dokumentasi ke tiket Plane. Hanya setelah dikonfirmasi pengguna. */
+/** Kirim komentar dokumentasi ke tiket Qolab. Hanya setelah dikonfirmasi pengguna. */
 export async function komentarKePlane(key: string, catatan = ''): Promise<Kerja> {
   const k = bacaKerja(key)
-  await komentarTiket(k.plane, komentarHtml(k, catatan))
+  await komentarTiket(k.plane, htmlKeMarkdown(komentarHtml(k, catatan)))
   const at = new Date().toISOString()
   const k2 = pindahTahap(
     { ...k, plane: { ...k.plane, komentar_at: at } },
     k.tahap,
-    'Komentar dokumentasi dikirim ke Plane',
+    'Komentar dokumentasi dikirim ke Qolab',
   )
   simpanKerja(k2)
   return k2
 }
 
-/** Pindah status tiket di Plane. Hanya setelah dikonfirmasi pengguna. */
+/** Pindah status tiket di Qolab. Hanya setelah dikonfirmasi pengguna. */
 export async function statusKePlane(key: string, nama: string): Promise<Kerja> {
   const k = bacaKerja(key)
   const baru = await pindahStatusTiket(k.plane, nama)
@@ -324,7 +325,7 @@ export async function statusKePlane(key: string, nama: string): Promise<Kerja> {
   const k2 = pindahTahap(
     { ...k, plane: { ...k.plane, status: baru, status_baru: baru, status_at: at } },
     k.tahap,
-    `Status Plane dipindah ke ${baru}`,
+    `Status Qolab dipindah ke ${baru}`,
   )
   simpanKerja(k2)
   return k2
@@ -691,7 +692,7 @@ export function rencanaSlotKerja(): UsulanTiket[] {
 export interface DepGanti {
   semua(): Kerja[]
   simpan(k: Kerja): void
-  /** Status segar tiket di Plane (read-only); null = tak diketahui. */
+  /** Status segar tiket di Qolab (read-only); null = tak diketahui. */
   statusPlane(key: string): Promise<string | null>
   /** Tempatkan di slot kosong: branch baru dari development, DB tidak di-reset. */
   tempatkan(key: string, n: NomorSlot, o: { resetDb: boolean }): { kerja: Kerja; langkah: string[] }
@@ -706,11 +707,11 @@ export interface HasilGanti {
 }
 
 /**
- * Status Plane segar untuk cek basi: baca satu tiket (read-only); bila gagal, cadangannya cache
+ * Status Qolab segar untuk cek basi: baca satu tiket (read-only); bila gagal, cadangannya cache
  * Tugas saya. Kerja lokal tidak sampai ke sini (cekBasi mengecualikannya).
  */
 async function statusPlaneSegar(key: string): Promise<string | null> {
-  if (!planeDikonfigurasi()) return null
+  if (!qolabDikonfigurasi()) return null
   try {
     return (await ambilTiket(key)).status
   } catch {
@@ -723,13 +724,13 @@ const depBawaan = (): DepGanti => ({
   simpan: simpanKerja,
   statusPlane: statusPlaneSegar,
   tempatkan: tempatkanDiSlot,
-  selesaiNama: config.plane.statusSelesai,
+  selesaiNama: config.qolab.statusSelesai,
   kini: () => new Date().toISOString(),
 })
 
 /**
  * Slot `n` baru dilepas: tempatkan kerja pertama di antrean slot itu. Slot masih terisi → tidak
- * berbuat apa-apa. Tiap giliran dicek basi dulu (selesai di Plane/dibatalkan/kerja selesai →
+ * berbuat apa-apa. Tiap giliran dicek basi dulu (selesai di Qolab/dibatalkan/kerja selesai →
  * dilewati dan dicatat); penempatan gagal berhenti di situ dan kerja tetap di antrean.
  * Tidak menyentuh antrean global.
  */
@@ -746,7 +747,7 @@ export async function gantiOtomatis(
     const calon = pilihBerikutnya(antreanLengkap(semua, n))
     if (!calon) return hasil
     const kini = dep.kini()
-    // Selesai tak perlu bertanya ke Plane.
+    // Selesai tak perlu bertanya ke Qolab.
     const status = calon.tahap === 'selesai' ? null : await dep.statusPlane(calon.key)
     const basi = cekBasi(calon, status, dep.selesaiNama)
     if (basi) {
@@ -941,7 +942,7 @@ export function periksaMergeSemua(sudah: typeof sudahDiMerge = sudahDiMerge): st
     const k2 = pindahTahap(
       { ...k, merge: { at: new Date().toISOString(), head: k.push.head } },
       k.tahap,
-      `MR di-merge ke development (${k.push.head.slice(0, 8)}): ${adalahKerjaLokal(k) ? 'tugas Tams tinggal menandai selesai' : 'tugas Tams tinggal Plane Code Complete'}`,
+      `MR di-merge ke development (${k.push.head.slice(0, 8)}): ${adalahKerjaLokal(k) ? 'tugas Tams tinggal menandai selesai' : 'tugas Tams tinggal Qolab Code Complete'}`,
     )
     simpanKerja(k2)
     baru.push(k.key)

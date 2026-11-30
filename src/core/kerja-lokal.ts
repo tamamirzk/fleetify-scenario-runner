@@ -1,4 +1,4 @@
-// Kerja lokal tanpa tiket Plane (bug/permintaan dari chat): BUG-n untuk perbaikan, REQ-n untuk
+// Kerja lokal tanpa tiket Qolab (bug/permintaan dari chat): BUG-n untuk perbaikan, REQ-n untuk
 // permintaan fitur. Dulu dibuat dengan menyalin kerja.json lain, sehingga ada kolom yang tertinggal
 // (target null merusak `kerja lihat`) dan slot tak tercatat (panel menyebut slot "kosong" padahal
 // dipakai). Di sini catatannya dibuat lengkap dan langsung ditempatkan di slot chat.
@@ -29,7 +29,7 @@ export function kerjaLokal(key: string, judul: string, sumber: string, kini: str
     tahap: 'diambil',
     diambil_at: kini,
     diperbarui_at: kini,
-    riwayat: [{ at: kini, tahap: 'diambil', catatan: `Kerja lokal tanpa tiket Plane: ${sumber}` }],
+    riwayat: [{ at: kini, tahap: 'diambil', catatan: `Kerja lokal tanpa tiket Qolab: ${sumber}` }],
     verifikasi: [],
     branch: null,
     commit: [],
@@ -63,7 +63,7 @@ export function buatKerjaLokal(
   simpanKerja(kerjaLokal(key, judul, sumber, new Date().toISOString()))
   writeFileSync(
     path.join(dirKerja(key), 'tiket.md'),
-    `# ${key} · ${judul}\n\nTanpa tiket Plane. Sumber: ${sumber}.\n`,
+    `# ${key} · ${judul}\n\nTanpa tiket Qolab. Sumber: ${sumber}.\n`,
   )
   if (o.tempat === false) return { kerja: bacaKerja(key), langkah: [] }
   // Slot chat terisi: masuk antrean slot chat (bukan gagal); naik otomatis setelah pemakainya di-push.

@@ -1,5 +1,5 @@
-// Halaman "Tugas saya": isu Plane yang di-assign ke pemilik API key (GET /api/tugas), ditampilkan
-// seperti Plane: Papan (satu kolom per status, urutan papan Plane) atau Daftar (dikelompokkan per
+// Halaman "Tugas saya": isu Qolab yang di-assign ke pemilik API key (GET /api/tugas), ditampilkan
+// seperti Qolab: Papan (satu kolom per status, urutan papan Qolab) atau Daftar (dikelompokkan per
 // status). Tiap tugas membawa skenario yang menautkan tiketnya. Fungsi murni → HTML.
 
 const esc = (s) =>
@@ -8,7 +8,7 @@ const esc = (s) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   )
 
-/** Warna dari Plane hanya dipakai bila berbentuk hex (mencegah CSS asing masuk lewat atribut style). */
+/** Warna dari Qolab hanya dipakai bila berbentuk hex (mencegah CSS asing masuk lewat atribut style). */
 const warnaAman = (w) => (/^#[0-9a-f]{3,8}$/i.test(String(w ?? '')) ? w : '')
 
 export const LABEL_PRIORITAS = {
@@ -30,7 +30,7 @@ const tgl = (iso) =>
     ? new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
     : ''
 
-/** Ikon prioritas ala Plane: batang 1–3 (rendah–tinggi), kotak "!" (mendesak), garis putus (tanpa). */
+/** Ikon prioritas ala Qolab: batang 1–3 (rendah–tinggi), kotak "!" (mendesak), garis putus (tanpa). */
 export function ikonPrioritas(p) {
   const label = `Prioritas: ${LABEL_PRIORITAS[p] ?? p}`
   const isi =
@@ -51,7 +51,7 @@ export function ikonPrioritas(p) {
   return `<span class="tg-pr pr-${esc(p)}" role="img" aria-label="${esc(label)}" title="${esc(label)}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">${isi}</svg></span>`
 }
 
-/** Titik status ala Plane: warna status; bentuk menurut grup (garis putus, cincin, setengah, penuh, silang). */
+/** Titik status ala Qolab: warna status; bentuk menurut grup (garis putus, cincin, setengah, penuh, silang). */
 export function ikonStatus(s) {
   const w = warnaAman(s.warna)
   const gaya = w ? ` style="color:${w}"` : ''
@@ -84,7 +84,7 @@ const chipSkenario = (t) =>
     : '<span class="tg-kosong">Belum ada skenario</span>'
 
 const kunci = (t) =>
-  `<a class="tg-kunci" href="${esc(t.url)}" target="_blank" rel="noopener" title="Buka ${esc(t.key)} di Plane">${esc(t.key)}</a>`
+  `<a class="tg-kunci" href="${esc(t.url)}" target="_blank" rel="noopener" title="Buka ${esc(t.key)} di Qolab">${esc(t.key)}</a>`
 
 const tenggat = (t) =>
   t.tenggat ? `<span class="tg-tenggat" title="Tenggat">${esc(tgl(t.tenggat))}</span>` : ''
@@ -99,7 +99,7 @@ export function saringTugas(tugas, { skenario = 'semua', selesai = false } = {})
 }
 
 /**
- * Kolom/kelompok per status, urutan papan Plane (`status` dari server). Status yang selesai disembunyikan
+ * Kolom/kelompok per status, urutan papan Qolab (`status` dari server). Status yang selesai disembunyikan
  * bila `selesai` false; status yang ada di tugas tapi tidak ada di daftar tetap muncul di akhir.
  */
 export function kolomStatus(status, tugas, { selesai = false } = {}) {
@@ -125,7 +125,7 @@ const LABEL_TAHAP = {
 export function aksiKerja(t) {
   return t.kerja
     ? `<a class="tg-tahap tahap-${esc(t.kerja.tahap)}" href="#/kerja/${esc(t.key)}" title="Buka kerja ${esc(t.key)}">${esc(LABEL_TAHAP[t.kerja.tahap] ?? t.kerja.tahap)}</a>`
-    : `<button type="button" class="btn tb tg-ambil" data-tg-ambil="${esc(t.key)}" title="Mulai monitoring: salin tiket dari Plane ke kerja/${esc(t.key)}/">Ambil</button>`
+    : `<button type="button" class="btn tb tg-ambil" data-tg-ambil="${esc(t.key)}" title="Mulai monitoring: salin tiket dari Qolab ke kerja/${esc(t.key)}/">Ambil</button>`
 }
 
 /**
@@ -179,7 +179,7 @@ export function barisTugas(t, dipilih = new Set()) {
 
 const LABEL_SLOT = (n) => (n ? `Slot ${n}` : '')
 
-/** Kartu kerja lokal (tanpa tiket Plane): seluruh kartu menaut ke halaman Kerja. */
+/** Kartu kerja lokal (tanpa tiket Qolab): seluruh kartu menaut ke halaman Kerja. */
 export function kartuLokal(k) {
   const slot = k.slot ? `<span class="tg-slot">${esc(LABEL_SLOT(k.slot))}</span>` : ''
   return `<article class="tg-kartu tg-buka tg-lokal-kartu" tabindex="0" data-tg-buka="${esc(k.key)}" data-tg-ke="kerja" aria-label="${esc(`${k.key}: ${k.judul} — buka kerja`)}">
@@ -189,10 +189,10 @@ export function kartuLokal(k) {
   </article>`
 }
 
-/** Bagian "Kerja lokal" di atas papan/daftar: kerja tanpa tiket Plane yang belum selesai. */
+/** Bagian "Kerja lokal" di atas papan/daftar: kerja tanpa tiket Qolab yang belum selesai. */
 export function bagianLokal(lokal) {
   if (!lokal?.length) return ''
-  return `<section class="tg-lokal" aria-labelledby="tg-lokal-h"><div class="tg-lokal-hd"><h2 id="tg-lokal-h">Kerja lokal</h2><span class="tg-kol-n">${lokal.length}</span><span class="dim">tanpa tiket Plane (bug/permintaan dari chat)</span></div><div class="tg-lokal-isi">${lokal.map(kartuLokal).join('')}</div></section>`
+  return `<section class="tg-lokal" aria-labelledby="tg-lokal-h"><div class="tg-lokal-hd"><h2 id="tg-lokal-h">Kerja lokal</h2><span class="tg-kol-n">${lokal.length}</span><span class="dim">tanpa tiket Qolab (bug/permintaan dari chat)</span></div><div class="tg-lokal-isi">${lokal.map(kartuLokal).join('')}</div></section>`
 }
 
 /**
@@ -206,15 +206,15 @@ export function laciPratinjau(t, status, pratinjau = {}) {
     : ''
   const d = pratinjau.data
   const desk = pratinjau.memuat
-    ? '<div class="tg-laci-muat" role="status"><span class="putar kecil" aria-hidden="true"></span>Memuat deskripsi dari Plane…</div>'
+    ? '<div class="tg-laci-muat" role="status"><span class="putar kecil" aria-hidden="true"></span>Memuat deskripsi dari Qolab…</div>'
     : pratinjau.galat
       ? `<div class="errbox" role="alert"><b>Deskripsi gagal dimuat</b><div class="mono">${esc(pratinjau.galat)}</div></div><button type="button" class="btn tb" data-tg-laci-ulang="${esc(t.key)}">Coba lagi</button>`
       : d?.deskripsi
-        ? `<div class="tg-desk">${esc(d.deskripsi)}</div>${d.dipotong ? '<p class="dim">Deskripsi dipotong; selengkapnya di Plane.</p>' : ''}`
+        ? `<div class="tg-desk">${esc(d.deskripsi)}</div>${d.dipotong ? '<p class="dim">Deskripsi dipotong; selengkapnya di Qolab.</p>' : ''}`
         : '<p class="dim">Tiket ini tanpa deskripsi.</p>'
   return `<div class="tg-laci-latar" data-tg-laci-tutup></div>
   <aside class="tg-laci" role="dialog" aria-modal="false" aria-labelledby="tg-laci-j" id="tg-laci">
-    <div class="tg-laci-hd"><a class="tg-kunci" href="${esc(t.url)}" target="_blank" rel="noopener" title="Buka ${esc(t.key)} di Plane">${esc(t.key)}</a><button type="button" class="btn icon tg-laci-x" data-tg-laci-tutup aria-label="Tutup pratinjau" title="Tutup (Esc)">×</button></div>
+    <div class="tg-laci-hd"><a class="tg-kunci" href="${esc(t.url)}" target="_blank" rel="noopener" title="Buka ${esc(t.key)} di Qolab">${esc(t.key)}</a><button type="button" class="btn icon tg-laci-x" data-tg-laci-tutup aria-label="Tutup pratinjau" title="Tutup (Esc)">×</button></div>
     <h2 class="tg-laci-judul" id="tg-laci-j">${esc(t.judul)}</h2>
     <dl class="tg-laci-meta">
       <dt>Status</dt><dd>${ikonStatus(st)}<span>${esc(t.status)}</span></dd>
@@ -225,14 +225,14 @@ export function laciPratinjau(t, status, pratinjau = {}) {
     </dl>
     <h3 class="tg-laci-h3">Deskripsi</h3>
     ${desk}
-    <div class="tg-laci-aksi">${aksiKerja(t)}<a class="btn tb" href="${esc(t.url)}" target="_blank" rel="noopener">Buka di Plane ↗</a></div>
+    <div class="tg-laci-aksi">${aksiKerja(t)}<a class="btn tb" href="${esc(t.url)}" target="_blank" rel="noopener">Buka di Qolab ↗</a></div>
   </aside>`
 }
 
 const kepalaKolom = (s, n) =>
   `${ikonStatus(s)}<span class="tg-kol-nama">${esc(s.nama)}</span><span class="tg-kol-n">${n}</span>`
 
-/** Papan: satu kolom per status; kolom kosong diciutkan jadi lajur sempit berjudul tegak (seperti Plane). */
+/** Papan: satu kolom per status; kolom kosong diciutkan jadi lajur sempit berjudul tegak (seperti Qolab). */
 export function papanTugas(kolom, dipilih = new Set()) {
   if (!kolom.some((k) => k.tugas.length))
     return '<div class="empty">Tidak ada tugas yang cocok dengan saringan.</div>'
@@ -279,15 +279,15 @@ export function halamanTugas(
 ) {
   const kepala = (ctx, extra = '') =>
     `<div class="titlerow"><div class="titlebox"><div class="ctx">${ctx}</div><h1>Tugas saya</h1></div>${extra}</div>`
-  if (memuat && !data) return `${kepala('Plane')}<div class="empty">Memuat tugas dari Plane…</div>`
+  if (memuat && !data) return `${kepala('Qolab')}<div class="empty">Memuat tugas dari Qolab…</div>`
   if (galat)
-    return `${kepala('Plane')}<div class="errbox" role="alert"><b>Tugas gagal dimuat</b><div class="mono">${esc(galat)}</div></div>
+    return `${kepala('Qolab')}<div class="errbox" role="alert"><b>Tugas gagal dimuat</b><div class="mono">${esc(galat)}</div></div>
       <div class="tg-alat"><button type="button" class="btn tb" id="tg-segarkan">Coba lagi</button></div>`
   if (!data?.dikonfigurasi)
-    return `${kepala('Plane belum tersambung')}<div class="empty tg-setel">
-      <p>Tugas diambil dari Plane memakai API key pribadi. Tambahkan ke <code>.env</code> lalu nyalakan ulang panel:</p>
-      <div class="kartu-mono">PLANE_API_KEY=&lt;kunci dari Plane → Profile settings → Personal Access Tokens&gt;</div>
-      <p class="dim">Alamat Plane dan workspace diambil dari <code>TICKET_URL</code>; project bawaan <code>FMS</code> (ubah dengan <code>PLANE_PROJECT</code>).</p></div>`
+    return `${kepala('Qolab belum tersambung')}<div class="empty tg-setel">
+      <p>Tugas diambil dari Qolab memakai token pribadi. Tambahkan ke <code>.env</code> lalu nyalakan ulang panel:</p>
+      <div class="kartu-mono">QOLAB_URL=https://api.forest-hub.id<br>QOLAB_API_KEY=&lt;token dari Qolab → Settings → API Tokens&gt;</div>
+      <p class="dim">Board bawaan <code>FMS</code> (ubah dengan <code>QOLAB_BOARD</code>).</p></div>`
   const semua = data.tugas ?? []
   const terbuka = semua.filter((t) => !t.selesai)
   const ada = terbuka.filter((t) => t.skenario?.length).length
@@ -304,7 +304,7 @@ export function halamanTugas(
     )
     .join('')
   return `${kepala(
-    `Plane · ${esc(data.project ?? '')}${data.saya ? ` · ${esc(data.saya)}` : ''}`,
+    `Qolab · ${esc(data.project ?? '')}${data.saya ? ` · ${esc(data.saya)}` : ''}`,
     `${stat(terbuka.length, 'Tugas terbuka')}${stat(ada, 'Punya skenario')}${stat(terbuka.length - ada, 'Belum ada skenario')}`,
   )}
     <div class="tg-alat">

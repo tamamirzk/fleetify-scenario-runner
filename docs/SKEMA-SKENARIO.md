@@ -226,6 +226,67 @@ Buat barang baru dengan saldo awal di satu gudang. SKU = <kode>-<stempel>, nama 
 
 Hasil (untuk `simpan`): `{ id, sku, nama, seri: string[], gudang_id }`
 
+### `penawaran-draf` (`api` / `siapkan`)
+
+Siapkan draf penawaran AWAL yang kosong di Order baru (bukan Perawatan Berkala): tiket dilaporkan dan disetujui, Order dibuat tanpa pemeriksaan, lalu penawaran diterbitkan tanpa baris dan tanpa gudang.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.planner"` |
+| `pelapor` | persona |  | bawaan `"mbl.mcr"` |
+| `penyetuju` | persona |  | bawaan `"mbl.dispatcher"` |
+| `unit` | string |  | nomor lambung, mis. "DT-014"; bawaan `"DT-014"` |
+| `bengkel` | string |  | bawaan `"Workshop Site Alpha"` |
+| `judul` | string | ya | judul tiket; unik per jalan, mis. memuat {stempel} |
+
+Hasil (untuk `simpan`): `{ id, nomor, order_id, order_nomor, tiket_id }`
+
+### `barang-ban` (`api` / `siapkan`)
+
+Cari satu barang ban (kategori ban) di katalog lewat API, untuk kasus yang ditolak.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.planner"` |
+
+Hasil (untuk `simpan`): `{ id, sku, nama }`
+
+### `katalog-impor` (`api` / `siapkan`)
+
+Kumpulkan SKU katalog (suku cadang dan bahan habis pakai, tanpa alat) yang bisa diimpor ke sebuah penawaran: daftar barang dibaca lewat API, lalu disaring dengan pratinjau impor penawaran itu (hanya Siap/Diperiksa yang diambil).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.planner"` |
+| `penawaran` | string | ya |  |
+| `gudang` | string | ya | id gudang untuk pratinjau stok |
+| `maks` | number |  | banyak SKU yang diambil; gagal bila katalog punya lebih sedikit; bawaan `150` |
+
+Hasil (untuk `simpan`): `{ sku: string[], jumlah }`
+
+### `tempel-impor` (`layar`)
+
+Isi kotak "Tempel dari spreadsheet" di dialog impor penawaran dengan N baris "SKU<tab>Qty" yang dibangkitkan dari daftar SKU (berulang bila N lebih banyak dari SKU-nya).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sku` | string[] | ya | daftar SKU, mis. "{katalog.sku}" |
+| `baris` | number | ya | banyak baris yang ditempel |
+| `qty` | string |  | bawaan `"1"` |
+| `judul` | boolean |  | sertakan baris judul "SKU<tab>Qty"; bawaan `true` |
+
+### `unduh-berkas` (`layar`)
+
+Klik sasaran yang memicu unduhan, tunggu unduhannya, dan gagal bila tidak ada berkas atau namanya tidak cocok.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `klik` | sasaran | ya |  |
+| `nama` | string |  | teks atau "/regex/" nama berkas; bawaan `"/\\.xlsx$/"` |
+| `batas` | number |  | bawaan `20000` |
+
+Hasil (untuk `simpan`): `{ nama } nama berkas yang diunduh`
+
 ### `tambah-foto` (`layar`)
 
 Lampirkan satu foto lewat jalur "tempel URL" di dalam sasaran (penyimpanan media lokal biasanya tidak dikonfigurasi).
@@ -236,6 +297,23 @@ Lampirkan satu foto lewat jalur "tempel URL" di dalam sasaran (penyimpanan media
 | `nama` | string |  | nama foto contoh (URL contoh dibuat dari nama); bawaan `"foto"` |
 | `url` | string |  | URL foto apa adanya; menggantikan nama |
 
+### `storage-foto` (`layar`)
+
+Tiru penyimpanan foto di browser jalan (slot lokal tanpa GCS) dan atur perilaku unggahan: normal (langsung berhasil), tahan (menggantung seperti sinyal lambat), gagal (ditolak server 400), lepas (selesaikan yang ditahan lalu kembali normal).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `mode` | `normal` \| `tahan` \| `gagal` \| `lepas` |  | bawaan `"normal"` |
+
+### `pilih-foto` (`layar`)
+
+Pilih satu atau beberapa foto contoh lewat pemilih file di dalam sasaran (pasang storage-foto dulu agar unggahannya diterima).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `dalam` | sasaran | ya |  |
+| `jumlah` | number |  | bawaan `1` |
+
 ### `pilih-mekanik` (`layar`)
 
 Pilih satu mekanik di multi-select "Mekanik" dalam dialog, dan pastikan tercatat.
@@ -244,6 +322,7 @@ Pilih satu mekanik di multi-select "Mekanik" dalam dialog, dan pastikan tercatat
 |---|---|---|---|
 | `dalam` | sasaran | ya |  |
 | `nama` | string |  | bawaan `"/Made Mekanik/"` |
+| `label` | string |  | label combobox mekanik, mis. "/mekanik sesi/i" di dialog Sesi baru; bawaan `"/^Mekanik/"` |
 
 ### `mr-mandiri` (`api` / `siapkan`)
 
@@ -410,6 +489,85 @@ Isi catatan pemeriksaan sesi (dan foto), lalu Tolak sesi atau Setujui sesi.
 | `catatan` | string | ya |  |
 | `foto` | string |  |  |
 
+### `kelompok-mulai` (`layar`)
+
+Mekanik membuka WO, menekan Kerjakan sebagai kelompok, melihat tab Bisa dipilih / Tidak bisa dipilih, mencentang item, lalu Mulai kelompok (n); kartu "Kelompok · n item" muncul.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `wo` | string | ya |  |
+| `item` | string[] | ya | nama barang yang dicentang |
+| `mulaiSendiri` | string |  | item yang lebih dulu dimulai sendiri, supaya tab Tidak bisa dipilih berisi |
+
+Hasil (untuk `simpan`): `{ bisa, tidak } jumlah item di tab Bisa dipilih dan Tidak bisa dipilih`
+
+### `kelompok-jeda` (`layar`)
+
+Tekan Jeda atau Lanjutkan di kartu kelompok, konfirmasi, lalu pastikan chip berganti (Dijeda / Sedang dikerjakan).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `wo` | string | ya |  |
+| `aksi` | `jeda` \| `lanjutkan` | ya |  |
+
+### `kelompok-keluarkan` (`layar`)
+
+Tekan × pada satu anggota kelompok, konfirmasi Keluarkan; kelompok berkurang satu item.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `wo` | string | ya |  |
+| `item` | string | ya | nama barang anggota |
+
+### `kelompok-selesai` (`layar`)
+
+Isi catatan dan foto kelompok (unggahan lewat pemilih file), tekan Selesai (n item), periksa ringkasan C5, lalu Selesai. Dengan tanpaPerubahan: tekan Perbarui dokumentasi apa adanya dan konfirmasi D7 Kirim ulang.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `wo` | string | ya |  |
+| `catatan` | string |  | tanpa ini catatan tidak diubah |
+| `foto` | number |  | banyak foto yang ditambahkan; bawaan `0` |
+| `tanpaPerubahan` | boolean |  | kirim ulang kelompok yang ditolak apa adanya (dialog D7); bawaan `false` |
+
+Hasil (untuk `simpan`): `{ ringkasan } teks dialog C5 atau D7`
+
+### `kelompok-ubah` (`layar`)
+
+Di dokumentasi kelompok yang sudah selesai: ⋮ pada satu anggota lalu Pisahkan item (D3), atau Hapus dokumentasi kelompok dengan alasan (D4), atau Bubarkan kelompok yang sedang berjalan.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `wo` | string | ya |  |
+| `aksi` | `pisahkan` \| `hapus` \| `bubarkan` | ya |  |
+| `item` | string |  | anggota yang dipisahkan (pisahkan) atau tempat tombol Hapus dokumentasi (hapus) |
+| `alasan` | string |  | alasan penghapusan (aksi hapus) |
+
+### `akhiri-sesi-kelompok` (`layar`)
+
+Isi catatan serah terima, tekan Akhiri sesi, baca ringkasan Selesai di sesi ini / Belum selesai di dialog (judul "Akhiri sesi?" atau "Akhiri sesi dengan item belum selesai?"), lalu konfirmasi.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `wo` | string | ya |  |
+| `catatan` | string | ya |  |
+| `selesai` | number |  | jumlah item "Selesai di sesi ini" |
+| `belum` | number |  | jumlah item "Belum selesai" |
+
+Hasil (untuk `simpan`): `{ ringkasan } teks dialog Akhiri sesi`
+
+### `putuskan-sesi-kelompok` (`layar`)
+
+Verifikator memeriksa blok kelompok di hasil sesi, mengisi catatan pemeriksaan dan foto (unggahan lewat pemilih file, untuk jalan yang memakai storage-foto), lalu Tolak sesi atau Setujui sesi.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `wo` | string | ya |  |
+| `keputusan` | `tolak` \| `setujui` | ya |  |
+| `catatan` | string | ya |  |
+| `foto` | number |  | banyak foto pemeriksaan; bawaan `0` |
+| `kelompok` | number |  | pastikan blok "Kelompok · n item" tampil di hasil sesi |
+
 ### `alur-persetujuan` (`api` / `siapkan`)
 
 Cari alur persetujuan berdasarkan nama; mencatat peringatan bila alur sudah punya SLA atau eskalasi.
@@ -500,13 +658,29 @@ Hasil (untuk `simpan`): `{ id, nomor, status }`
 
 ### `isi-pemeriksaan` (`layar`)
 
-Mekanik membuka pemeriksaan dari daftar, mulai inspeksi, mengisi odometer, perlu perbaikan, temuan, satu RPL jasa "Servis rem", menyimpan, lalu Submit.
+Mekanik membuka pemeriksaan dari daftar, mulai inspeksi, mengisi odometer, perlu perbaikan, temuan, satu RPL jasa "Servis rem" (atau satu RPL part bila `part` diisi), menyimpan, lalu Submit.
 
 | Argumen | Tipe | Wajib | Keterangan |
 |---|---|---|---|
 | `nomor` | string | ya | nomor DGN |
 | `odometer` | string | ya |  |
 | `temuan` | string | ya |  |
+| `part` | objek |  | RPL part dari master barang (hasil siapkan barang); tanpa ini RPL jasa |
+
+### `lapor-tiket` (`layar`)
+
+Pelapor (driver) mengisi formulir Tiket Baru: kendaraan, lokasi, odometer (meter terakhir unit + selisih), satu laporan kendaraan dengan keluhan, deskripsi, dan satu foto, lalu Kirim tiket.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `unit` | string | ya | nomor lambung, mis. "DT-014" |
+| `keluhan` | string | ya | judul keluhan; unik per jalan, mis. memuat {stempel} |
+| `deskripsi` | string | ya |  |
+| `lokasi` | string |  | bawaan `"Workshop Site Alpha"` |
+| `tambahKm` | number |  | odometer = meter terakhir unit + tambahKm; bawaan `25` |
+| `foto` | string |  | bawaan `"rem"` |
+
+Hasil (untuk `simpan`): `{ id, nomor } tiket yang terbit`
 
 ### `zona-waktu` (`api` / `siapkan`)
 

@@ -1,4 +1,4 @@
-// Kerja: monitoring dan dokumentasi satu tugas Plane, dari diambil sampai selesai. Disimpan lokal di
+// Kerja: monitoring dan dokumentasi satu tugas Qolab, dari diambil sampai selesai. Disimpan lokal di
 // kerja/<KEY>/ (di-ignore git): kerja.json (keadaan + hasil verifikasi), tiket.md (salinan tiket),
 // catatan.md (apa yang diminta, di mana fiturnya di v2, kriteria), sebelum/ dan sesudah/ (screenshot
 // halaman + snapshot DB baca-saja). Alur dan perintahnya: docs/KERJA.md.
@@ -159,7 +159,7 @@ export interface Kerja {
   antre?: { at: string; slot?: number; urutan?: number }
   /**
    * Catatan dari pergantian otomatis yang butuh Tams: kerja dilewati karena sudah selesai di
-   * Plane, atau penempatan otomatisnya gagal. Hilang saat kerja ditempatkan/diantrekan lagi.
+   * Qolab, atau penempatan otomatisnya gagal. Hilang saat kerja ditempatkan/diantrekan lagi.
    */
   peringatanAntre?: { at: string; jenis: 'dilewati' | 'gagal'; slot: number; alasan: string }
   /** Kunci tiket pemegang slot bila tiket ini gabung klaster (branch dan DB yang sama). */
@@ -263,7 +263,20 @@ export function daftarKerja(): Kerja[] {
 export const adalahKerjaLokal = (k: { url: string; plane: { status: string } }): boolean =>
   k.plane?.status === 'Tanpa Plane' && k.url === ''
 
-/** Teks dari HTML deskripsi Plane (paragraf, baris, butir) untuk tiket.md. */
+/** HTML sederhana (komentarHtml) → Markdown untuk komentar Qolab: tebal, kode, butir, paragraf. */
+export function htmlKeMarkdown(html: string): string {
+  return htmlKeTeks(
+    html
+      .replace(/<\s*(strong|b)\s*>/gi, '**')
+      .replace(/<\/\s*(strong|b)\s*>/gi, '**')
+      .replace(/<\s*code\s*>/gi, '`')
+      .replace(/<\/\s*code\s*>/gi, '`')
+      .replace(/<\s*ul\s*>/gi, '\n')
+      .replace(/<\/\s*p\s*>\s*<\s*p\s*>/gi, '</p>\n<p>'),
+  )
+}
+
+/** Teks dari HTML (paragraf, baris, butir), mis. untuk deskripsi lama atau komentar. */
 export function htmlKeTeks(html: string): string {
   return html
     .replace(/<\s*br\s*\/?>/gi, '\n')
@@ -281,14 +294,14 @@ export function htmlKeTeks(html: string): string {
     .trim()
 }
 
-/** Kerja baru dari tiket Plane (atau segarkan salinan tiket bila sudah ada). */
+/** Kerja baru dari tiket Qolab (atau segarkan salinan tiket bila sudah ada). */
 export function kerjaDariTiket(
   t: {
     key: string
     id: string
     projectId: string
     judul: string
-    deskripsiHtml: string
+    deskripsi: string
     status: string
     url: string
   },
@@ -296,7 +309,13 @@ export function kerjaDariTiket(
 ): { kerja: Kerja; tiketMd: string } {
   const now = new Date().toISOString()
   const kerja: Kerja = ada
-    ? { ...ada, judul: t.judul, url: t.url, plane: { ...ada.plane, status: t.status } }
+    ? {
+        ...ada,
+        judul: t.judul,
+        url: t.url,
+        // id ikut diperbarui: kerja lama dari Plane menyimpan id Plane, bukan id tugas Qolab.
+        plane: { ...ada.plane, id: t.id, projectId: t.projectId, status: t.status },
+      }
     : {
         key: t.key,
         judul: t.judul,
@@ -306,7 +325,7 @@ export function kerjaDariTiket(
         diambil_at: now,
         diperbarui_at: now,
         riwayat: [
-          { at: now, tahap: 'diambil', catatan: `Diambil dari Plane (status ${t.status})` },
+          { at: now, tahap: 'diambil', catatan: `Diambil dari Qolab (status ${t.status})` },
         ],
         verifikasi: [],
         branch: null,
@@ -322,7 +341,7 @@ export function kerjaDariTiket(
         temuan: [],
         dilakukan: [],
       }
-  const tiketMd = `# ${t.key} · ${t.judul}\n\nStatus Plane: ${t.status} · ${t.url}\n\n${htmlKeTeks(t.deskripsiHtml) || '(tanpa deskripsi)'}\n`
+  const tiketMd = `# ${t.key} · ${t.judul}\n\nStatus Qolab: ${t.status} · ${t.url}\n\n${t.deskripsi.trim() || '(tanpa deskripsi)'}\n`
   return { kerja, tiketMd }
 }
 
@@ -445,7 +464,7 @@ export function hitungTahap(kerja: Pick<Kerja, 'tahap'>[]): Record<Tahap, number
 const escHtml = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c)
 
-/** Komentar Plane: hasil verifikasi per kriteria, potret, skenario, rujukan kode (HTML sederhana). */
+/** Komentar Qolab: hasil verifikasi per kriteria, potret, skenario, rujukan kode (HTML sederhana). */
 export function komentarHtml(k: Kerja, catatan = ''): string {
   const p = (f: Fase) => {
     const x = k.potret[f]

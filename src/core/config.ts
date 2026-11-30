@@ -48,16 +48,16 @@ const Schema = z
     HEADLESS: flag,
     HEADLESS_HOLD: z.coerce.number().min(0).max(1).default(0.15),
     TEMUAN_FILE: z.string().default('docs/TEMUAN.md'),
-    TICKET_URL: z.url().optional(),
-    /** Plane (sumber "Tugas saya"): API key pribadi; tanpa ini fitur tugas tidak aktif. */
-    PLANE_API_KEY: z.string().min(1).optional(),
-    /** Asal Plane dan workspace; bawaan diturunkan dari TICKET_URL (https://host/<workspace>/...). */
-    PLANE_URL: z.url().optional(),
-    PLANE_WORKSPACE: z.string().min(1).optional(),
-    /** Identifier project Plane (awalan kunci tiket), mis. FMS. */
-    PLANE_PROJECT: z.string().min(1).default('FMS'),
-    /** Nama status Plane yang dianggap selesai dan disembunyikan (dipisah koma); grup cancelled selalu disembunyikan. */
-    PLANE_STATUS_SELESAI: z.string().default('Done'),
+    /** Qolab (papan tugas kantor, sumber "Tugas saya"): alamat API, mis. https://api.forest-hub.id. */
+    QOLAB_URL: z.url().optional(),
+    /** Token pribadi Qolab (Settings → API Tokens, awalan kolab_pat_); tanpa ini fitur tugas tidak aktif. */
+    QOLAB_API_KEY: z.string().min(1).optional(),
+    /** Alamat web Qolab untuk tautan tugas; bawaan diturunkan dari QOLAB_URL (api.<host> → <host>). */
+    QOLAB_WEB_URL: z.url().optional(),
+    /** Awalan kunci board untuk "Tugas saya", mis. FMS. */
+    QOLAB_BOARD: z.string().min(1).default('FMS'),
+    /** Nama kolom yang dianggap selesai dan disembunyikan (dipisah koma); kolom batal selalu disembunyikan. */
+    QOLAB_STATUS_SELESAI: z.string().default('Done'),
     V2_BACKEND_DIR: z.string().optional(),
     /** DB Postgres lokal v2 untuk Pemeriksaan (hanya SELECT); pagar host ada di core/db.ts. */
     V2_DATABASE_URL: z.string().min(1).optional(),
@@ -105,15 +105,15 @@ export function loadConfig(env: Record<string, string | undefined>) {
     headless: c.HEADLESS,
     headlessHold: c.HEADLESS_HOLD,
     temuanFile: path.resolve(ROOT, c.TEMUAN_FILE),
-    ticketUrl: c.TICKET_URL ?? null,
-    plane: {
-      apiKey: c.PLANE_API_KEY ?? null,
-      url: (c.PLANE_URL ?? (c.TICKET_URL ? new URL(c.TICKET_URL).origin : '')).replace(/\/$/, ''),
-      workspace:
-        c.PLANE_WORKSPACE ??
-        (c.TICKET_URL ? (new URL(c.TICKET_URL).pathname.split('/').filter(Boolean)[0] ?? '') : ''),
-      project: c.PLANE_PROJECT,
-      statusSelesai: c.PLANE_STATUS_SELESAI.split(',')
+    qolab: {
+      apiKey: c.QOLAB_API_KEY ?? null,
+      url: (c.QOLAB_URL ?? '').replace(/\/$/, ''),
+      webUrl: (
+        c.QOLAB_WEB_URL ??
+        (c.QOLAB_URL ? new URL(c.QOLAB_URL).origin.replace('://api.', '://') : '')
+      ).replace(/\/$/, ''),
+      board: c.QOLAB_BOARD,
+      statusSelesai: c.QOLAB_STATUS_SELESAI.split(',')
         .map((x) => x.trim())
         .filter(Boolean),
     },

@@ -18,7 +18,7 @@ import { kerjaLokal } from '../src/core/kerja-lokal.ts'
 
 const T0 = '2026-11-19T00:00:00.000Z'
 
-/** Kerja Plane (bukan lokal) untuk fixture. */
+/** Kerja Qolab (bukan lokal) untuk fixture. */
 function plane(key: string, o: Partial<Kerja> = {}): Kerja {
   return {
     ...kerjaLokal(key, `Judul ${key}`, 'tes', T0),
@@ -108,9 +108,9 @@ describe('urutan antrean per slot', () => {
 })
 
 describe('cek basi', () => {
-  it('Done/Cancelled di Plane dilewati; status lain, tak diketahui, dan lokal tidak', () => {
-    expect(cekBasi(plane('FMS-1'), 'Done', ['Done'])).toContain('selesai di Plane')
-    expect(cekBasi(plane('FMS-1'), 'done', ['Done'])).toContain('selesai di Plane')
+  it('Done/Cancelled di Qolab dilewati; status lain, tak diketahui, dan lokal tidak', () => {
+    expect(cekBasi(plane('FMS-1'), 'Done', ['Done'])).toContain('selesai di Qolab')
+    expect(cekBasi(plane('FMS-1'), 'done', ['Done'])).toContain('selesai di Qolab')
     expect(cekBasi(plane('FMS-1'), 'Cancelled', ['Done'])).toContain('dibatalkan')
     expect(cekBasi(plane('FMS-1'), 'In Progress', ['Done'])).toBeNull()
     expect(cekBasi(plane('FMS-1'), null, ['Done'])).toBeNull()
@@ -323,13 +323,13 @@ describe('pergantian otomatis setelah push (dependensi palsu)', () => {
     expect(p.toko.get('FMS-9')?.antre).toBeDefined()
   })
 
-  it('cek basi: tiket Done di Plane dilewati, dicatat untuk Butuh kamu, lalu giliran berikutnya naik', async () => {
+  it('cek basi: tiket Done di Qolab dilewati, dicatat untuk Butuh kamu, lalu giliran berikutnya naik', async () => {
     const p = palsu([antre('FMS-11', 1, 1), antre('FMS-12', 1, 2)], {
       'FMS-11': 'Done',
       'FMS-12': 'In Progress',
     })
     const h = await gantiOtomatis(1, { dep: p.dep })
-    expect(h.dilewati).toEqual([{ key: 'FMS-11', alasan: 'sudah selesai di Plane (Done)' }])
+    expect(h.dilewati).toEqual([{ key: 'FMS-11', alasan: 'sudah selesai di Qolab (Done)' }])
     expect(h.ditempatkan).toBe('FMS-12')
     const k = p.toko.get('FMS-11') as Kerja
     expect(k.antre).toBeUndefined()
@@ -337,7 +337,7 @@ describe('pergantian otomatis setelah push (dependensi palsu)', () => {
     expect(k.riwayat.at(-1)?.catatan).toContain('Dilewati dari antrean slot 1')
   })
 
-  it('kerja yang sudah selesai dilewati tanpa bertanya ke Plane dan tanpa peringatan', async () => {
+  it('kerja yang sudah selesai dilewati tanpa bertanya ke Qolab dan tanpa peringatan', async () => {
     const p = palsu([antre('FMS-11', 1, 1, { tahap: 'selesai' }), antre('FMS-12', 1, 2)])
     const h = await gantiOtomatis(1, { dep: p.dep })
     expect(p.tanyaPlane).toEqual(['FMS-12'])
@@ -346,7 +346,7 @@ describe('pergantian otomatis setelah push (dependensi palsu)', () => {
     expect(h.ditempatkan).toBe('FMS-12')
   })
 
-  it('kerja lokal tidak dicek ke Plane meski statusnya apa pun', async () => {
+  it('kerja lokal tidak dicek ke Qolab meski statusnya apa pun', async () => {
     const p = palsu([lokal('BUG-4', { antre: { at: T0, slot: 3, urutan: 1 } })], {
       'BUG-4': 'Done',
     })

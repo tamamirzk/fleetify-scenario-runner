@@ -80,7 +80,7 @@ export const LANGKAH_BERIKUT = {
     'AI mengimplementasikan di v2 bila fiturnya belum ada; bila sudah ada, langsung cek tiap kriteria.',
   dikerjakan: 'AI menyelesaikan kode di branch tiket, lalu tiap kriteria dicek dan dicatat (✓/×).',
   diverifikasi: 'Potret sesudah. Tulis atau tautkan skenario modul bila alurnya baru atau berubah.',
-  didokumentasikan: 'Kirim komentar verifikasi ke Plane dan pindah status (terlihat tim).',
+  didokumentasikan: 'Kirim komentar verifikasi ke Qolab dan pindah status (terlihat tim).',
   selesai: 'Tiket selesai. Ambil tiket berikutnya di Tugas saya.',
 }
 
@@ -119,7 +119,7 @@ export function hasilKerja(k) {
     ...(k.pakaiKode ? [['Kode v2 (commit)', k.commit > 0]] : []),
     ['Verifikasi kriteria', v.total > 0 && v.belum === 0],
     ['Potret sesudah', k.sesudah],
-    ['Komentar Plane', k.komentar],
+    ['Komentar Qolab', k.komentar],
   ]
   const n = item.filter(([, ok]) => ok).length
   const pertama = item.findIndex(([, ok]) => !ok)
@@ -206,7 +206,7 @@ export function panelAktif(aktif) {
     ),
   ].join('<span class="db-pisah" aria-hidden="true"></span>')
   const kiri = `<div class="db-aktif-kiri">
-    <div class="db-tiket"><div class="db-tiket-meta"><a class="db-chip mono db-kunci" href="#/kerja/${esc(k.key)}">${esc(k.key)}</a><span class="dim">Plane: ${esc(k.statusPlane)} · diambil ${esc(tanggalJam(k.diambil_at))}</span></div><h3>${esc(k.judul)}</h3></div>
+    <div class="db-tiket"><div class="db-tiket-meta"><a class="db-chip mono db-kunci" href="#/kerja/${esc(k.key)}">${esc(k.key)}</a><span class="dim">Qolab: ${esc(k.statusPlane)} · diambil ${esc(tanggalJam(k.diambil_at))}</span></div><h3>${esc(k.judul)}</h3></div>
     ${penandaTahap(k.tahapNo)}
     <div class="db-angka">${angka}</div>
     <div class="db-berikut"><span class="db-berikut-ik">${ikon('panah')}</span><div class="db-berikut-tk"><span class="db-eyebrow">Langkah berikut</span><span>${teksBerikut(k)}</span></div><button type="button" class="btn db-pil primer" data-db-salin="/kerjakan ${esc(k.key)}">${ikon('salin', 14)}Salin perintah AI</button></div>
@@ -232,8 +232,8 @@ export function deretMini(kelas, ariaLabel) {
 
 export function kotakAngka(d) {
   const t = d.tugas
-  const plane = d.tugasGalat ?? 'Plane belum tersambung'
-  const belumPlane = `<span title="${esc(plane)}">Isi <code>PLANE_API_KEY</code> di <code>.env</code></span>`
+  const plane = d.tugasGalat ?? 'Qolab belum tersambung'
+  const belumPlane = `<span title="${esc(plane)}">Isi <code>QOLAB_API_KEY</code> di <code>.env</code></span>`
   let dominan = ''
   if (t?.perStatus.length) {
     const top = [...t.perStatus].sort((a, b) => b.n - a.n)[0]
@@ -248,7 +248,7 @@ export function kotakAngka(d) {
       ? `<div class="db-mini tumpuk" role="img" aria-label="${esc(t.perStatus.map((s) => `${s.status} ${s.n}`).join(', '))}">${t.perStatus.map((s) => `<span class="${s.status === [...t.perStatus].sort((a, b) => b.n - a.n)[0].status ? 'utama' : ''}" style="flex:${s.n}" title="${esc(`${s.status}: ${s.n}`)}"></span>`).join('')}</div>`
       : '<div class="db-mini kosong" aria-hidden="true"></div>',
     t
-      ? `<span class="db-elip">${esc(dominan || 'Tidak ada tugas terbuka')}</span><a class="db-chip kecil" href="#/tugas">Plane ›</a>`
+      ? `<span class="db-elip">${esc(dominan || 'Tidak ada tugas terbuka')}</span><a class="db-chip kecil" href="#/tugas">Qolab ›</a>`
       : belumPlane,
   )
   const belum = t ? t.terbuka - t.punyaSkenario : 0
@@ -570,7 +570,7 @@ export function angkaTindakan(d) {
     ${tile('Slot terpakai', `${a.slotTerpakai ?? 0}/3`, 'maks. 3 tiket aktif', '', '#/workspace')}
     ${tile('CI merah', a.ciMerah ?? 0, 'gerbang CI gagal', a.ciMerah ? 'bad-t' : '')}
     ${tile('MR menunggu merge', a.menungguMerge ?? 0, 'review/merge ke development oleh tim')}
-    ${tile('Tugas Plane', t ? belumAmbil : '–', t ? `${t.terbuka} terbuka · belum diambil` : `Isi <code>PLANE_API_KEY</code> di <code>.env</code>`, '', '#/tugas')}
+    ${tile('Tugas Qolab', t ? belumAmbil : '–', t ? `${t.terbuka} terbuka · belum diambil` : `Isi <code>QOLAB_API_KEY</code> di <code>.env</code>`, '', '#/tugas')}
   </div>`
 }
 

@@ -1,4 +1,4 @@
-// Data halaman Dasbor operasional: tugas Plane, kerja per tahap, jalan skenario, cakupan skenario,
+// Data halaman Dasbor operasional: tugas Qolab, kerja per tahap, jalan skenario, cakupan skenario,
 // temuan, dan aktivitas terbaru. Fungsi murni atas data yang sudah dibaca (diuji Vitest).
 import { type Kerja, LABEL_TAHAP, ringkasCek, TAHAP, type Tahap } from './kerja.ts'
 
@@ -134,7 +134,7 @@ export function susunDasbor(o: {
   memotret?: string | null
 }) {
   const now = o.sekarang ?? new Date()
-  // Tugas Plane (null = Plane tidak tersambung/gagal).
+  // Tugas Qolab (null = Qolab tidak tersambung/gagal).
   const terbuka = o.tugas?.filter((t) => !t.selesai) ?? null
   const perStatus = new Map<string, number>()
   for (const t of terbuka ?? []) perStatus.set(t.status, (perStatus.get(t.status) ?? 0) + 1)

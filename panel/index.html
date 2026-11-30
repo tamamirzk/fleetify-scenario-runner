@@ -438,7 +438,7 @@ function gambarDasbor() {
       try { await api(`/api/kerja/${b.dataset.key}/fase`, { fase: b.dataset.dbFase, mode: 'terminal' }); toast(`${b.dataset.key}: fase ${b.dataset.dbFase} berjalan`) } catch (e) { toast(e.message, true) }
       renderDasbor()
     })
-  // Kerja lokal ◆D: MR sudah di-merge → tandai selesai (tanpa Plane).
+  // Kerja lokal ◆D: MR sudah di-merge → tandai selesai (tanpa Qolab).
   for (const b of main.querySelectorAll('[data-db-tahap]'))
     b.addEventListener('click', async () => {
       b.disabled = true
@@ -608,15 +608,15 @@ function gambarKerja(key) {
     b.onclick = () => aksi('Memindah tahap', () => api(`/api/kerja/${key}/tahap`, { tahap: b.dataset.kjTahap, catatan: 'Dipindah dari panel' }))
   $('#kj-komentar')?.addEventListener('click', async () => {
     const v = await dialogKomentar(key)
-    if (v === null) return kabarKerja(key, 'Tidak ada yang dikirim ke Plane.')
-    if (await aksi('Mengirim komentar ke Plane', () => api(`/api/kerja/${key}/plane`, { jenis: 'komentar', catatan: v, konfirmasi: true })))
-      kabarKerja(key, `<span class="ok-t">✓</span> Komentar terkirim ke ${esc(key)}<a class="btn tb kj-kecil" href="${esc(S.kj.kerja.url)}" target="_blank" rel="noopener">Buka di Plane ↗</a>`, 8000)
+    if (v === null) return kabarKerja(key, 'Tidak ada yang dikirim ke Qolab.')
+    if (await aksi('Mengirim komentar ke Qolab', () => api(`/api/kerja/${key}/plane`, { jenis: 'komentar', catatan: v, konfirmasi: true })))
+      kabarKerja(key, `<span class="ok-t">✓</span> Komentar terkirim ke ${esc(key)}<a class="btn tb kj-kecil" href="${esc(S.kj.kerja.url)}" target="_blank" rel="noopener">Buka di Qolab ↗</a>`, 8000)
   })
   $('#kj-status')?.addEventListener('click', async () => {
     const v = await dialogStatus(key)
-    if (!v) return kabarKerja(key, 'Status Plane tidak diubah.')
-    if (await aksi('Memindah status di Plane', () => api(`/api/kerja/${key}/plane`, { jenis: 'status', status: v, konfirmasi: true }))) {
-      kabarKerja(key, `<span class="ok-t">✓</span> Status ${esc(key)} di Plane: ${esc(v)}`, 6000)
+    if (!v) return kabarKerja(key, 'Status Qolab tidak diubah.')
+    if (await aksi('Memindah status di Qolab', () => api(`/api/kerja/${key}/plane`, { jenis: 'status', status: v, konfirmasi: true }))) {
+      kabarKerja(key, `<span class="ok-t">✓</span> Status ${esc(key)} di Qolab: ${esc(v)}`, 6000)
       cekPlane(key, true)
     }
   })
@@ -629,7 +629,7 @@ function kabarKerja(key, html, lama = 4000) {
   gambarKerja(key)
 }
 /**
- * Periksa ulang status Plane (melewati cache), lalu muat ulang data kerja. Selama memeriksa,
+ * Periksa ulang status Qolab (melewati cache), lalu muat ulang data kerja. Selama memeriksa,
  * status cache tampil miring bertanda "?"; gagal → chip oranye + Cek ulang (§6.1).
  */
 async function cekPlane(key, diam = false) {
@@ -681,24 +681,24 @@ function dialogTimpa(key, f) {
     <div class="kj-dialog-aksi"><button class="btn tb" value="batal" autofocus>Batal</button><button class="btn tb ${f === 'sebelum' ? 'bahaya-isi' : 'utama-tb'}" value="ok">Timpa potret ${f}</button></div>`
   return bukaDialogKerja(html).then((v) => v !== null)
 }
-/** §5.2 Komentar Plane: chip Terlihat tim, status terkini, pratinjau Seperti di Plane / sumber HTML. */
+/** §5.2 Komentar Qolab: chip Terlihat tim, status terkini, pratinjau Seperti di Qolab / sumber HTML. */
 function dialogKomentar(key) {
   const d0 = S.kj
   const status = d0.plane?.segar ? `${esc(d0.kerja.plane.status)} · dicek ${esc(jamKerja(d0.plane.dicek))}` : `<i>${esc(d0.kerja.plane.status)}?</i> · belum dicek ulang`
   // Catatan tambahan masuk tepat sesudah judul, sama seperti komentarHtml di server.
   const dengan = (catatan) => catatan.trim() ? d0.komentar.replace('</p>', `</p><p>${esc(catatan.trim())}</p>`) : d0.komentar
   const html = `<div class="kj-dialog-kepala"><h2>Kirim komentar ke ${esc(key)}?</h2><span class="chip tim">${IKON_TIM}Terlihat tim</span></div>
-    <p class="dim kj-catatan-kecil">Komentar muncul di tiket Plane dan terlihat oleh seluruh tim. Status tiket: ${status}.</p>
-    <div class="kj-pratinjau-hd"><span class="db-eyebrow">Pratinjau</span><div class="pill" role="group" aria-label="Bentuk pratinjau"><button type="button" data-p="tampil" aria-pressed="true">Seperti di Plane</button><button type="button" data-p="sumber" aria-pressed="false">HTML</button></div></div>
+    <p class="dim kj-catatan-kecil">Komentar muncul di tiket Qolab dan terlihat oleh seluruh tim. Status tiket: ${status}.</p>
+    <div class="kj-pratinjau-hd"><span class="db-eyebrow">Pratinjau</span><div class="pill" role="group" aria-label="Bentuk pratinjau"><button type="button" data-p="tampil" aria-pressed="true">Ringkas</button><button type="button" data-p="sumber" aria-pressed="false">Teks dikirim</button></div></div>
     <div class="kj-pratinjau" id="kj-prat"></div>
     <label class="kj-field"><span>Catatan tambahan <span class="dim">(opsional)</span></span><textarea id="kj-nilai" rows="3" placeholder="Misalnya keputusan yang masih terbuka"></textarea></label>
-    <div class="kj-dialog-aksi"><span class="dim kj-dialog-catatan">Tidak bisa ditarik kembali dari sini.</span><button class="btn tb" value="batal">Batal</button><button class="btn tb tim-isi" value="ok">Kirim ke Plane</button></div>`
+    <div class="kj-dialog-aksi"><span class="dim kj-dialog-catatan">Tidak bisa ditarik kembali dari sini.</span><button class="btn tb" value="batal">Batal</button><button class="btn tb tim-isi" value="ok">Kirim ke Qolab</button></div>`
   return bukaDialogKerja(html, (d, hasil) => {
     let bentuk = 'tampil'
     const ta = d.querySelector('#kj-nilai'), prat = d.querySelector('#kj-prat')
     const gambar = () => {
       const h = dengan(ta.value)
-      prat.innerHTML = bentuk === 'tampil' ? h : `<pre class="kj-pratinjau-sumber">${esc(h.replace(/<\/(p|ul|li)>/g, '</$1>\n'))}</pre>`
+      prat.innerHTML = bentuk === 'tampil' ? h : `<pre class="kj-pratinjau-sumber">${esc(htmlKeMarkdown(h))}</pre>`
       hasil.nilai = ta.value
     }
     for (const b of d.querySelectorAll('[data-p]'))
@@ -707,11 +707,28 @@ function dialogKomentar(key) {
     gambar()
   }, 600)
 }
+/** Sama dengan htmlKeMarkdown di src/core/kerja.ts: komentar dikirim ke Qolab sebagai Markdown. */
+function htmlKeMarkdown(html) {
+  const ent = { '&nbsp;': ' ', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' }
+  return html
+    .replace(/<\s*(strong|b)\s*>|<\/\s*(strong|b)\s*>/gi, '**')
+    .replace(/<\s*code\s*>|<\/\s*code\s*>/gi, '`')
+    .replace(/<\s*ul\s*>/gi, '\n')
+    .replace(/<\/\s*p\s*>\s*<\s*p\s*>/gi, '</p>\n<p>')
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\s*li[^>]*>/gi, '\n- ')
+    .replace(/<\/\s*(p|div|h[1-6]|li|ul|ol|blockquote|pre)\s*>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&(nbsp|lt|gt|quot|#39|amp);/g, (m) => ent[m])
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
 const KET_GRUP = { backlog: 'Backlog', unstarted: 'Belum dimulai', started: 'Sedang berjalan', completed: 'Selesai', cancelled: 'Dibatalkan', triage: 'Triage' }
-/** §5.3 Status Plane: status dicek ulang saat dialog dibuka; tombol kirim aktif setelah ada jawaban. */
+/** §5.3 Status Qolab: status dicek ulang saat dialog dibuka; tombol kirim aktif setelah ada jawaban. */
 function dialogStatus(key) {
-  const html = `<div class="kj-dialog-kepala"><h2>Ubah status Plane ${esc(key)}?</h2><span class="chip tim">${IKON_TIM}Terlihat tim</span></div>
-    <div class="kj-catatan-kecil" id="kj-st-kini" role="status"><span class="putar kecil" aria-hidden="true"></span>Memeriksa status terkini di Plane…</div>
+  const html = `<div class="kj-dialog-kepala"><h2>Ubah status Qolab ${esc(key)}?</h2><span class="chip tim">${IKON_TIM}Terlihat tim</span></div>
+    <div class="kj-catatan-kecil" id="kj-st-kini" role="status"><span class="putar kecil" aria-hidden="true"></span>Memeriksa status terkini di Qolab…</div>
     <fieldset id="kj-st-opsi"><legend class="db-eyebrow">Status baru</legend></fieldset>
     <div class="kj-pratinjau kj-perubahan-status" id="kj-st-ubah" hidden></div>
     <div class="kj-dialog-aksi"><button class="btn tb" value="batal">Batal</button><button class="btn tb tim-isi" value="ok" id="kj-st-ok" disabled>Ubah status</button></div>`
@@ -719,7 +736,7 @@ function dialogStatus(key) {
     const kini = d.querySelector('#kj-st-kini'), opsi = d.querySelector('#kj-st-opsi'), ubah = d.querySelector('#kj-st-ubah'), ok = d.querySelector('#kj-st-ok')
     const periksa = async () => {
       ok.disabled = true
-      kini.innerHTML = '<span class="putar kecil" aria-hidden="true"></span>Memeriksa status terkini di Plane…'
+      kini.innerHTML = '<span class="putar kecil" aria-hidden="true"></span>Memeriksa status terkini di Qolab…'
       try {
         const t = await api('/api/tugas?segarkan=1')
         S.tugas = t
@@ -738,7 +755,7 @@ function dialogStatus(key) {
             const ini = s.nama === sekarang
             return `<label class="kj-pilihan"><input type="radio" name="kj-st" value="${esc(s.nama)}"${ini ? ' disabled' : ''}${s === awal ? ' checked' : ''}><span><b>${esc(s.nama)}</b><span class="kj-ket">${ini ? 'Status sekarang' : esc(KET_GRUP[s.grup] ?? s.grup)}</span></span></label>`
           })
-          .join('')}<p class="dim kj-catatan-kecil">Daftar diambil dari state proyek Plane.</p>`
+          .join('')}<p class="dim kj-catatan-kecil">Daftar diambil dari kolom board di Qolab.</p>`
         const pilih = () => {
           const v = opsi.querySelector('input:checked')?.value
           hasil.nilai = v ?? null
@@ -853,13 +870,13 @@ async function renderKerja(key, ulang = false) {
         .finally(() => gambarKerja(key))
     S.kjSerah = null
     if (S.kj?.kerja?.commit?.length || S.kj?.kerja?.branch) pantauSerah(key)
-    // Status Plane dari cache lama (Plane lambat): tandai belum segar lalu periksa ulang (§6.1).
+    // Status Qolab dari cache lama (Qolab lambat): tandai belum segar lalu periksa ulang (§6.1).
     if (S.kj && !S.kj.plane?.segar && !S.kj.plane?.lokal) cekPlane(key)
   }
   gambarKerja(key)
 }
 
-// ── Tugas saya (Plane) ─────────────────────────────────────────────────────
+// ── Tugas saya (Qolab) ─────────────────────────────────────────────────────
 /** Pilihan halaman Tugas (tampilan + saringan) per peramban; tanpa storage tetap jalan dengan bawaan. */
 const TG_KUNCI = 'sr.tugas'
 function muatPilihanTugas() {
@@ -992,7 +1009,7 @@ async function renderSkenario() {
     <div class="sk-tabs" role="tablist" aria-label="Bagian">
       <button type="button" role="tab" data-tab="skenario" aria-selected="${S.skTab === 'skenario'}">Skenario</button>
       <button type="button" role="tab" data-tab="rencana" aria-selected="${S.skTab === 'rencana'}">Rencana uji</button>
-      <button type="button" role="tab" aria-disabled="true" disabled title="Plane/Jira lewat MCP belum tersedia">Tugas terkait <small>belum tersedia</small></button></div>
+      <button type="button" role="tab" aria-disabled="true" disabled title="Qolab/Jira lewat MCP belum tersedia">Tugas terkait <small>belum tersedia</small></button></div>
     <div class="sk-filter"><label class="sk-cari">${svg('cari', 15)}<span class="sr">Cari</span><input id="sk-q" type="search" placeholder="Cari skenario atau tiket" autocomplete="off" value="${esc(S.q)}"></label>
       ${chips}${sisaFilter.length ? `<button type="button" class="btn icon sk-tambah-f" id="sk-tambah-f" data-menu-anchor aria-label="Tambah filter" title="Tambah filter">+</button>` : ''}
       <span class="sk-jumlah">${files.length} skenario</span></div>
@@ -1024,7 +1041,7 @@ function wireSkenario(main, modulList) {
   for (const b of main.querySelectorAll('[data-sunting]')) b.onclick = () => api('/api/open', { slug: b.dataset.sunting }).then(() => toast('Dibuka di editor'), (e) => toast(e.message, true))
   for (const b of main.querySelectorAll('[data-lainnya]')) { b.setAttribute('data-menu-anchor', ''); b.onclick = () => menuLainnya(b, b.dataset.lainnya) }
   for (const b of main.querySelectorAll('[data-putar-semua]')) b.onclick = () => putarSemua(b.dataset.putarSemua)
-  $('#sk-baru').onclick = () => modal('Skenario baru', `<p>Skenario adalah berkas JSON di <code>scenarios/&lt;modul&gt;/&lt;slug&gt;.json</code> yang ditulis AI atau developer; panel hanya membaca dan memutarnya. Buat kerangka:</p><div class="kartu-mono sk-perintah">bun run new ${esc(S.modulAktif ?? '<modul>')} &lt;slug&gt; [FMS-123]</div><p class="dim">Format: <code>docs/SKEMA-SKENARIO.md</code> · alur menulis: <code>docs/MENULIS-SKENARIO.md</code>. Berkas baru muncul otomatis di daftar. Draf skenario dari tiket (Plane/Jira) belum tersedia.</p><div class="lp-aksi"><button type="button" class="btn tb utama-tb" id="sk-salin-new">Salin perintah</button></div>`)
+  $('#sk-baru').onclick = () => modal('Skenario baru', `<p>Skenario adalah berkas JSON di <code>scenarios/&lt;modul&gt;/&lt;slug&gt;.json</code> yang ditulis AI atau developer; panel hanya membaca dan memutarnya. Buat kerangka:</p><div class="kartu-mono sk-perintah">bun run new ${esc(S.modulAktif ?? '<modul>')} &lt;slug&gt; [FMS-123]</div><p class="dim">Format: <code>docs/SKEMA-SKENARIO.md</code> · alur menulis: <code>docs/MENULIS-SKENARIO.md</code>. Berkas baru muncul otomatis di daftar. Draf skenario dari tiket (Qolab/Jira) belum tersedia.</p><div class="lp-aksi"><button type="button" class="btn tb utama-tb" id="sk-salin-new">Salin perintah</button></div>`)
     .querySelector('#sk-salin-new').addEventListener('click', () => salin(`bun run new ${S.modulAktif ?? '<modul>'} <slug>`, 'Perintah disalin'))
   void modulList
 }

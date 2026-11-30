@@ -81,9 +81,9 @@ import { jalanTerkunci, lepasKunci, pemegangLain } from './core/kunci.ts'
 import { susunDataLaporan } from './core/laporan-data.ts'
 import { closeSharedBrowser } from './core/lib.ts'
 import { personaName } from './core/personas.ts'
-import { planeDikonfigurasi, tugasSaya, tugasSayaTersimpan, waktuTugasSaya } from './core/plane.ts'
 import { pratinjauTiket } from './core/pratinjau.ts'
 import { modulProject, PROJECTS, statusSkenario } from './core/project.ts'
+import { qolabDikonfigurasi, tugasSaya, tugasSayaTersimpan, waktuTugasSaya } from './core/qolab.ts'
 import {
   bacaRetensi,
   daftarJalanDisk,
@@ -116,6 +116,7 @@ import {
   defSlot,
   denganSlot,
   keadaanSlot,
+  lingkunganSlot,
   matikanSlot,
   migrasiSlot,
   NOMOR_SLOT,
@@ -140,6 +141,22 @@ import { Pemeriksa } from './pemeriksaan/jalankan.ts'
 import { PemeriksaUi } from './pemeriksaan/ui.ts'
 
 const HOST = '127.0.0.1'
+
+// `bun run panel -- --slot 3` (atau RUNNER_SLOT=3): semua jalan skenario dari panel ini diputar ke
+// server slot itu (web, API, DB, Backend), sama dengan `bun run scenario <slug> --slot 3`.
+{
+  const i = process.argv.indexOf('--slot')
+  const pilihan = i >= 0 ? process.argv[i + 1] : process.env.RUNNER_SLOT
+  if (pilihan) {
+    const n = Number(pilihan)
+    if (!NOMOR_SLOT.includes(n as NomorSlot)) {
+      console.error(`--slot harus salah satu dari ${NOMOR_SLOT.join(', ')}`)
+      process.exit(2)
+    }
+    Object.assign(config, lingkunganSlot(defSlot(n as NomorSlot)))
+  }
+}
+
 /** Jendela browser skenario tampil (headed) untuk jalan berikutnya; bawaan dari HEADLESS di .env, diganti tuas panel. */
 let headed = !config.headless
 const ACTIVE: RunStatus[] = ['menyiapkan', 'berjalan', 'jeda']
@@ -372,11 +389,11 @@ function kartu(b: BerkasSkenario, semua: BerkasSkenario[] = bacaSemua()) {
     alur: infoAlur(b, semua),
     langkah: s?.langkah.length ?? null,
     persona: s?.persona.length ?? null,
-    // Tiket Plane (FMS-123): tautan = TICKET_URL + kunci, tanpa sinkron.
+    // Tiket Qolab (FMS-123): tautan dari daftar Tugas saya terakhir bila ada (URL Qolab butuh id tugas).
     tiket: (s?.tiket ?? []).map((key) => ({
       sumber: 'plane' as const,
       key,
-      url: config.ticketUrl ? `${config.ticketUrl}${key}` : undefined,
+      url: tugasSayaTersimpan()?.tugas.find((t) => t.key === key)?.url,
     })),
     pemilik: s?.pemilik ?? null,
     status_tertulis: s?.status ?? null,
@@ -480,17 +497,17 @@ function hapusBanyak(body: Record<string, unknown>, jenis: 'jalan' | 'trace') {
 
 /** Detail kerja untuk panel: keadaan, tiket, rencana, beda DB sebelum/sesudah per query. */
 /**
- * Status Plane terkini per kunci, dari daftar Tugas saya (cache 60 detik). Salinan di
- * kerja.json hanya status saat tiket diambil; status di Plane bisa berubah sesudahnya.
- * Plane tak terjangkau → peta kosong, dan status salinan yang dipakai.
+ * Status Qolab terkini per kunci, dari daftar Tugas saya (cache 60 detik). Salinan di
+ * kerja.json hanya status saat tiket diambil; status di Qolab bisa berubah sesudahnya.
+ * Qolab tak terjangkau → peta kosong, dan status salinan yang dipakai.
  */
-/** Status Plane per tiket; `segar` = datang dari Plane (atau cache < 60 dtk), bukan salinan lama. */
+/** Status Qolab per tiket; `segar` = datang dari Qolab (atau cache < 60 dtk), bukan salinan lama. */
 async function statusPlaneTerkini(): Promise<{ status: Map<string, string>; segar: boolean }> {
-  if (!planeDikonfigurasi()) return { status: new Map(), segar: false }
+  if (!qolabDikonfigurasi()) return { status: new Map(), segar: false }
   const peta = (h: ReturnType<typeof tugasSayaTersimpan>) =>
     new Map((h?.tugas ?? []).map((t) => [t.key, t.status]))
   try {
-    // Plane lambat tidak boleh menahan laporan: lewat 2 detik, pakai daftar terakhir yang
+    // Qolab lambat tidak boleh menahan laporan: lewat 2 detik, pakai daftar terakhir yang
     // tersimpan (jam ceknya ikut tampil, ditandai belum segar), sementara pengambilan ulang jalan terus.
     const batas = new Promise<null>((r) => setTimeout(() => r(null), 2000))
     const hasil = await Promise.race([tugasSaya(), batas])
@@ -507,7 +524,7 @@ const denganStatusTerkini = (k: Kerja, status: Map<string, string>): Kerja => {
 }
 
 async function detailKerja(key: string) {
-  // Kerja lokal (tanpa tiket Plane) tidak pernah memanggil Plane.
+  // Kerja lokal (tanpa tiket Qolab) tidak pernah memanggil Qolab.
   const lokal = adalahKerjaLokal(bacaKerja(key))
   const { status, segar } = lokal
     ? { status: new Map<string, string>(), segar: false }
@@ -565,7 +582,7 @@ async function detailKerja(key: string) {
       brief: periksaCatatanKerja(key, 'brief'),
       akhir: periksaCatatanKerja(key, 'akhir'),
     }),
-    // Kapan status Plane terakhir dicek; segar = status di atas datang dari Plane, bukan salinan.
+    // Kapan status Qolab terakhir dicek; segar = status di atas datang dari Qolab, bukan salinan.
     plane: lokal
       ? { lokal: true, dicek: null, segar: false }
       : { dicek: waktuTugasSaya(), segar: segar && status.has(key) },
@@ -766,8 +783,8 @@ async function rutekerja(req: IncomingMessage, key: string, aksi: string | null)
   if (req.method !== 'POST') throw new HttpError(405, 'Metode tidak didukung')
   if (aksi === 'ambil') {
     if (adaKerja(key) && adalahKerjaLokal(bacaKerja(key)))
-      throw new HttpError(400, `${key} kerja lokal (tanpa tiket Plane): tidak ada yang diambil`)
-    if (!planeDikonfigurasi()) throw new HttpError(400, 'Plane belum dikonfigurasi')
+      throw new HttpError(400, `${key} kerja lokal (tanpa tiket Qolab): tidak ada yang diambil`)
+    if (!qolabDikonfigurasi()) throw new HttpError(400, 'Qolab belum dikonfigurasi')
     try {
       await ambilKerja(key)
     } catch (e) {
@@ -956,12 +973,12 @@ async function rutekerja(req: IncomingMessage, key: string, aksi: string | null)
     return detailKerja(key)
   }
   if (aksi === 'plane') {
-    // Menulis ke Plane terlihat tim: panel mengirim konfirmasi: true hanya dari dialog yang disetujui.
+    // Menulis ke Qolab terlihat tim: panel mengirim konfirmasi: true hanya dari dialog yang disetujui.
     if (body.konfirmasi !== true) throw new HttpError(400, 'Butuh konfirmasi pengguna')
     if (adalahKerjaLokal(bacaKerja(key)))
       throw new HttpError(
         400,
-        `${key} kerja lokal (tanpa tiket Plane): tidak ada yang ditulis ke Plane`,
+        `${key} kerja lokal (tanpa tiket Qolab): tidak ada yang ditulis ke Qolab`,
       )
     try {
       if (body.jenis === 'komentar') await komentarKePlane(key, String(body.catatan ?? ''))
@@ -987,7 +1004,6 @@ type Handler = (body: Record<string, unknown>, url: URL) => Promise<unknown>
 const routes: Record<string, Handler> = {
   'GET /api/config': async () => ({
     web_url: config.webUrl,
-    ticket_url: config.ticketUrl,
     tenant: config.tenantSlug,
     headed,
     scenarios_dir: path.relative(ROOT, config.scenariosDir),
@@ -996,9 +1012,9 @@ const routes: Record<string, Handler> = {
     // Pemeriksaan UI: false = V2_DIR kosong atau tidak memuat Frontend/scripts/check-design.ts.
     pemeriksaan_ui: new PemeriksaUi().dikonfigurasi,
     v2_dir: config.v2Dir,
-    // Sumber "Tugas saya": false = PLANE_API_KEY kosong.
-    plane: planeDikonfigurasi()
-      ? { url: config.plane.url, workspace: config.plane.workspace, project: config.plane.project }
+    // Sumber "Tugas saya" (Qolab): null = QOLAB_API_KEY kosong. Kunci `plane` dipertahankan untuk panel.
+    plane: qolabDikonfigurasi()
+      ? { url: config.qolab.webUrl, workspace: 'qolab', project: config.qolab.board }
       : null,
   }),
   'GET /api/scenarios': async () => {
@@ -1013,9 +1029,9 @@ const routes: Record<string, Handler> = {
       projects: PROJECTS.map((p) => ({ id: p.id, nama: p.nama, modul: modulProject(p, jumlah) })),
     }
   },
-  /** Tugas saya dari Plane, tiap tugas dengan skenario yang menautkan tiketnya. ?segarkan=1 lewati cache. */
+  /** Tugas saya dari Qolab, tiap tugas dengan skenario yang menautkan tiketnya. ?segarkan=1 lewati cache. */
   'GET /api/tugas': async (_b, url) => {
-    if (!planeDikonfigurasi()) return { dikonfigurasi: false, tugas: [], lokal: kerjaLokalAktif() }
+    if (!qolabDikonfigurasi()) return { dikonfigurasi: false, tugas: [], lokal: kerjaLokalAktif() }
     const semua = bacaSemua()
     let hasil: Awaited<ReturnType<typeof tugasSaya>>
     try {
@@ -1027,7 +1043,7 @@ const routes: Record<string, Handler> = {
     return {
       dikonfigurasi: true,
       ...hasil,
-      // Kerja tanpa tiket Plane (BUG/REQ/FMS-0) yang belum selesai; kartunya menaut ke halaman Kerja.
+      // Kerja tanpa tiket Qolab (BUG/REQ/FMS-0) yang belum selesai; kartunya menaut ke halaman Kerja.
       lokal: kerjaLokalAktif(),
       tugas: hasil.tugas.map((t) => ({
         ...t,
@@ -1055,11 +1071,11 @@ const routes: Record<string, Handler> = {
       chat: d.n === SLOT_CHAT,
     })),
   }),
-  /** Dasbor operasional: tugas Plane (cache), kerja, jalan, skenario, temuan, aktivitas. */
+  /** Dasbor operasional: tugas Qolab (cache), kerja, jalan, skenario, temuan, aktivitas. */
   'GET /api/dasbor': async () => {
     let tugas: TugasRingkas[] | null = null
     let tugasGalat: string | null = null
-    if (planeDikonfigurasi())
+    if (qolabDikonfigurasi())
       try {
         const semua = bacaSemua()
         tugas = (await tugasSaya()).tugas.map((t) => ({
@@ -1069,7 +1085,7 @@ const routes: Record<string, Handler> = {
       } catch (e) {
         tugasGalat = (e as Error).message
       }
-    else tugasGalat = 'Plane belum dikonfigurasi'
+    else tugasGalat = 'Qolab belum dikonfigurasi'
     const semua = bacaSemua()
     const jumlah = new Map<string, number>()
     for (const b of semua) jumlah.set(b.task, (jumlah.get(b.task) ?? 0) + 1)
@@ -1398,7 +1414,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (ms?.[1] && ms[2]) return send(res, 200, await ruteSlot(req, Number(ms[1]), ms[2]))
   const mp = url.pathname.match(/^\/api\/tugas\/([A-Z]+-\d+)\/pratinjau$/)
   if (req.method === 'GET' && mp?.[1]) {
-    if (!planeDikonfigurasi()) throw new HttpError(400, 'Plane belum dikonfigurasi')
+    if (!qolabDikonfigurasi()) throw new HttpError(400, 'Qolab belum dikonfigurasi')
     try {
       return send(
         res,
@@ -1446,8 +1462,8 @@ if (existsSync(config.scenariosDir))
   })
 
 server.listen(config.port, HOST, () => {
-  // Isi cache Tugas saya sejak awal: laporan Kerja dan Dashboard memakai status Plane terkini.
-  if (planeDikonfigurasi()) tugasSaya().catch(() => {})
+  // Isi cache Tugas saya sejak awal: laporan Kerja dan Dashboard memakai status Qolab terkini.
+  if (qolabDikonfigurasi()) tugasSaya().catch(() => {})
   console.log(
     `Scenario Runner Fleetify: http://127.0.0.1:${config.port} (${headed ? 'headed' : 'headless'}) · ${config.webUrl} · tenant ${config.tenantSlug}`,
   )

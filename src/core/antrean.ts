@@ -1,5 +1,5 @@
 // Antrean per slot (docs/RANCANGAN-KERJA-V2.md K21). Bagian murni: urutan antrean, kerja berikutnya,
-// cek basi, deteksi antrean tertahan, dan usulan rencana slot. Tanpa git, DB, Plane, atau berkas;
+// cek basi, deteksi antrean tertahan, dan usulan rencana slot. Tanpa git, DB, Qolab, atau berkas;
 // efek sampingnya (menempatkan, menyimpan) ada di kerja-aksi.ts dan memanggil fungsi di sini.
 import type { ButuhKamu } from './butuh-kamu.ts'
 import { adalahKerjaLokal, type Kerja } from './kerja.ts'
@@ -84,8 +84,8 @@ const NAMA_BATAL = ['cancelled', 'canceled', 'dibatalkan']
 
 /**
  * Cek basi saat giliran tiba: alasan melewati kerja, atau null bila boleh ditempatkan.
- * `statusPlane` = status segar dari Plane (null = tak diketahui: tidak dianggap basi).
- * Kerja lokal (tanpa Plane) tidak dicek ke Plane.
+ * `statusPlane` = status segar dari Qolab (null = tak diketahui: tidak dianggap basi).
+ * Kerja lokal (tanpa Qolab) tidak dicek ke Qolab.
  */
 export function cekBasi(
   k: Kerja,
@@ -96,8 +96,8 @@ export function cekBasi(
   if (adalahKerjaLokal(k) || !statusPlane) return null
   const s = statusPlane.trim().toLowerCase()
   if (selesaiNama.some((x) => x.trim().toLowerCase() === s))
-    return `sudah selesai di Plane (${statusPlane})`
-  if (NAMA_BATAL.includes(s)) return `dibatalkan di Plane (${statusPlane})`
+    return `sudah selesai di Qolab (${statusPlane})`
+  if (NAMA_BATAL.includes(s)) return `dibatalkan di Qolab (${statusPlane})`
   return null
 }
 
@@ -207,7 +207,7 @@ const opsiKlaster = (n: number, sama: string): OpsiRencana => ({
  * → antre di slot itu; selain itu slot kosong → slot terpisah; bila semua penuh → antre di slot
  * dengan antrean terpendek. Klaster tidak pernah bawaan (hanya Tams yang tahu satu fitur atau
  * bukan); ia muncul sebagai pilihan lain. Slot chat hanya untuk kerja lokal, atau dipinjam tiket
- * Plane bila slot lain tidak siap/penuh.
+ * Qolab bila slot lain tidak siap/penuh.
  */
 export function usulanRencana(tiket: TiketRencana[], slot: InfoSlotRencana[]): UsulanTiket[] {
   type Isi = { key: string; modul: string | null; rencana: boolean }
@@ -224,7 +224,7 @@ export function usulanRencana(tiket: TiketRencana[], slot: InfoSlotRencana[]): U
     const layak = t.lokal
       ? slot.filter((s) => s.siap && s.n === SLOT_CHAT).map((s) => s.n)
       : [...utama, ...slot.filter((s) => s.siap && s.n === SLOT_CHAT).map((s) => s.n)]
-    // Slot chat dipinjam tiket Plane hanya bila semua slot utama terisi.
+    // Slot chat dipinjam tiket Qolab hanya bila semua slot utama terisi.
     const boleh = (n: number) => t.lokal || n !== SLOT_CHAT || utama.every((u) => !kosong(u))
     const kandidat = layak.filter(boleh)
     const sama = t.modul

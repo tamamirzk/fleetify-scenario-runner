@@ -1,0 +1,742 @@
+{
+  "slug": "kelompok-kerja",
+  "judul": "Kerjakan sebagai kelompok, ditolak, lalu dikirim ulang",
+  "tujuan": "Membuktikan mekanik bisa mengerjakan beberapa part sebagai satu kelompok (mulai, jeda, keluarkan anggota, selesai), kelompok yang ditolak dibawa ke sesi berikutnya dan dikirim ulang lewat dialog D7, dan riwayat serta Hasil Perbaikan Final menampilkan kelompoknya.",
+  "modul": "insidentil",
+  "alur": {
+    "jenis": "belok",
+    "dari": "insidentil-lurus",
+    "langkah": 12
+  },
+  "tiket": ["REQ-4", "REQ-3"],
+  "estimasi": "12 menit",
+  "persona": [
+    {
+      "siapa": "mbl.mechanic",
+      "peran": "mengerjakan part sebagai kelompok di kedua sesi"
+    },
+    {
+      "siapa": "mbl.foreman",
+      "peran": "mengakhiri sesi, menolak lalu menyetujui, membaca riwayat"
+    },
+    {
+      "siapa": "mbl.planner",
+      "peran": "membuat WO (lewat API)"
+    },
+    {
+      "siapa": "mbl.supervisor",
+      "peran": "merilis WO (lewat API)"
+    },
+    {
+      "siapa": "mbl.storekeeper",
+      "peran": "membuat barang dan menyerahkan material (lewat API)"
+    }
+  ],
+  "data": [
+    "Lima barang part tanpa nomor seri tiap jalan (Baut Roda, Mur Roda, Klem Selang, Seal Oli, Ring Baut <stempel>), saldo 5 di WH-ALPHA",
+    "WO langsung DT-014 dengan kelima part ×2, dirilis, material diserahkan penuh ke Fajar",
+    "Sesi 1 dibuka untuk Made (lewat API)",
+    "Foto kelompok diunggah ke penyimpanan tiruan di browser jalan (storage-foto)"
+  ],
+  "setelan": [],
+  "prasyarat": ["Penjaga Gudang boleh membuat barang dan memasang saldo awal"],
+  "catatan": [],
+  "siapkan": [
+    {
+      "siapkan": "barang",
+      "simpan": "baut",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-BAUT",
+      "nama": "Uji SR Baut Roda",
+      "jumlah": 5
+    },
+    {
+      "siapkan": "barang",
+      "simpan": "mur",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-MUR",
+      "nama": "Uji SR Mur Roda",
+      "jumlah": 5
+    },
+    {
+      "siapkan": "barang",
+      "simpan": "klem",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-KLEM",
+      "nama": "Uji SR Klem Selang",
+      "jumlah": 5
+    },
+    {
+      "siapkan": "barang",
+      "simpan": "seal",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-SEAL",
+      "nama": "Uji SR Seal Oli",
+      "jumlah": 5
+    },
+    {
+      "siapkan": "barang",
+      "simpan": "ring",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-RING",
+      "nama": "Uji SR Ring Baut",
+      "jumlah": 5
+    },
+    {
+      "siapkan": "wo-dirilis",
+      "simpan": "wo",
+      "pembuat": "mbl.planner",
+      "perilis": "mbl.supervisor",
+      "unit": "DT-014",
+      "bengkel": "Workshop Site Alpha",
+      "gudang": "{baut.gudang_id}",
+      "baris": [
+        {
+          "barang": "{baut}",
+          "jumlah": 2
+        },
+        {
+          "barang": "{mur}",
+          "jumlah": 2
+        },
+        {
+          "barang": "{klem}",
+          "jumlah": 2
+        },
+        {
+          "barang": "{seal}",
+          "jumlah": 2
+        },
+        {
+          "barang": "{ring}",
+          "jumlah": 2
+        }
+      ]
+    },
+    {
+      "siapkan": "serah-mr-wo",
+      "simpan": "mr",
+      "sebagai": "mbl.storekeeper",
+      "wo": "{wo.id}",
+      "gudang": "{baut.gudang_id}",
+      "penerima": "mbl.foreman"
+    },
+    {
+      "siapkan": "buka-sesi",
+      "sebagai": "mbl.foreman",
+      "wo": "{wo.id}",
+      "nama": "Sesi 1",
+      "mekanik": "mbl.mechanic"
+    },
+    {
+      "dokumen": {
+        "label": "Work Order (Sesi 1 berjalan)",
+        "nomor": "{wo.nomor}",
+        "url": "/work-orders/wo/{wo.id}"
+      }
+    },
+    {
+      "dokumen": {
+        "label": "Material Request (dikeluarkan)",
+        "nomor": "{mr.nomor}",
+        "url": "/inventory/material-requests/{mr.id}"
+      }
+    }
+  ],
+  "langkah": [
+    {
+      "id": "mulai",
+      "judul": "Made memulai kelompok 3 item dari dialog pemilih",
+      "sebagai": "mbl.mechanic",
+      "deskripsi": "Made (ponsel) menekan Kerjakan sebagai kelompok. Dialog pemilih memisahkan item yang bisa dan tidak bisa dikelompokkan; Made mencentang tiga part lalu memulai kelompok.",
+      "harusTerlihat": "Kartu Kelompok · 3 item berstatus Sedang dikerjakan; anggota bertanda Dalam kelompok",
+      "capai": [],
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "layar": "storage-foto",
+          "mode": "normal"
+        },
+        {
+          "banner": "Made membuka {wo.nomor}: lima part sudah diserahkan dan Sesi 1 sudah dibuka untuk Made (disiapkan di belakang layar)",
+          "tahan": 5000
+        },
+        {
+          "banner": "Made lebih dulu memulai Ring Baut sendiri. Untuk tiga part lain ia menekan Kerjakan sebagai kelompok",
+          "tahan": 4000
+        },
+        {
+          "layar": "kelompok-mulai",
+          "simpan": "pemilih",
+          "wo": "{wo.id}",
+          "item": ["{baut.nama}", "{mur.nama}", "{klem.nama}"],
+          "mulaiSendiri": "{ring.nama}"
+        },
+        {
+          "pastikanTerlihat": {
+            "peran": "region",
+            "nama": "Kelompok · 3 item"
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Sedang dikerjakan",
+            "dalam": {
+              "peran": "region",
+              "nama": "Kelompok · 3 item"
+            }
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Dalam kelompok"
+          }
+        },
+        {
+          "banner": "Pemilih tadi menampilkan Bisa dipilih ({pemilih.bisa}) dan Tidak bisa dipilih ({pemilih.tidak}). Kartu Kelompok · 3 item kini berjalan",
+          "tahan": 5000
+        }
+      ]
+    },
+    {
+      "id": "jeda",
+      "judul": "Made menjeda kelompok lalu melanjutkannya",
+      "sebagai": "mbl.mechanic",
+      "harusTerlihat": "Chip Dijeda dengan tombol Lanjutkan, lalu kembali Sedang dikerjakan",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "banner": "Made istirahat: ia menjeda kelompok. Waktu kerja ketiga item berhenti dihitung",
+          "tahan": 3500
+        },
+        {
+          "layar": "kelompok-jeda",
+          "wo": "{wo.id}",
+          "aksi": "jeda"
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Dijeda",
+            "dalam": {
+              "peran": "region",
+              "nama": "Kelompok · 3 item"
+            },
+            "persis": true
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "tombol": "Lanjutkan",
+            "dalam": {
+              "peran": "region",
+              "nama": "Kelompok · 3 item"
+            },
+            "persis": true
+          }
+        },
+        {
+          "banner": "Chip Dijeda, tombol berganti Lanjutkan. Made kembali bekerja",
+          "tahan": 4000
+        },
+        {
+          "layar": "kelompok-jeda",
+          "wo": "{wo.id}",
+          "aksi": "lanjutkan"
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Sedang dikerjakan",
+            "dalam": {
+              "peran": "region",
+              "nama": "Kelompok · 3 item"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "keluarkan",
+      "judul": "Made mengeluarkan satu item dari kelompok",
+      "sebagai": "mbl.mechanic",
+      "harusTerlihat": "Kelompok tinggal 2 item; tombol × hilang dan tersisa Bubarkan kelompok",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "banner": "Klem selang ternyata harus dikerjakan terpisah. Made menekan × pada item itu",
+          "tahan": 3500
+        },
+        {
+          "layar": "kelompok-keluarkan",
+          "wo": "{wo.id}",
+          "item": "{klem.nama}"
+        },
+        {
+          "pastikanTerlihat": {
+            "peran": "region",
+            "nama": "Kelompok · 2 item"
+          }
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "tombol": "/^Keluarkan .* dari kelompok$/",
+            "dalam": {
+              "peran": "region",
+              "nama": "Kelompok · 2 item"
+            }
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "tombol": "Bubarkan kelompok",
+            "dalam": {
+              "peran": "region",
+              "nama": "Kelompok · 2 item"
+            }
+          }
+        },
+        {
+          "banner": "Kelompok jadi 2 item. Dengan 2 item, × hilang: yang tersisa Bubarkan kelompok",
+          "tahan": 5000
+        }
+      ]
+    },
+    {
+      "id": "selesai",
+      "judul": "Made mengisi catatan dan 2 foto lalu menyelesaikan kelompok",
+      "sebagai": "mbl.mechanic",
+      "harusTerlihat": "Ringkasan C5 berisi item, qty, catatan, dan Foto: 2; kedua anggota menampilkan Dokumentasi kelompok · 2 item",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "layar": "storage-foto",
+          "mode": "normal"
+        },
+        {
+          "banner": "Made mengisi satu catatan dan dua foto untuk kedua item sekaligus",
+          "tahan": 3500
+        },
+        {
+          "layar": "kelompok-selesai",
+          "simpan": "c5",
+          "wo": "{wo.id}",
+          "catatan": "Baut dan mur roda diganti bersamaan, dikencangkan sesuai torsi",
+          "foto": 2
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Dokumentasi kelompok · 2 item"
+          }
+        },
+        {
+          "banner": "Ringkasan C5 tadi: \"{c5.ringkasan}\"",
+          "tahan": 6000
+        },
+        {
+          "banner": "Kedua anggota kini memakai Dokumentasi kelompok · 2 item",
+          "tahan": 4000
+        }
+      ]
+    },
+    {
+      "id": "akhiri-1",
+      "judul": "Fajar mengakhiri Sesi 1 dan membaca ringkasannya",
+      "sebagai": "mbl.foreman",
+      "harusTerlihat": "Dialog akhiri sesi: Selesai di sesi ini 2 item, Belum selesai 3 item",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "layar": "storage-foto",
+          "mode": "normal"
+        },
+        {
+          "banner": "Fajar mengakhiri Sesi 1. Dialognya merangkum item yang selesai dan yang belum",
+          "tahan": 3500
+        },
+        {
+          "layar": "akhiri-sesi-kelompok",
+          "simpan": "akhir1",
+          "wo": "{wo.id}",
+          "catatan": "Akhir Sesi 1: kelompok baut dan mur selesai",
+          "selesai": 2,
+          "belum": 3
+        },
+        {
+          "banner": "Sesi 1 berakhir dan menunggu verifikasi",
+          "tahan": 3000
+        }
+      ]
+    },
+    {
+      "id": "tolak-1",
+      "judul": "Fajar menolak hasil Sesi 1",
+      "sebagai": "mbl.foreman",
+      "harusTerlihat": "Kartu sesi bertuliskan Ditolak",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "layar": "storage-foto",
+          "mode": "normal"
+        },
+        {
+          "banner": "Fajar memeriksa blok kelompok di hasil Sesi 1 lalu menolaknya dengan catatan dan foto",
+          "tahan": 3500
+        },
+        {
+          "layar": "putuskan-sesi-kelompok",
+          "wo": "{wo.id}",
+          "keputusan": "tolak",
+          "catatan": "Foto torsi tidak terlihat, ulangi",
+          "foto": 1,
+          "kelompok": 2
+        },
+        {
+          "pastikanTerlihat": "Ditolak"
+        },
+        {
+          "banner": "Sesi 1 ditolak",
+          "tahan": 3500
+        }
+      ]
+    },
+    {
+      "id": "sesi-2",
+      "judul": "Sesi 2 dibuka untuk Made (di belakang layar)",
+      "sebagai": "mbl.foreman",
+      "diBelakangLayar": true,
+      "harusTerlihat": "Sesi 2 aktif",
+      "aksi": [
+        {
+          "api": "buka-sesi",
+          "sebagai": "mbl.foreman",
+          "wo": "{wo.id}",
+          "nama": "Sesi 2",
+          "mekanik": "mbl.mechanic"
+        },
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "banner": "Sesi 2 dibuka untuk Made (di belakang layar). Kelompok yang ditolak dibawa ke sesi baru",
+          "tahan": 3500
+        }
+      ]
+    },
+    {
+      "id": "ulang",
+      "judul": "Made mengirim ulang kelompok yang ditolak tanpa perubahan",
+      "sebagai": "mbl.mechanic",
+      "harusTerlihat": "Kartu kelompok percobaan ke-2 bertuliskan Dibawa dari sesi sebelumnya; dialog D7 Kirim ulang tanpa perubahan?",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "layar": "storage-foto",
+          "mode": "normal"
+        },
+        {
+          "banner": "Di Sesi 2 kelompok muncul lagi sebagai percobaan ke-2, dibawa dari sesi sebelumnya bersama keputusan penolakannya",
+          "tahan": 4000
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Dibawa dari sesi sebelumnya",
+            "dalam": {
+              "peran": "region",
+              "nama": "Kelompok · 2 item"
+            }
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "/Ditolak oleh Fajar/",
+            "dalam": {
+              "peran": "region",
+              "nama": "Kelompok · 2 item"
+            }
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Foto torsi tidak terlihat, ulangi",
+            "dalam": {
+              "peran": "region",
+              "nama": "Kelompok · 2 item"
+            }
+          }
+        },
+        {
+          "gulir": {
+            "peran": "region",
+            "nama": "Kelompok · 2 item"
+          }
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Riwayat kelompok",
+            "dalam": {
+              "peran": "region",
+              "nama": "Kelompok · 2 item"
+            }
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Riwayat kelompok"
+          }
+        },
+        {
+          "banner": "Riwayat kelompok: dimulai, dijeda, dilanjutkan, dikeluarkan, selesai, ditolak, dibawa",
+          "tahan": 6000
+        },
+        {
+          "klik": {
+            "tombol": "Tutup",
+            "dalam": {
+              "dialog": "Riwayat kelompok"
+            },
+            "persis": true
+          }
+        },
+        {
+          "banner": "Made mengirim ulang apa adanya. Karena sama persis dengan yang ditolak, aplikasi bertanya dulu",
+          "tahan": 3500
+        },
+        {
+          "layar": "kelompok-selesai",
+          "simpan": "d7",
+          "wo": "{wo.id}",
+          "tanpaPerubahan": true
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Dokumentasi kelompok · 2 item"
+          }
+        },
+        {
+          "banner": "Dialog D7: \"{d7.ringkasan}\". Made memilih Kirim ulang",
+          "tahan": 6000
+        }
+      ]
+    },
+    {
+      "id": "akhiri-2",
+      "judul": "Fajar mengakhiri Sesi 2",
+      "sebagai": "mbl.foreman",
+      "harusTerlihat": "Sesi 2 menunggu keputusan",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "banner": "Fajar mengakhiri Sesi 2",
+          "tahan": 2500
+        },
+        {
+          "layar": "akhiri-sesi-kelompok",
+          "wo": "{wo.id}",
+          "catatan": "Akhir Sesi 2: kelompok dikirim ulang",
+          "selesai": 2
+        }
+      ]
+    },
+    {
+      "id": "setujui-2",
+      "judul": "Fajar menyetujui Sesi 2",
+      "sebagai": "mbl.foreman",
+      "harusTerlihat": "Kartu Sesi 2 bertuliskan Disetujui",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "layar": "storage-foto",
+          "mode": "normal"
+        },
+        {
+          "banner": "Fajar menyetujui hasil Sesi 2",
+          "tahan": 2500
+        },
+        {
+          "layar": "putuskan-sesi-kelompok",
+          "wo": "{wo.id}",
+          "keputusan": "setujui",
+          "catatan": "Dokumentasi kelompok diterima",
+          "kelompok": 2
+        },
+        {
+          "pastikanTerlihat": "/Diterima|Disetujui/"
+        }
+      ]
+    },
+    {
+      "id": "riwayat",
+      "judul": "Fajar membaca Riwayat WO dan Riwayat item anggota kelompok",
+      "sebagai": "mbl.foreman",
+      "harusTerlihat": "Timeline memuat kejadian kelompok; Riwayat item anggota memuat kejadian kelompok",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "layar": "storage-foto",
+          "mode": "normal"
+        },
+        {
+          "banner": "Fajar membuka Riwayat WO: kejadian kelompok ikut tercatat",
+          "tahan": 3000
+        },
+        {
+          "gulir": {
+            "teks": "Riwayat",
+            "persis": true
+          }
+        },
+        {
+          "tahan": 2500
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Kelompok 2 item selesai didokumentasikan"
+          }
+        },
+        {
+          "banner": "Sesi 2 berlabel Diterima. Fajar membuka Sesi 1 (Ditolak) untuk melihat perjalanan kelompoknya",
+          "tahan": 3500
+        },
+        {
+          "klik": {
+            "tombol": "/^Sesi 1 Ditolak \\d+ kejadian/"
+          }
+        },
+        {
+          "tahan": 2500
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Kelompok 3 item dimulai"
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Kelompok 3 item dijeda"
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Kelompok 3 item dilanjutkan"
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "/dikeluarkan dari kelompok 2 item/"
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "/Kelompok 2 item dibawa untuk diulang/"
+          },
+          "lunak": true
+        },
+        {
+          "banner": "Timeline mencatat kelompok dimulai, dijeda, dilanjutkan, satu item dikeluarkan, lalu selesai",
+          "tahan": 6000
+        },
+        {
+          "banner": "Lalu Riwayat item pada salah satu anggota",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Riwayat item"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Riwayat"
+          }
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "/kelompok/i",
+            "dalam": {
+              "dialog": "Riwayat"
+            }
+          },
+          "lunak": true
+        },
+        {
+          "banner": "Riwayat item memuat kejadian kelompok",
+          "tahan": 5000
+        }
+      ]
+    },
+    {
+      "id": "hasil-final",
+      "judul": "Fajar membuka baris kelompok di Hasil Perbaikan Final",
+      "sebagai": "mbl.foreman",
+      "harusTerlihat": "Hasil Perbaikan Final menampilkan baris Kelompok · 2 item yang terbuka",
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "banner": "Hasil Perbaikan Final merangkum percobaan yang disetujui per item dan per kelompok",
+          "tahan": 3000
+        },
+        {
+          "gulir": {
+            "teks": "Hasil Perbaikan Final"
+          }
+        },
+        {
+          "tahan": 2500
+        },
+        {
+          "pastikanTerlihat": "2 dari 5 item disetujui"
+        },
+        {
+          "klik": {
+            "tombol": "Kelompok · 2 item",
+            "persis": true
+          }
+        },
+        {
+          "tahan": 2500
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Qty disetujui"
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "/Disetujui oleh Fajar/"
+          }
+        },
+        {
+          "banner": "Baris kelompok dibuka: catatan, foto, kedua item dengan qty disetujui, dan sesi yang menyetujuinya",
+          "tahan": 6000
+        }
+      ]
+    }
+  ]
+}

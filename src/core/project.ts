@@ -1,7 +1,7 @@
 // Project › Modul (grup). Satu project "Fleetify v2" sekarang;
 // strukturnya siap untuk lebih dari satu. Modul = folder scenarios/<modul>/ (sama dengan field `modul`
 // skenario) — nama tampilan dan urutan di sini; folder yang belum terdaftar tetap muncul di belakang
-// dengan nama dari folder. Sumber tugas Plane/Jira belum ada (tiket hanya teks + tautan TICKET_URL).
+// dengan nama dari folder. Sumber tugas Qolab/Jira belum ada (tiket hanya teks + tautan dari Tugas saya).
 
 export interface Modul {
   id: string
@@ -54,7 +54,7 @@ export type StatusSkenario = 'draf' | 'siap' | 'perlu_diperbarui' | 'ada_kegagal
 
 /**
  * Status skenario: `ada_kegagalan` dihitung dari jalan terakhir yang gagal; `perlu_diperbarui` butuh
- * waktu ubah tiket sumber (sinkron Plane/Jira) sehingga belum pernah dihitung; selain itu status
+ * waktu ubah tiket sumber (sinkron Qolab/Jira) sehingga belum pernah dihitung; selain itu status
  * tertulis di berkas (`draf`/`siap`, bawaan `siap`).
  */
 export function statusSkenario(
