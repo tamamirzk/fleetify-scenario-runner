@@ -101,8 +101,8 @@ export function butuhKamu(k: Kerja, periksa: Periksa): ButuhKamu | null {
   if (awal && !periksa.brief.ok)
     return {
       ...dasar,
-      alasan: 'Brief belum ada: jalankan fase Pahami',
-      aksi: { jenis: 'fase', label: 'Jalankan Pahami', fase: 'pahami' },
+      alasan: 'Belum dikerjakan: jalankan fase Otomatis (Pahami + Kerjakan, tanpa ◆A)',
+      aksi: { jenis: 'fase', label: 'Kerjakan otomatis', fase: 'otomatis' },
     }
   if (awal)
     return {
@@ -159,6 +159,15 @@ export interface ButirGabungan {
 export function butuhGabungan(g: Gabungan | null, jumlahCalon: number): ButirGabungan | null {
   if (g && !g.merge) {
     if (g.push && g.mr) return null
+    // Integrasi yang berjalan normal tidak perlu Tams; tonggak (gerbang CI) dipicu Tams sendiri.
+    if (
+      g.diSlot &&
+      !g.push &&
+      !g.gerbangCi &&
+      !g.ditahan &&
+      !g.tiket.some((t) => t.status === 'konflik')
+    )
+      return null
     return { judul: g.branch, alasan: langkahGabungan(g).alasan }
   }
   if (jumlahCalon >= 2)

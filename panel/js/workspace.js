@@ -122,9 +122,13 @@ function gabunganAktif(d) {
           : ''
       const aksi = []
       if (!g.push && (t.status === 'konflik' || t.status === 'menunggu'))
-        aksi.push(`<button type="button" class="btn tb" data-gb-keluarkan="${esc(t.key)}">Keluarkan</button>`)
+        aksi.push(
+          `<button type="button" class="btn tb" data-gb-keluarkan="${esc(t.key)}">Keluarkan</button>`,
+        )
       if (!g.push && t.status === 'konflik')
-        aksi.push(`<button type="button" class="btn tb" data-gb-konflik="${esc(t.key)}" title="Sesi Claude tiket ini menyelesaikan konflik di worktree v2-gabung">Minta AI selesaikan konflik</button>`)
+        aksi.push(
+          `<button type="button" class="btn tb" data-gb-konflik="${esc(t.key)}" title="Sesi Claude tiket ini menyelesaikan konflik di worktree v2-gabung">Minta AI selesaikan konflik</button>`,
+        )
       return `<li class="ws-gb-tiket"><span class="ws-gb-isi"><a class="mono" href="#/kerja/${esc(t.key)}">${esc(t.key)}</a> <span class="chip ${kelas}">${esc(label)}</span> <span class="dim mono">${esc(t.branch)}</span>${rinci}</span><span class="ws-berikut-aksi">${aksi.join('')}</span></li>`
     })
     .join('')
@@ -140,15 +144,22 @@ function gabunganAktif(d) {
     ci && !d.gerbangBerjalan
       ? ci.langkah
           .filter((l) => l.hasil !== 'lulus')
-          .map((l) => `<li>${l.hasil === 'peringatan' ? '<span class="warn-t">!</span>' : '<span class="bad-t">×</span>'} ${esc(l.judul)}${l.ringkas ? `<span class="dim">: ${esc(l.ringkas)}</span>` : ''}</li>`)
+          .map(
+            (l) =>
+              `<li>${l.hasil === 'peringatan' ? '<span class="warn-t">!</span>' : '<span class="bad-t">×</span>'} ${esc(l.judul)}${l.ringkas ? `<span class="dim">: ${esc(l.ringkas)}</span>` : ''}</li>`,
+          )
           .join('')
       : ''
   const aksi = []
   if (!g.push && !g.merge) {
     if (tertunda)
-      aksi.push('<button type="button" class="btn tb utama-tb" data-gb-lanjut>Lanjutkan gabung</button>')
+      aksi.push(
+        '<button type="button" class="btn tb utama-tb" data-gb-lanjut>Lanjutkan gabung</button>',
+      )
     if (!tertunda && bergabung)
-      aksi.push(`<button type="button" class="btn tb" data-gb-gerbang${d.gerbangBerjalan ? ' disabled' : ''}>${ci ? 'Jalankan ulang gerbang CI' : 'Jalankan gerbang CI'}</button>`)
+      aksi.push(
+        `<button type="button" class="btn tb" data-gb-gerbang${d.gerbangBerjalan ? ' disabled' : ''}>${ci ? 'Jalankan ulang gerbang CI' : 'Jalankan gerbang CI'}</button>`,
+      )
     aksi.push(
       d.syarat?.boleh
         ? `<button type="button" class="btn tb kj-tim" data-gb-push>Push ${esc(g.branch)}…</button>`
@@ -178,7 +189,9 @@ function calonGabungan(d) {
   const baris = d.calon
     .map((c) => {
       const ci = c.gerbangFokus
-      const chip = ci ? `<span class="chip ${HASIL_CI[ci]?.[0] ?? ''}">${HASIL_CI[ci]?.[1] ?? ''} fokus ${esc(ci)}</span>` : '<span class="dim">fokus belum dijalankan</span>'
+      const chip = ci
+        ? `<span class="chip ${HASIL_CI[ci]?.[0] ?? ''}">${HASIL_CI[ci]?.[1] ?? ''} fokus ${esc(ci)}</span>`
+        : '<span class="dim">fokus belum dijalankan</span>'
       return `<li class="ws-gb-calon"><label><input type="checkbox" data-gb-calon="${esc(c.key)}" checked><span class="ws-gb-isi"><a class="mono" href="#/kerja/${esc(c.key)}">${esc(c.key)}</a> <span class="dim">${esc(c.judul)}</span><span class="dim mono">${esc(c.branch)} · ${c.commit} commit</span> ${chip}</span></label></li>`
     })
     .join('')
@@ -197,11 +210,16 @@ export function kartuGabungan(d, { galat = null, sibuk = null } = {}) {
       : d.gabungan
         ? gabunganAktif(d)
         : calonGabungan(d)
-  const info = sibuk ? `<div class="kj-sibuk glass" role="status"><span class="putar" aria-hidden="true"></span>${esc(sibuk)}…</div>` : ''
+  const info = sibuk
+    ? `<div class="kj-sibuk glass" role="status"><span class="putar" aria-hidden="true"></span>${esc(sibuk)}…</div>`
+    : ''
   return `<section class="db-panel ws-gabung" aria-labelledby="ws-gb-h"><h2 id="ws-gb-h" class="db-lajur-h">Siap digabung <span class="dim">${n}</span></h2>${info}${isi}</section>`
 }
 
-export function halamanWorkspace(w, { galat = null, sibuk = null, gabung = null, gabungGalat = null, gabungSibuk = null } = {}) {
+export function halamanWorkspace(
+  w,
+  { galat = null, sibuk = null, gabung = null, gabungGalat = null, gabungSibuk = null } = {},
+) {
   const kepala = `<div class="titlerow db-kepala"><div class="titlebox"><div class="ctx">Scenario Runner · kerja paralel</div><h1>Workspace</h1></div><button type="button" class="btn db-pil" id="ws-segarkan">Segarkan</button></div>`
   if (galat)
     return `${kepala}<div class="errbox" role="alert"><b>Workspace gagal dimuat</b><div class="mono">${esc(galat)}</div></div>`

@@ -17,6 +17,8 @@ import {
   denganAntre,
   geserUrutan,
   pilihBerikutnya,
+  prasyaratBelum,
+  prasyaratDariTiket,
   type TujuanAntre,
   type UsulanTiket,
   usulanRencana,
@@ -35,6 +37,7 @@ import {
   bacaGabungan,
   calonGabung,
   type Gabungan,
+  integrasiAktif,
   langkahGabungan,
   lanjutkanGabung,
   mulaiGabungan,
@@ -99,12 +102,16 @@ import {
   type DefSlot,
   defSlot,
   denganSlot,
+  gantiBranchSlot,
+  matikanSlot,
   NOMOR_SLOT,
   type NomorSlot,
   type PemakaiSlot,
   pilihanSlot,
   SLOT_CHAT,
+  segarkanSlot,
   semuaSlot,
+  siapBranchBaru,
   siapkanSlotBaru,
 } from './slot.ts'
 
@@ -279,7 +286,7 @@ export const worktreeKerja = (k: Kerja, dir?: string) =>
 export async function gerbangKerja(
   key: string,
   tingkat: 'fokus' | 'ci',
-  o: { dir?: string; rinci?: (s: string) => void } = {},
+  o: { dir?: string; rinci?: (s: string) => void; tes?: boolean } = {},
 ): Promise<HasilGerbang> {
   const k = bacaKerja(key)
   const dir = worktreeKerja(k, o.dir)
@@ -290,6 +297,7 @@ export async function gerbangKerja(
     tingkat,
     logRel: `kerja/${key}/gerbang/${tingkat}-${cap}.log`,
     rinci: o.rinci,
+    tes: o.tes,
   })
   const k2 = bacaKerja(key)
   simpanKerja({ ...k2, gerbang: { ...(k2.gerbang ?? {}), [tingkat]: h } })
@@ -570,6 +578,11 @@ export function tempatkanDiSlot(
 ): { kerja: Kerja; langkah: string[] } {
   const k = bacaKerja(key)
   if (k.slot) throw new Error(`${key} sudah di slot ${k.slot}`)
+  const integ = integrasiAktif()
+  if (integ && n === integ.diSlot && !integ.ditahan)
+    throw new Error(
+      `Slot ${n} dipakai integrasi (${integ.branch}): jalankan "kerja integrasi tahan" dulu`,
+    )
   const pil = pilihanSlotKerja().find((p) => p.n === n)
   if (!pil || pil.keadaan === 'tidak-siap') throw new Error(`Slot ${n} belum siap`)
   const s = defSlot(n)
@@ -579,7 +592,13 @@ export function tempatkanDiSlot(
     const branch = k.branch ?? branchBaru(key)
     const reset = o.resetDb ?? n !== SLOT_CHAT
     const db = reset ? 'DB slot di-reset dari template' : 'DB slot dipertahankan (tanpa reset)'
-    langkah = [`branch ${branch}`, db, ...siapkanSlotBaru(s, branch, { resetDb: reset })]
+    // Mode integrasi: tiket di slot lain bercabang dari branch gabungan (prasyarat ikut).
+    const base = integ && n !== integ.diSlot && !k.branch ? integ.branch : undefined
+    langkah = [
+      `branch ${branch}${base ? ` dari ${base}` : ''}`,
+      db,
+      ...siapkanSlotBaru(s, branch, { resetDb: reset, base }),
+    ]
     ubah = { slot: n, worktree: s.worktree, branch, klaster: undefined }
   } else {
     const induk = pil.pemakai[0] as PemakaiSlot
@@ -698,12 +717,20 @@ export interface DepGanti {
   tempatkan(key: string, n: NomorSlot, o: { resetDb: boolean }): { kerja: Kerja; langkah: string[] }
   selesaiNama: string[]
   kini(): string
+  /** Mode integrasi aktif: antrean memeriksa prasyarat dan memulai fase otomatis. */
+  integrasi?(): Gabungan | null
+  /** Kunci tiket prasyarat (dari tiket.md). */
+  prasyarat?(key: string): string[]
+  /** Mulai fase otomatis (latar) untuk kerja yang baru ditempatkan. */
+  mulaiFase?(key: string): Promise<void>
 }
 
 export interface HasilGanti {
   ditempatkan: string | null
   dilewati: { key: string; alasan: string }[]
   gagal: { key: string; alasan: string } | null
+  /** Antrean berisi tetapi semua kerjanya menunggu prasyarat. */
+  tertahan?: { key: string; belum: string[] }[]
 }
 
 /**
@@ -726,6 +753,14 @@ const depBawaan = (): DepGanti => ({
   tempatkan: tempatkanDiSlot,
   selesaiNama: config.qolab.statusSelesai,
   kini: () => new Date().toISOString(),
+  integrasi: integrasiAktif,
+  prasyarat: (key) => {
+    const f = path.join(dirKerja(key), 'tiket.md')
+    return existsSync(f) ? prasyaratDariTiket(readFileSync(f, 'utf8')) : []
+  },
+  mulaiFase: async (key) => {
+    await jalankanFase(key, 'otomatis', 'latar', { port: config.port })
+  },
 })
 
 /**
@@ -744,8 +779,20 @@ export async function gantiOtomatis(
   for (let putaran = 0; putaran < 50; putaran++) {
     const semua = dep.semua()
     if (semua.some((k) => k.slot === n && k.tahap !== 'selesai')) return hasil
-    const calon = pilihBerikutnya(antreanLengkap(semua, n))
-    if (!calon) return hasil
+    const integ = dep.integrasi?.() ?? null
+    const tergabung = new Set(
+      integ?.tiket.filter((t) => t.status === 'tergabung').map((t) => t.key) ?? [],
+    )
+    const belum = (k: Kerja) => prasyaratBelum(dep.prasyarat?.(k.key) ?? [], semua, tergabung)
+    const antrean = antreanLengkap(semua, n)
+    const calon = pilihBerikutnya(antrean, integ ? (k) => !belum(k).length : undefined)
+    if (!calon) {
+      if (integ)
+        hasil.tertahan = antrean
+          .filter((k) => !k.ditunda && k.tahap !== 'selesai')
+          .map((k) => ({ key: k.key, belum: belum(k) }))
+      return hasil
+    }
     const kini = dep.kini()
     // Selesai tak perlu bertanya ke Qolab.
     const status = calon.tahap === 'selesai' ? null : await dep.statusPlane(calon.key)
@@ -778,6 +825,11 @@ export async function gantiOtomatis(
         if (kp) catat(kp, `Slot ${n} diteruskan otomatis ke ${calon.key} (antrean slot ${n})`)
       }
       hasil.ditempatkan = calon.key
+      if (integ && dep.mulaiFase) {
+        await dep.mulaiFase(calon.key)
+        const kk = dep.semua().find((x) => x.key === calon.key)
+        if (kk) catat(kk, 'Fase otomatis dimulai (latar, tanpa ◆A)')
+      }
     } catch (e) {
       const alasan = (e as Error).message
       const k = dep.semua().find((x) => x.key === calon.key) ?? calon
@@ -1169,4 +1221,124 @@ export async function selesaikanKonflikAI(key: string, port: number) {
   if (!t) throw new Error(`${key} tidak sedang konflik`)
   const teks = `Selesaikan konflik penggabungan di worktree ${WORKTREE_GABUNG()} (branch ${g.branch}): jalankan "git -C ${WORKTREE_GABUNG()} merge --no-ff -m 'Merge ${t.branch} (${key}: ${judulKerja(key)})' ${t.branch}", selesaikan konflik di ${t.konflik?.join(', ')} dengan mempertahankan maksud kedua sisi, jalankan tes terkait, lalu commit merge-nya. Jangan push. Setelah selesai, Tams menekan "Lanjutkan gabung" di Workspace.`
   return jalankanFase(key, 'lanjut', 'terminal', { teks, port, worktree: WORKTREE_GABUNG() })
+}
+
+// ── Slot integrasi ─────────────────────────────────────────────────────────
+// Slot (bawaan slot 3) memegang branch gabungan dengan server + DB-nya: tiket yang lolos ◆B
+// digabung otomatis ke sana, slot tiketnya dilepas, dan antrean slot itu berjalan dengan fase
+// otomatis. Tiket baru di slot lain bercabang dari branch gabungan. Unit test hanya di gerbang
+// CI gabungan (per tonggak), lalu push + MR seperti K20.
+
+/** Mulai integrasi di slot `n`: branch baru dari origin/development di worktree slot itu. */
+export function mulaiIntegrasi(
+  branch = `feat/integrasi-${new Date().toISOString().slice(0, 10)}`,
+  n: NomorSlot = SLOT_CHAT,
+): { gabungan: Gabungan; langkah: string[] } {
+  const lama = bacaGabungan()
+  if (lama && !lama.merge)
+    throw new Error(`Masih ada gabungan aktif (${lama.branch}): selesaikan atau batalkan dulu`)
+  if (lama?.merge) arsipkanGabungan(lama)
+  const pemakai = pemakaiSlot().get(n) ?? []
+  if (pemakai.length)
+    throw new Error(
+      `Slot ${n} masih dipakai ${pemakai.map((p) => p.key).join(', ')}: lepas atau antrekan dulu`,
+    )
+  if (!/^[\w./-]+$/.test(branch) || branch.startsWith('-'))
+    throw new Error(`Nama branch tidak sah: ${branch}`)
+  const s = defSlot(n)
+  siapBranchBaru(s, branch)
+  const base = gantiBranchSlot(s, branch, { baru: 'origin/development' })
+  const g: Gabungan = { branch, dibuat: new Date().toISOString(), base, tiket: [], diSlot: n }
+  simpanGabungan(g)
+  matikanSlot(s)
+  return { gabungan: g, langkah: [`branch ${branch} di slot ${n}`, ...segarkanSlot(s)] }
+}
+
+/** Integrasi aktif, atau galat yang menjelaskan cara memulainya. */
+function integrasiWajib(): Gabungan & { diSlot: NomorSlot } {
+  const g = integrasiAktif()
+  if (!g?.diSlot) throw new Error('Integrasi belum aktif: jalankan "kerja integrasi mulai"')
+  return g as Gabungan & { diSlot: NomorSlot }
+}
+
+/**
+ * Masukkan tiket yang sudah lolos ◆B ke integrasi: digabung (merge --no-ff) bila integrasi tidak
+ * ditahan, slot integrasi disegarkan, lalu slot tiket dilepas dan antreannya berjalan.
+ * `dep.setelahLepas` hanya untuk tes.
+ */
+export function integrasikan(
+  key: string,
+  dep: { setelahLepas?: (n: number, pelepas: string[]) => void; segarkan?: boolean } = {},
+): { gabungan: Gabungan; langkah: string[] } {
+  const g = integrasiWajib()
+  const k = bacaKerja(key)
+  if (!k.branch || !k.commit.length) throw new Error(`${key} belum punya branch dan commit`)
+  if (k.tahap !== 'didokumentasikan' && k.tahap !== 'selesai')
+    throw new Error(`${key} belum disetujui (◆B)`)
+  const langkah: string[] = []
+  const ada = g.tiket.find((t) => t.key === key && t.status !== 'dikeluarkan')
+  let g2: Gabungan = ada
+    ? g
+    : { ...g, tiket: [...g.tiket, { key, branch: k.branch, status: 'menunggu' }] }
+  if (g.ditahan) langkah.push(`integrasi ditahan (${g.ditahan.alasan}): ${key} menunggu`)
+  else {
+    const sebelum = new Set(g2.tiket.filter((t) => t.status === 'tergabung').map((t) => t.key))
+    g2 = lanjutkanGabung(g2, judulKerja)
+    const baru = g2.tiket.filter((t) => t.status === 'tergabung' && !sebelum.has(t.key))
+    const konflik = g2.tiket.find((t) => t.status === 'konflik')
+    if (baru.length) langkah.push(`tergabung: ${baru.map((t) => t.key).join(', ')}`)
+    if (konflik) langkah.push(`konflik ${konflik.key}: ${konflik.konflik?.join(', ')}`)
+    simpanGabungan(g2)
+    if (baru.length && dep.segarkan !== false) langkah.push(...segarkanSlot(defSlot(g.diSlot)))
+  }
+  simpanGabungan(g2)
+  const k2 = bacaKerja(key)
+  simpanKerja(pindahTahap(k2, k2.tahap, `Masuk integrasi ${g.branch}: ${langkah.join('; ')}`))
+  if (k2.slot && k2.slot !== g.diSlot) {
+    const n = k2.slot
+    lepasSlotKerja(key)
+    langkah.push(`slot ${n} dilepas; antrean slot ${n} berjalan`)
+    ;(dep.setelahLepas ?? mulaiAntreanLatar)(n, [key])
+  }
+  return { gabungan: g2, langkah }
+}
+
+/** Tahan integrasi: slot integrasi boleh dipinjam kerja lain (mis. BUG). Branch tetap aman. */
+export function tahanIntegrasi(alasan = 'slot dipinjam'): Gabungan {
+  const g = integrasiWajib()
+  if (g.ditahan) return g
+  if (keadaanGit(defSlot(g.diSlot).worktree).bersih === false)
+    throw new Error(`Worktree slot ${g.diSlot} punya perubahan yang belum di-commit`)
+  if (g.tiket.some((t) => t.status === 'konflik'))
+    throw new Error('Ada konflik penggabungan yang belum selesai: selesaikan atau keluarkan dulu')
+  const g2 = { ...g, ditahan: { at: new Date().toISOString(), alasan } }
+  simpanGabungan(g2)
+  return g2
+}
+
+/** Lanjutkan integrasi: slot kembali ke branch gabungan, tiket yang menunggu digabung. */
+export function lanjutIntegrasi(): { gabungan: Gabungan; langkah: string[] } {
+  const g = integrasiWajib()
+  const s = defSlot(g.diSlot)
+  const pemakai = pemakaiSlot().get(g.diSlot) ?? []
+  if (pemakai.length)
+    throw new Error(
+      `Slot ${g.diSlot} masih dipakai ${pemakai.map((p) => p.key).join(', ')}: push atau lepas dulu`,
+    )
+  gantiBranchSlot(s, g.branch)
+  const { ditahan: _d, ...tanpa } = g
+  let g2: Gabungan = tanpa
+  const langkah = [`slot ${g.diSlot} kembali ke ${g.branch}`]
+  if (g2.tiket.some((t) => t.status === 'menunggu')) {
+    g2 = lanjutkanGabung(g2, judulKerja)
+    langkah.push(
+      `tergabung: ${g2.tiket
+        .filter((t) => t.status === 'tergabung')
+        .map((t) => t.key)
+        .join(', ')}`,
+    )
+  }
+  simpanGabungan(g2)
+  langkah.push(...segarkanSlot(s))
+  return { gabungan: g2, langkah }
 }

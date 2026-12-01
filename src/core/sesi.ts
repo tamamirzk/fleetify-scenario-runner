@@ -5,7 +5,7 @@
 import path from 'node:path'
 import { ROOT } from './config.ts'
 
-export const FASE_SESI = ['pahami', 'kerjakan', 'serahkan', 'lanjut'] as const
+export const FASE_SESI = ['pahami', 'kerjakan', 'otomatis', 'serahkan', 'lanjut'] as const
 export type FaseSesi = (typeof FASE_SESI)[number]
 export type ModeSesi = 'terminal' | 'latar'
 export type StatusSesi = 'bekerja' | 'menunggu' | 'berhenti'
@@ -25,6 +25,7 @@ export interface Sesi {
 export const LABEL_FASE: Record<FaseSesi, string> = {
   pahami: 'Pahami',
   kerjakan: 'Kerjakan',
+  otomatis: 'Otomatis',
   serahkan: 'Serahkan',
   lanjut: 'Lanjutkan',
 }
@@ -33,6 +34,7 @@ export const LABEL_FASE: Record<FaseSesi, string> = {
 export const BATAS_USD: Record<FaseSesi, number> = {
   pahami: 3,
   kerjakan: 10,
+  otomatis: 15,
   serahkan: 3,
   lanjut: 5,
 }
@@ -45,16 +47,23 @@ export function promptFase(
   fase: FaseSesi,
   o: { worktree: string; teks?: string },
 ): string {
-  const umum = `Worktree v2: ${o.worktree}. Jangan push dan jangan menulis ke Qolab: keduanya lewat tombol panel. Berhenti dan tanya (bun run kerja tanya) bila ada keputusan milik Tams.`
+  const wt = o.worktree
+  const umum = `Worktree v2: ${wt}. Jangan push dan jangan menulis ke Qolab: keduanya lewat tombol panel.`
+  const tanya = `Berhenti dan tanya (bun run kerja tanya) bila ada keputusan milik Tams.`
+  // Langkah mekanis yang dulu dikerjakan chat (izin fase sudah mencakupnya).
+  const mekanis = `Commit di worktree dengan "git -C ${wt} add …" dan "git -C ${wt} commit -m …", lalu "kerja catat ${key} --commit <sha>" (format 2: "kerja lakukan --commit"). Migrasi baru: "bun run kerja migrasi ${key}". Data uji: tulis skrip API di kerja/${key}/ (jalankan "bun kerja/${key}/<skrip>.ts") atau query "psql" ke DB slot; jelaskan datanya di "kerja temuan --jenis data-uji". Dependensi hilang: "bun install --cwd ${wt}/<Backend|Frontend>".`
+  const kerja = `implementasi di worktree, "bun run kerja gerbang ${key} fokus" (tanpa unit test; tes penuh hanya di gerbang ci sebelum MR), verifikasi tiap kriteria ("kerja cek"), "kerja kesehatan" lalu potret sesudah, catat pekerjaan (format 2: kerja lakukan --commit, lalu kerja hasil; format lama: isi "Yang dikerjakan"). ${mekanis} Selesai bila "bun run kerja catatan ${key} akhir" ✓.`
   switch (fase) {
     case 'pahami':
-      return `/kerjakan ${key} — fase PAHAMI saja: telusuri kode dan data, tulis Brief sesuai format kerja (format 2: kerja masalah/temuan/lakukan --rencana; format lama: catatan.md Masalah & penyebab, Rencana), kriteria lewat "kerja cek ${key} belum", pertanyaan lewat "kerja tanya", lalu potret sebelum. Jangan mengubah kode v2. Selesai bila "bun run kerja catatan ${key} brief" ✓. ${umum}`
+      return `/kerjakan ${key} — fase PAHAMI saja: telusuri kode dan data, tulis Brief sesuai format kerja (format 2: kerja masalah/temuan/lakukan --rencana; format lama: catatan.md Masalah & penyebab, Rencana), kriteria lewat "kerja cek ${key} belum", pertanyaan lewat "kerja tanya", lalu potret sebelum. Jangan mengubah kode v2. Selesai bila "bun run kerja catatan ${key} brief" ✓. ${umum} ${tanya}`
     case 'kerjakan':
-      return `/kerjakan ${key} — fase KERJAKAN: baca jawaban dan keputusan Tams ("bun run kerja catatan ${key} --render"), implementasi di worktree, "bun run kerja gerbang ${key} fokus", verifikasi tiap kriteria, "kerja kesehatan" lalu potret sesudah, catat pekerjaan (format 2: kerja lakukan --commit, lalu kerja hasil; format lama: isi "Yang dikerjakan"). Selesai bila "bun run kerja catatan ${key} akhir" ✓. ${umum}`
+      return `/kerjakan ${key} — fase KERJAKAN: baca jawaban dan keputusan Tams ("bun run kerja catatan ${key} --render"), ${kerja} ${umum} ${tanya}`
+    case 'otomatis':
+      return `/kerjakan ${key} — fase OTOMATIS (Pahami + Kerjakan tanpa menunggu ◆A): (1) Pahami: telusuri kode dan data, tulis Brief (format 2: kerja masalah/temuan/lakukan --rencana), kriteria lewat "kerja cek ${key} belum", potret sebelum; "bun run kerja catatan ${key} brief" harus ✓. (2) Jangan berhenti untuk bertanya: setiap keputusan yang biasanya milik Tams diambil sendiri dengan "kerja putuskan ${key} '…' --oleh ai --alasan '…'" (pilih usulan paling aman dan sesuai tiket); Tams meninjau semuanya di ◆B. Prasyarat yang masih draft/"Perlu Klarifikasi": tulis asumsi sebagai keputusan AI dan temuan --jenis risiko. (3) Kerjakan: ${kerja} Berhenti hanya bila benar-benar terblokir (mis. prasyarat kode belum ada di branch). ${umum}`
     case 'serahkan':
-      return `/kerjakan ${key} — fase SERAHKAN: merge origin/development ke branch kerja, "bun run kerja gerbang ${key} ci" sampai ✓ atau !, tambah catatan serah-terima untuk tim staging ("kerja staging ${key} tambah": migrasi, rls.sql, sync-rbac, uji di staging), lalu panen dokumentasi ke docs-site ("bun run kerja panen ${key} --tulis"; check-v2 harus lulus, jangan commit fleetify-ops). Jangan push. ${umum}`
+      return `/kerjakan ${key} — fase SERAHKAN: merge origin/development ke branch kerja ("git -C ${wt} fetch" lalu "git -C ${wt} merge"), "bun run kerja gerbang ${key} ci" sampai ✓ atau !, tambah catatan serah-terima untuk tim staging ("kerja staging ${key} tambah": migrasi, rls.sql, sync-rbac, uji di staging), lalu panen dokumentasi ke docs-site ("bun run kerja panen ${key} --tulis"; check-v2 harus lulus, jangan commit fleetify-ops). Jangan push. ${umum} ${tanya}`
     case 'lanjut':
-      return `/kerjakan ${key} — lanjutkan dari keadaan di kerja.json. Arahan Tams: ${o.teks?.trim() || '(tanpa arahan tambahan)'}. ${umum}`
+      return `/kerjakan ${key} — lanjutkan dari keadaan di kerja.json. Arahan Tams: ${o.teks?.trim() || '(tanpa arahan tambahan)'}. ${mekanis} ${umum} ${tanya}`
   }
 }
 
@@ -76,9 +85,15 @@ export const LARANG_UMUM = [
   'Bash(wget *:5800*)',
 ]
 
-/** Izin alat per fase. Pahami hanya baca (kecuali berkas kerja/); Kerjakan menulis di worktree. */
+/**
+ * Izin alat per fase. Pahami hanya baca (kecuali berkas kerja/ dan query DB slot); Kerjakan
+ * menulis di worktree, commit di worktree slot, migrasi slot (`kerja migrasi`), dan membuat data
+ * uji (skrip di kerja/, psql ke DB slot, skenario). Push, Qolab, dan migrate deploy tetap dilarang.
+ */
 export function izinFase(fase: FaseSesi, worktree: string): { izin: string[]; larang: string[] } {
-  const wt = `//${path.resolve(worktree).replace(/^\//, '')}/**`
+  const abs = path.resolve(worktree)
+  const wt = `//${abs.replace(/^\//, '')}/**`
+  const git = (sub: string) => [`Bash(git -C ${abs} ${sub} *)`, `Bash(git -C ${abs} ${sub})`]
   const baca = [
     'Read',
     'Grep',
@@ -89,8 +104,11 @@ export function izinFase(fase: FaseSesi, worktree: string): { izin: string[]; la
     'Bash(git log *)',
     'Bash(git diff *)',
     'Bash(git show *)',
+    ...['status', 'log', 'diff', 'show', 'branch', 'rev-parse'].flatMap(git),
     'Edit(./kerja/**)',
     'Write(./kerja/**)',
+    // Query data lokal hanya ke DB slot (fleetify_slotN), bukan DB development bersama.
+    'Bash(*psql *fleetify_slot*)',
   ]
   if (fase === 'pahami')
     return { izin: baca, larang: [...LARANG_UMUM, `Edit(${wt})`, `Write(${wt})`] }
@@ -100,10 +118,20 @@ export function izinFase(fase: FaseSesi, worktree: string): { izin: string[]; la
     'Bash(bun run test *)',
     'Bash(bun run typecheck*)',
     'Bash(bunx biome *)',
+    // Skrip v2 (export openapi, gen:client, lint) dan dependensi worktree.
+    `Bash(bun run --cwd ${abs}*)`,
+    `Bash(bun install --cwd ${abs}*)`,
+    `Bash(cd ${abs}*)`,
+    // Commit hanya di worktree slot tiket (bukan repo scenario-runner).
+    ...['add', 'commit', 'restore', 'stash', 'checkout --'].flatMap(git),
+    // Data uji: skrip di kerja/<KEY>/ dan skenario lokal.
+    'Bash(bun kerja/*)',
+    'Bash(bun ./kerja/*)',
+    'Bash(bun run scenario *)',
   ]
   if (fase === 'serahkan')
     return {
-      izin: [...baca, ...tulis, 'Bash(git fetch *)', 'Bash(git merge *)'],
+      izin: [...baca, ...tulis, ...['fetch', 'merge'].flatMap(git)],
       larang: LARANG_UMUM,
     }
   return { izin: [...baca, ...tulis], larang: LARANG_UMUM }

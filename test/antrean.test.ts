@@ -9,9 +9,12 @@ import {
   geserUrutan,
   PERINGATAN_KLASTER,
   pilihBerikutnya,
+  prasyaratBelum,
+  prasyaratDariTiket,
   usulanRencana,
 } from '../src/core/antrean.ts'
 import type { ButuhKamu } from '../src/core/butuh-kamu.ts'
+import type { Gabungan } from '../src/core/gabung.ts'
 import type { Kerja } from '../src/core/kerja.ts'
 import { type DepGanti, gantiOtomatis } from '../src/core/kerja-aksi.ts'
 import { kerjaLokal } from '../src/core/kerja-lokal.ts'
@@ -387,5 +390,79 @@ describe('pergantian otomatis setelah push (dependensi palsu)', () => {
       dilewati: [],
       gagal: null,
     })
+  })
+})
+
+describe('integrasi: prasyarat dan fase otomatis di antrean', () => {
+  it('prasyarat dibaca dari baris "Prasyarat wajib" saja', () => {
+    const md = `**Dependensi / Prasyarat:**
+Prasyarat wajib (ID Qolab bila tersedia): E-02 [draft], [FMS-242](https://x?task=1), [FMS-243](https://x)
+Koordinasi lintas task (bukan blocker): [FMS-270](https://x)`
+    expect(prasyaratDariTiket(md)).toEqual(['FMS-242', 'FMS-243'])
+    expect(
+      prasyaratDariTiket('Prasyarat wajib: Tidak ada prasyarat task yang dinyatakan.'),
+    ).toEqual([])
+  })
+
+  it('terpenuhi bila tergabung, di-merge, selesai, atau bukan kerja lokal', () => {
+    const semua = [
+      plane('FMS-1'),
+      plane('FMS-2'),
+      plane('FMS-3', { merge: { at: T0, head: 'h' } }),
+      plane('FMS-4', { tahap: 'selesai' }),
+    ]
+    expect(
+      prasyaratBelum(['FMS-1', 'FMS-2', 'FMS-3', 'FMS-4', 'FMS-99'], semua, new Set(['FMS-2'])),
+    ).toEqual(['FMS-1'])
+  })
+
+  function palsuInteg(awal: Kerja[], pras: Record<string, string[]>, tergabung: string[]) {
+    const toko = new Map(awal.map((k) => [k.key, k]))
+    const fase: string[] = []
+    const g: Gabungan = {
+      branch: 'feat/integrasi',
+      dibuat: T0,
+      base: 'b',
+      diSlot: 3,
+      tiket: tergabung.map((key) => ({ key, branch: `feat/${key}`, status: 'tergabung' })),
+    }
+    const dep: DepGanti = {
+      semua: () => [...toko.values()],
+      simpan: (k) => void toko.set(k.key, k),
+      statusPlane: async () => 'Todo',
+      tempatkan: (key, n) => {
+        const { antre: _a, ...k } = toko.get(key) as Kerja
+        const k2 = { ...k, slot: n } as Kerja
+        toko.set(key, k2)
+        return { kerja: k2, langkah: [] }
+      },
+      selesaiNama: ['Done'],
+      kini: () => T0,
+      integrasi: () => g,
+      prasyarat: (key) => pras[key] ?? [],
+      mulaiFase: async (key) => void fase.push(key),
+    }
+    return { dep, toko, fase }
+  }
+
+  it('melewati kerja yang prasyaratnya belum terintegrasi, menempatkan berikutnya, lalu memulai fase otomatis', async () => {
+    const p = palsuInteg(
+      [plane('FMS-242'), antre('FMS-246', 2, 1), antre('FMS-263', 2, 2)],
+      { 'FMS-246': ['FMS-242'], 'FMS-263': ['FMS-262'] },
+      ['FMS-262'],
+    )
+    const h = await gantiOtomatis(2, { dep: p.dep })
+    expect(h.ditempatkan).toBe('FMS-263')
+    expect(p.fase).toEqual(['FMS-263'])
+    expect(p.toko.get('FMS-246')?.antre?.slot).toBe(2)
+    expect(p.toko.get('FMS-263')?.riwayat.at(-1)?.catatan).toContain('Fase otomatis dimulai')
+  })
+
+  it('semua menunggu prasyarat → tidak ada yang ditempatkan, alasannya dilaporkan', async () => {
+    const p = palsuInteg([plane('FMS-242'), antre('FMS-246', 2, 1)], { 'FMS-246': ['FMS-242'] }, [])
+    const h = await gantiOtomatis(2, { dep: p.dep })
+    expect(h.ditempatkan).toBeNull()
+    expect(h.tertahan).toEqual([{ key: 'FMS-246', belum: ['FMS-242'] }])
+    expect(p.fase).toEqual([])
   })
 })

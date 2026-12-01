@@ -12,7 +12,7 @@ import { butuhGabungan, butuhKamu, lajurKerja } from './core/butuh-kamu.ts'
 import { bagianPerhatian, jawabPertanyaan, renderCatatan } from './core/catatan.ts'
 import { config, ROOT } from './core/config.ts'
 import { bacaTemuan, susunDasbor, type TugasRingkas } from './core/dasbor.ts'
-import { bacaGabungan } from './core/gabung.ts'
+import { bacaGabungan, integrasiAktif } from './core/gabung.ts'
 import { jumpSources, lastResult, listRuns, readRun } from './core/history.ts'
 import {
   adaKerja,
@@ -41,6 +41,7 @@ import {
   calonGabungKerja,
   gerbangGabungan,
   gerbangKerja,
+  integrasikan,
   jalankanFase,
   kabarSesi,
   keadaanGabungan,
@@ -876,6 +877,12 @@ async function rutekerja(req: IncomingMessage, key: string, aksi: string | null)
     const teks = String(body.teks ?? '')
     try {
       const r = reviewKerja(key, setuju, teks)
+      // Mode integrasi: tiket yang disetujui langsung digabung ke slot integrasi (tanpa Serahkan
+      // per tiket; gerbang CI dan push per tonggak), slotnya dilepas, antrean berjalan.
+      if (setuju && integrasiAktif()) {
+        integrasikan(key)
+        return detailKerja(key)
+      }
       if (body.jalankan !== false)
         await jalankanFase(key, setuju ? 'serahkan' : 'lanjut', 'terminal', {
           port: config.port,

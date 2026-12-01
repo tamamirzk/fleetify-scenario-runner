@@ -7,6 +7,7 @@ import path from 'node:path'
 import { config } from './config.ts'
 import type { HasilGerbang } from './gerbang.ts'
 import { KERJA_DIR, type Kerja } from './kerja.ts'
+import { defSlot, type NomorSlot } from './slot.ts'
 
 export type StatusTiketGabung = 'menunggu' | 'tergabung' | 'konflik' | 'dikeluarkan'
 
@@ -29,11 +30,36 @@ export interface Gabungan {
   push?: { at: string; head: string; jumlah: number }
   mr?: string
   merge?: { at: string; head: string }
+  /**
+   * Mode integrasi: gabungan hidup di worktree slot ini (server + DB) dan menjadi basis branch
+   * tiket baru; tiket yang lolos ◆B digabung otomatis. Tanpa ini: worktree v2-gabung (K20).
+   */
+  diSlot?: NomorSlot
+  /** Integrasi ditahan: slot dipinjam kerja lain (mis. BUG); penggabungan menunggu. */
+  ditahan?: { at: string; alasan: string }
 }
 
-/** Worktree gabungan di sebelah repo v2 (di tes: repo temp lewat V2_REPO_DIR). */
-export const WORKTREE_GABUNG = () => path.join(path.dirname(config.v2RepoDir), 'v2-gabung')
 const BERKAS = () => path.join(KERJA_DIR, '_gabung.json')
+
+/**
+ * Worktree gabungan: slot integrasi bila gabungan aktif berjalan di slot, selain itu `v2-gabung`
+ * di sebelah repo v2 (di tes: repo temp lewat V2_REPO_DIR).
+ */
+export const WORKTREE_GABUNG = () => {
+  const n = bacaGabunganMentah()?.diSlot
+  return n ? defSlot(n).worktree : path.join(path.dirname(config.v2RepoDir), 'v2-gabung')
+}
+
+function bacaGabunganMentah(): Gabungan | null {
+  const f = BERKAS()
+  return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as Gabungan) : null
+}
+
+/** Gabungan aktif yang berjalan sebagai integrasi di slot (belum di-merge). */
+export function integrasiAktif(): Gabungan | null {
+  const g = bacaGabunganMentah()
+  return g?.diSlot && !g.merge ? g : null
+}
 const DIR_ARSIP = () => path.join(KERJA_DIR, '_gabung-arsip')
 
 export const namaGabunganBawaan = (tanggal: string) => `feat/gabung-${tanggal}`
@@ -64,8 +90,18 @@ export function langkahGabungan(g: Gabungan): { alasan: string; siapPush: boolea
       alasan: `Konflik saat menggabung ${konflik.key}: keluarkan tiketnya atau minta AI menyelesaikan`,
       siapPush: false,
     }
+  if (g.diSlot && g.ditahan)
+    return {
+      alasan: `Integrasi ditahan (${g.ditahan.alasan}): lanjutkan setelah slot ${g.diSlot} bebas`,
+      siapPush: false,
+    }
   if (g.tiket.some((t) => t.status === 'menunggu'))
     return { alasan: 'Penggabungan belum selesai: lanjutkan', siapPush: false }
+  if (g.diSlot && !g.push && !g.gerbangCi)
+    return {
+      alasan: `Integrasi berjalan di slot ${g.diSlot} (${g.tiket.filter((t) => t.status === 'tergabung').length} tiket): jalankan gerbang CI saat tonggak tercapai`,
+      siapPush: false,
+    }
   if (!g.tiket.some((t) => t.status === 'tergabung'))
     return {
       alasan: 'Tidak ada tiket tergabung: batalkan gabungan atau buat yang baru',
@@ -86,10 +122,7 @@ export function langkahGabungan(g: Gabungan): { alasan: string; siapPush: boolea
 
 // ── Penyimpanan ─────────────────────────────────────────────────────────────
 
-export function bacaGabungan(): Gabungan | null {
-  const f = BERKAS()
-  return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as Gabungan) : null
-}
+export const bacaGabungan = bacaGabunganMentah
 
 export function simpanGabungan(g: Gabungan | null) {
   mkdirSync(KERJA_DIR, { recursive: true })

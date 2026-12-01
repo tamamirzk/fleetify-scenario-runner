@@ -43,7 +43,7 @@ import {
   tambahMintaUbah,
   tambahPertanyaan,
 } from './core/catatan.ts'
-import { langkahGabungan, namaGabunganBawaan } from './core/gabung.ts'
+import { integrasiAktif, langkahGabungan, namaGabunganBawaan } from './core/gabung.ts'
 import { ringkasGerbang } from './core/gerbang.ts'
 import {
   bacaBerkasKerja,
@@ -72,13 +72,16 @@ import {
   cekKerja,
   gerbangGabungan,
   gerbangKerja,
+  integrasikan,
   jalankanAntreanSlot,
   keadaanGabungan,
   keluarkanDariGabungan,
   komentarKePlane,
   lanjutGabungan,
+  lanjutIntegrasi,
   laporanLengkap,
   lepasSlotKerja,
+  mulaiIntegrasi,
   panenKerja,
   pemakaiSlot,
   periksaCatatanKerja,
@@ -91,6 +94,7 @@ import {
   simpanLinkMrGabungan,
   slotKerja,
   statusKePlane,
+  tahanIntegrasi,
   tempatkanDiSlot,
   tundaKerja,
   ubahDataCatatan,
@@ -108,7 +112,15 @@ import {
   tambahTemuan,
 } from './core/laporan-kerja.ts'
 import { closeSharedBrowser } from './core/lib.ts'
-import { denganSlot, keadaanSlot, type NomorSlot, SLOT_CHAT, semuaSlot } from './core/slot.ts'
+import {
+  denganSlot,
+  keadaanSlot,
+  migrasiSlot,
+  type NomorSlot,
+  nyalakanSlot,
+  SLOT_CHAT,
+  semuaSlot,
+} from './core/slot.ts'
 
 const [perintah, key, ...sisa] = Bun.argv.slice(2)
 const ya = sisa.includes('--ya')
@@ -183,7 +195,7 @@ function ringkas(k: Kerja) {
 }
 
 const PAKAI =
-  'Pakai: bun run kerja <daftar|ambil|baru|lihat|tahap|target|potret|gerbang|kesehatan|catatan|tanya|jawab|putuskan|minta-ubah|ubah-selesai|staging|tunda|aktifkan|slot|antre|antre-urut|antre-pindah|antre-mulai|lepas|gabung|workspace|panen|metrik|cek|catat|qolab> [KEY] ... (lihat docs/KERJA.md)'
+  'Pakai: bun run kerja <daftar|ambil|baru|lihat|tahap|target|potret|gerbang|kesehatan|catatan|tanya|jawab|putuskan|minta-ubah|ubah-selesai|staging|tunda|aktifkan|slot|antre|antre-urut|antre-pindah|antre-mulai|lepas|migrasi|integrasi|gabung|workspace|panen|metrik|cek|catat|qolab> [KEY] ... (lihat docs/KERJA.md)'
 
 try {
   switch (perintah) {
@@ -238,9 +250,12 @@ try {
     case 'gerbang': {
       const t = posisi[0]
       if (!key || (t !== 'fokus' && t !== 'ci'))
-        throw new Error('Pakai: bun run kerja gerbang KEY fokus|ci [--dir worktree] [--rinci]')
+        throw new Error(
+          'Pakai: bun run kerja gerbang KEY fokus|ci [--tes] [--dir worktree] [--rinci]',
+        )
       const h = await gerbangKerja(key, t, {
         dir: opsi('dir')[0],
+        tes: sisa.includes('--tes'),
         rinci: rinci ? (l) => console.log(l) : undefined,
       })
       console.log(ringkasGerbang(h))
@@ -500,8 +515,58 @@ try {
       if (h.ditempatkan)
         console.log(`✓ ${h.ditempatkan} ditempatkan di slot ${n} (DB tidak di-reset)`)
       if (h.gagal) console.log(`× ${h.gagal.key} gagal ditempatkan: ${h.gagal.alasan}`)
-      if (!h.ditempatkan && !h.gagal)
+      for (const t of h.tertahan ?? [])
+        console.log(`⏸ ${t.key} menunggu prasyarat: ${t.belum.join(', ')}`)
+      if (!h.ditempatkan && !h.gagal && !h.tertahan?.length)
         console.log(`antrean slot ${n} kosong atau slot masih terpakai`)
+      break
+    }
+    case 'integrasi': {
+      // Slot integrasi: `key` di sini = subperintah (mulai|masuk|tahan|lanjut|lihat).
+      const sub = key
+      const tulisLangkah = (l: string[]) => {
+        for (const x of l) console.log(`  · ${x}`)
+      }
+      if (sub === 'mulai') {
+        const n = opsi('slot')[0] ? Number(opsi('slot')[0]) : SLOT_CHAT
+        if (![1, 2, 3].includes(n)) throw new Error('--slot harus 1, 2, atau 3')
+        const r = mulaiIntegrasi(posisi[0], n as NomorSlot)
+        console.log(`✓ integrasi ${r.gabungan.branch} di slot ${n}`)
+        tulisLangkah(r.langkah)
+      } else if (sub === 'masuk') {
+        if (!posisi[0]) throw new Error('Pakai: bun run kerja integrasi masuk KEY')
+        const r = integrasikan(posisi[0])
+        console.log(`✓ ${posisi[0]} masuk integrasi ${r.gabungan.branch}`)
+        tulisLangkah(r.langkah)
+      } else if (sub === 'tahan') {
+        const g = tahanIntegrasi(posisi.join(' ') || undefined)
+        console.log(
+          `⏸ integrasi ${g.branch} ditahan: slot ${g.diSlot} boleh dipinjam (kerja baru / kerja slot KEY ${g.diSlot})`,
+        )
+      } else if (sub === 'lanjut') {
+        const r = lanjutIntegrasi()
+        console.log(`✓ integrasi ${r.gabungan.branch} berjalan lagi`)
+        tulisLangkah(r.langkah)
+      } else if (sub === 'lihat' || !sub) {
+        const g = integrasiAktif()
+        if (!g) {
+          console.log(
+            'Integrasi belum aktif. Mulai: bun run kerja integrasi mulai [branch] [--slot 3]',
+          )
+          break
+        }
+        console.log(
+          `Integrasi ${g.branch} · slot ${g.diSlot}${g.ditahan ? ` · ⏸ ditahan (${g.ditahan.alasan})` : ''}`,
+        )
+        for (const t of g.tiket)
+          console.log(
+            `  ${t.status === 'tergabung' ? '✓' : t.status === 'konflik' ? '×' : '○'} ${t.key} ${t.status}${t.konflik ? `: ${t.konflik.join(', ')}` : ''}`,
+          )
+        console.log(`  ${langkahGabungan(g).alasan}`)
+      } else
+        throw new Error(
+          'Pakai: bun run kerja integrasi <mulai [branch] [--slot n]|masuk KEY|tahan ["alasan"]|lanjut|lihat>',
+        )
       break
     }
     case 'gabung': {
@@ -556,6 +621,17 @@ try {
         throw new Error(
           'Pakai: bun run kerja gabung <calon|buat [branch] KEY...|lanjut|keluarkan KEY|batal|gerbang|push|mr <url>|lihat>',
         )
+      break
+    }
+    case 'migrasi': {
+      // Migrasi DB slot tiket (deploy + rls + generate), lalu restart server slot agar Prisma
+      // client segar. Hanya DB slot tiket itu; `prisma migrate deploy` langsung tetap dilarang.
+      if (!key) throw new Error('Pakai: bun run kerja migrasi KEY')
+      const s = slotKerja(bacaKerja(key))
+      if (!s) throw new Error(`${key} tidak punya slot`)
+      for (const l of migrasiSlot(s)) console.log(`  · ${l}`)
+      nyalakanSlot(s)
+      console.log(`✓ DB slot ${s.n} dimigrasi; server slot dinyalakan ulang`)
       break
     }
     case 'lepas': {

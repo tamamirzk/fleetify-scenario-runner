@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { antreanSlot } from './antrean.ts'
+import { integrasiAktif } from './gabung.ts'
 import { bacaKerja, daftarKerja, dirKerja, KERJA_DIR, type Kerja, simpanKerja } from './kerja.ts'
 import { antrekanKerja, pemakaiSlot, tempatkanDiSlot } from './kerja-aksi.ts'
 import { SLOT_CHAT } from './slot.ts'
@@ -68,6 +69,17 @@ export function buatKerjaLokal(
   if (o.tempat === false) return { kerja: bacaKerja(key), langkah: [] }
   // Slot chat terisi: masuk antrean slot chat (bukan gagal); naik otomatis setelah pemakainya di-push.
   const pemakai = pemakaiSlot().get(SLOT_CHAT) ?? []
+  const integ = integrasiAktif()
+  // Slot chat sedang jadi slot integrasi: antre; Tams bisa menahan integrasi bila mendesak.
+  if (integ?.diSlot === SLOT_CHAT && !integ.ditahan && !pemakai.length) {
+    const k = antrekanKerja(key, { slot: SLOT_CHAT })
+    return {
+      kerja: k,
+      langkah: [
+        `slot ${SLOT_CHAT} dipakai integrasi ${integ.branch}: ${key} masuk antrean slot ${SLOT_CHAT}. Mendesak? "kerja integrasi tahan" lalu "kerja antre-mulai ${SLOT_CHAT}"`,
+      ],
+    }
+  }
   if (pemakai.length) {
     const k = antrekanKerja(key, { slot: SLOT_CHAT })
     const urutan = antreanSlot(daftarKerja(), SLOT_CHAT).findIndex((x) => x.key === key) + 1

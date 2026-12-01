@@ -184,6 +184,34 @@ untuk catatannya saja). Skrip uji memakai `urlSlot(n)` dari `src/core/slot.ts`, 
 - Slot dilepas otomatis setelah push dari panel. Tiket tanpa slot memakai lingkungan bawaan (`V2_BACKEND_DIR`, web :5173).
 - `fleetify_template` = data uji MBL + skema development; perbarui dengan migrasi slot bila tertinggal.
 
+## Slot integrasi (alur cepat)
+
+Mode untuk mengerjakan banyak tiket berurutan tanpa menunggu MR per tiket. Keadaannya disimpan di
+gabungan aktif (`kerja/_gabung.json`, field `diSlot`).
+
+- **Mulai**: `kerja integrasi mulai [branch] [--slot 3]` membuat branch `feat/integrasi-<tanggal>`
+  dari `origin/development` langsung di worktree slot itu (bawaan slot 3), lalu migrasi, gen:client,
+  dan server slot dinyalakan. Slot harus tidak dipakai kerja lain.
+- **Basis branch**: tiket yang ditempatkan di slot lain bercabang dari branch integrasi, bukan dari
+  development, sehingga prasyarat yang sudah terintegrasi ikut.
+- **Antrean sadar prasyarat**: baris "Prasyarat wajib" di `tiket.md` dibaca (`FMS-…`; kode draft
+  seperti `E-02` diabaikan). Tiket yang prasyaratnya belum tergabung/di-merge/selesai dilewati
+  (tetap di antrean); `kerja antre-mulai n` menampilkan "menunggu prasyarat".
+- **Fase otomatis**: kerja yang ditempatkan antrean langsung menjalankan fase **Otomatis** (latar):
+  Pahami + Kerjakan tanpa ◆A. Pertanyaan menjadi keputusan AI (`--oleh ai --alasan`) yang ditinjau
+  di ◆B.
+- **◆B Setuju** → tiket langsung digabung (`merge --no-ff`) ke slot integrasi, slot integrasi
+  disegarkan (migrasi + restart), slot tiket dilepas, antrean slot itu berjalan. Tidak ada fase
+  Serahkan per tiket. Manual: `kerja integrasi masuk KEY`.
+- **Tonggak**: gerbang CI (unit test penuh), push, dan MR dijalankan pada branch integrasi saat
+  Tams memutuskan (`kerja gabung gerbang`, `gabung push`, `gabung mr`), seperti K20.
+- **Tahan**: `kerja integrasi tahan ["alasan"]` membolehkan slot integrasi dipinjam (mis. BUG
+  mendesak: `kerja baru BUG …` atau `kerja antre-mulai 3`). Tiket yang lolos ◆B selama ditahan
+  menunggu. `kerja integrasi lanjut` (setelah BUG di-push/dilepas) mengembalikan slot ke branch
+  integrasi dan menggabung yang menunggu. Selama integrasi aktif dan tidak ditahan, `kerja baru`
+  masuk antrean slot 3.
+- `kerja integrasi lihat` menampilkan tiket tergabung, konflik, dan langkah berikutnya.
+
 ## Gabungkan untuk MR
 
 Beberapa tiket yang sudah disetujui (◆B) bisa dijadikan **satu MR**: branch tiap tiket digabung ke satu
@@ -233,7 +261,8 @@ Halaman Kerja punya kartu **Sesi AI**; Dashboard punya lajur **Butuh kamu** dan 
 - **Jalankan fase** (Pahami, Kerjakan, Serahkan, atau Lanjutkan dengan arahan) menjalankan `claude` di sesi tmux `kerja-<KEY>`, dari akar scenario-runner dengan worktree v2 sebagai `--add-dir`. Satu tiket = satu sesi Claude (`--session-id`, lalu `--resume`), ID-nya di `kerja.json` (`sesi`).
 - **Mode Terminal** (bawaan) membuka Terminal.app yang tersambung ke sesi itu: kamu bisa menonton, menyetujui izin, atau mengetik arahan. Menutup jendela tidak menghentikan kerja; **Buka terminal** menyambung lagi (atau `tmux attach -t kerja-<KEY>`). Bila sesi masih hidup, fase berikutnya dikirim ke sesi yang sama sehingga konteksnya tetap.
 - **Mode Latar** memakai `claude -p` dengan batas biaya per fase; progres ringkas tampil sebagai cuplikan di panel.
-- **Izin per fase:** Pahami hanya boleh menulis di `kerja/`; Kerjakan boleh menulis di worktree. Semua fase melarang `git push`, `kerja qolab`, dan `prisma migrate deploy` di level alat; push dan Qolab hanya lewat tombol panel.
+- **Izin per fase:** Pahami hanya boleh menulis di `kerja/` (plus query `psql` ke DB slot). Kerjakan, Otomatis, Serahkan, dan Lanjutkan boleh menulis di worktree, `git -C <worktree> add/commit/restore/stash`, `kerja migrasi KEY` (DB slot tiket + restart server), `bun install --cwd`/`bun run --cwd` di worktree, skrip data uji `bun kerja/<KEY>/…`, `psql` ke DB `fleetify_slotN`, dan `bun run scenario`. Semua fase melarang `git push`, `kerja qolab`, `prisma migrate deploy` langsung, dan API panel di level alat; push dan Qolab hanya lewat tombol panel.
+- **Fase Otomatis** = Pahami + Kerjakan dalam satu sesi tanpa menunggu ◆A (batas biaya Latar $15). Dipakai antrean slot integrasi dan tombol **Kerjakan otomatis** di Butuh kamu.
 - **Hook** (`UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) mengabari panel lewat `POST /api/kerja/<KEY>/kabar`: status sesi menjadi *bekerja*, *menunggu kamu*, atau *berhenti*.
 - **Butuh kamu** memberi satu tombol per tiket: Jawab (pertanyaan terbuka), Buka terminal (Claude menunggu), Jalankan Pahami (Brief belum ada), Setujui & Kerjakan (◆A), atau Review (◆B).
 
@@ -252,7 +281,7 @@ Kartu **Serahkan** di halaman Kerja (muncul bila kerja punya branch atau commit)
 Keluaran ketiga perintah ini sengaja ringkas: satu baris vonis (`✓`, `!` peringatan, `×` gagal), lalu hanya yang bermasalah beserta saran. Detail lengkap ditulis ke berkas (`kerja/<KEY>/gerbang/*.log`).
 
 - **`kesehatan`** memeriksa Postgres, Redis, Authentik, API, web, kesegaran Prisma client (berkas dan proses API), worktree mana yang melayani API (dan apakah sudah memuat commit kerja), serta disk, memori, dan CPU. Potret menjalankan cek web/API/DB lebih dulu dan menolak dengan alasan bila salah satunya mati.
-- **`gerbang fokus`** hanya untuk bagian yang berubah terhadap `development`: biome pada berkas berubah, typecheck, cek sinkron `Frontend/openapi.json`, tes terkait (`--changed`). Perubahan Backend ikut memeriksa tipe Frontend lewat client yang dibuat dari spec.
+- **`gerbang fokus`** hanya untuk bagian yang berubah terhadap `development`: biome pada berkas berubah, typecheck, cek sinkron `Frontend/openapi.json`. Perubahan Backend ikut memeriksa tipe Frontend lewat client yang dibuat dari spec. **Unit test tidak dijalankan** (dijalankan di `gerbang ci` sebelum MR); `--tes` mengikutkan tes terkait (`--changed`).
 - **`gerbang ci`** mengulang kelima job `.gitlab-ci.yml` v2 dengan variabel CI yang sama: konflik dengan development, backend (biome, typecheck, sinkron openapi), tes backend, frontend-static, tes frontend (penuh bila berkas pemicu berubah, selain itu terkait). Berkas tes yang gagal diuji ulang di checkout bersih `origin/development`; bila di sana juga gagal, hasilnya **peringatan**, bukan gagal. Bila `.gitlab-ci.yml` v2 berubah, gerbang memberi peringatan agar langkahnya ditinjau (`src/core/gerbang.ts`).
 - Hasil gerbang terakhir disimpan di `kerja.json` (`gerbang.fokus`, `gerbang.ci`). Worktree diambil dari `--dir`, lalu `worktree` di `kerja.json`, lalu `V2_REPO_DIR`.
 

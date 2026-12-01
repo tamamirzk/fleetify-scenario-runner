@@ -1084,6 +1084,7 @@ export function kartuKeputusan(k) {
 const LABEL_FASE_SESI = {
   pahami: 'Pahami',
   kerjakan: 'Kerjakan',
+  otomatis: 'Otomatis',
   serahkan: 'Serahkan',
   lanjut: 'Lanjutkan',
 }
@@ -1119,7 +1120,7 @@ export function kartuSesi(d, langsung = null, modeSesi = 'terminal') {
         ? `<span class="chip warn">◆ Menunggu kamu</span><span>${esc(s.pesan ?? '')}</span><span class="dim">${esc(jam)}</span>`
         : `<span class="chip">○ Berhenti</span><span class="dim">${esc(s.pesan ?? '')} · ${esc(jam)}</span>`
   const b = d.butuh
-  const fase = ['pahami', 'kerjakan', 'serahkan']
+  const fase = ['otomatis', 'pahami', 'kerjakan', 'serahkan']
     .map(
       (f) =>
         `<button type="button" class="btn tb" data-kj-fase="${f}">${LABEL_FASE_SESI[f]}</button>`,

@@ -34,7 +34,18 @@ describe('sesi: izin per fase (R-6.5)', () => {
     expect(izinFase('pahami', '/w/v2').izin).toContain('Edit(./kerja/**)')
     expect(izinFase('kerjakan', '/w/v2').izin).toContain('Edit(//w/v2/**)')
     expect(izinFase('kerjakan', '/w/v2').larang).not.toContain('Edit(//w/v2/**)')
-    expect(izinFase('serahkan', '/w/v2').izin).toContain('Bash(git merge *)')
+    expect(izinFase('serahkan', '/w/v2').izin).toContain('Bash(git -C /w/v2 merge *)')
+  })
+
+  it('Kerjakan boleh commit di worktree slot, migrasi lewat kerja, dan data uji ke DB slot', () => {
+    const { izin } = izinFase('kerjakan', '/w/v2')
+    expect(izin).toContain('Bash(git -C /w/v2 commit *)')
+    expect(izin).toContain('Bash(git -C /w/v2 add *)')
+    expect(izin).toContain('Bash(bun kerja/*)')
+    expect(izin).toContain('Bash(*psql *fleetify_slot*)')
+    // Commit di luar worktree (repo scenario-runner) tidak diizinkan.
+    expect(izin).not.toContain('Bash(git commit *)')
+    expect(izinFase('pahami', '/w/v2').izin).not.toContain('Bash(git -C /w/v2 commit *)')
   })
 })
 
@@ -169,10 +180,10 @@ describe('butuh kamu (R-5.2)', () => {
     ).toBeNull()
   })
 
-  it('tanpa sesi: Brief belum → Pahami; Brief siap → ◆A Setujui & Kerjakan; hasil siap → ◆B Review', () => {
+  it('tanpa sesi: Brief belum → Otomatis; Brief siap → ◆A Setujui & Kerjakan; hasil siap → ◆B Review', () => {
     expect(butuhKamu(kerja({}), { brief: belum, akhir: belum })?.aksi).toMatchObject({
       jenis: 'fase',
-      fase: 'pahami',
+      fase: 'otomatis',
     })
     const a = butuhKamu(kerja({}), { brief: ok, akhir: belum })
     expect(a).toMatchObject({ titik: 'A', aksi: { fase: 'kerjakan' } })

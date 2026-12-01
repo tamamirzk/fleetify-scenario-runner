@@ -16,6 +16,8 @@ Pembagian peran: **AI yang mengerjakan, pengguna memonitor dan memverifikasi.**
 
 Sesi ini bisa dijalankan dari panel (kartu **Sesi AI**, tmux `kerja-<KEY>`); promptnya menyebut fasenya. Kerjakan **hanya fase itu**, lalu berhenti: hook memberi tahu panel bahwa giliran Tams. `git push`, `kerja qolab`, dan migrasi deploy diblok di level alat; jangan mencoba jalan lain.
 
+**Fase OTOMATIS** (antrean slot integrasi): Pahami + Kerjakan tanpa ◆A. Jangan `kerja tanya`; ambil keputusan sendiri dengan `kerja putuskan --oleh ai --alasan` (Tams meninjau di ◆B). Langkah mekanis dikerjakan sendiri: commit `git -C <worktree> add/commit` lalu `kerja catat/lakukan --commit`; migrasi `bun run kerja migrasi <KEY>`; data uji lewat skrip `kerja/<KEY>/*.ts` (`bun kerja/<KEY>/x.ts`) atau `psql` ke DB slot, dijelaskan di `kerja temuan --jenis data-uji`. `gerbang fokus` tidak menjalankan unit test (itu di gerbang CI per tonggak). Fase Serahkan per tiket tidak ada di mode integrasi: setelah ◆B tiket digabung otomatis.
+
 Di akhir tiap tahap, laporkan ke pengguna dalam satu-dua kalimat, lalu lanjut. Berhenti dan tanya bila ada keputusan yang memang milik pengguna.
 
 ## Format laporan: cek dulu

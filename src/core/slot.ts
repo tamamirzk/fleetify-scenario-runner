@@ -258,7 +258,11 @@ export function migrasiSlot(s: DefSlot): string[] {
  * Siapkan slot untuk tiket baru: worktree harus bersih; fetch development; branch kerja dibuat
  * dari origin/development (atau dipakai bila sudah ada); server dimatikan; DB di-reset dari template.
  */
-export function siapkanSlotBaru(s: DefSlot, branch: string, o: { resetDb?: boolean } = {}) {
+export function siapkanSlotBaru(
+  s: DefSlot,
+  branch: string,
+  o: { resetDb?: boolean; base?: string } = {},
+) {
   if (!existsSync(path.join(s.worktree, '.git')))
     throw new Error(`Worktree ${s.worktree} belum ada`)
   if (git(s, 'status', '--porcelain').out)
@@ -269,7 +273,8 @@ export function siapkanSlotBaru(s: DefSlot, branch: string, o: { resetDb?: boole
     ? git(s, 'switch', '-q', branch)
     : // --no-track: tanpa upstream ke development, `git pull/push` polos di worktree tak
       // menyasar development; push pertama dari panel memasang upstream ke branch sendiri.
-      git(s, 'switch', '-q', '--no-track', '-c', branch, 'origin/development')
+      // Mode integrasi: basis = branch gabungan, sehingga prasyarat yang sudah terintegrasi ikut.
+      git(s, 'switch', '-q', '--no-track', '-c', branch, o.base ?? 'origin/development')
   if (sw.kode !== 0) throw new Error(`git switch ${branch} gagal: ${sw.err}`)
   matikanSlot(s)
   if (o.resetDb ?? s.n !== SLOT_CHAT) resetDbSlot(s)
@@ -280,4 +285,35 @@ export function siapkanSlotBaru(s: DefSlot, branch: string, o: { resetDb?: boole
     OPENAPI_SPEC: 'openapi.json',
   })
   return langkah
+}
+
+/**
+ * Segarkan slot setelah branch-nya berubah di tempat (mis. tiket baru digabung ke slot integrasi):
+ * migrasi DB slot, client API frontend dari spec, lalu server slot dinyalakan ulang.
+ */
+export function segarkanSlot(s: DefSlot): string[] {
+  const langkah = migrasiSlot(s)
+  jalan(['bun', 'run', 'gen:client'], path.join(s.worktree, 'Frontend'), {
+    OPENAPI_SPEC: 'openapi.json',
+  })
+  nyalakanSlot(s)
+  return [...langkah, 'server slot dinyalakan ulang']
+}
+
+/** Ganti branch worktree slot (harus bersih). `baru` = buat dari `base` tanpa upstream. */
+export function gantiBranchSlot(s: DefSlot, branch: string, o: { baru?: string } = {}) {
+  if (git(s, 'status', '--porcelain').out)
+    throw new Error(`Worktree slot ${s.n} punya perubahan yang belum di-commit`)
+  const r = o.baru
+    ? git(s, 'switch', '-q', '--no-track', '-c', branch, o.baru)
+    : git(s, 'switch', '-q', branch)
+  if (r.kode !== 0) throw new Error(`git switch ${branch} gagal: ${r.err}`)
+  return git(s, 'rev-parse', 'HEAD').out
+}
+
+/** Ambil development terbaru di worktree slot dan pastikan branch belum ada. */
+export function siapBranchBaru(s: DefSlot, branch: string) {
+  git(s, 'fetch', '-q', 'origin', 'development')
+  if (git(s, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`).kode === 0)
+    throw new Error(`Branch ${branch} sudah ada; pakai nama lain`)
 }

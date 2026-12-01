@@ -394,6 +394,8 @@ export async function jalankanGerbang(o: {
   tingkat: 'fokus' | 'ci'
   logRel: string
   rinci?: (s: string) => void
+  /** Fokus: ikutkan tes terkait. Bawaan tidak — unit test hanya di gerbang ci sebelum MR. */
+  tes?: boolean
 }): Promise<HasilGerbang> {
   const mulai = Date.now()
   const logAbs = path.join(ROOT, o.logRel)
@@ -432,7 +434,10 @@ export async function jalankanGerbang(o: {
       '.gitlab-ci.yml v2 berubah sejak langkah gerbang ditulis: tinjau src/core/gerbang.ts',
     )
 
-  const daftar = o.tingkat === 'ci' ? langkahCi(base, berubahKomit) : langkahFokus(base, berubah)
+  const semua = o.tingkat === 'ci' ? langkahCi(base, berubahKomit) : langkahFokus(base, berubah)
+  const daftar = o.tingkat === 'fokus' && !o.tes ? semua.filter((l) => !l.tes) : semua
+  if (daftar.length < semua.length)
+    catatan.push('Tes terkait dilewati (fokus): unit test dijalankan di gerbang ci sebelum MR')
   if (!daftar.length) catatan.push('Tidak ada berkas Backend/Frontend yang berubah')
   tulis(
     `gerbang ${o.tingkat} · ${o.dir} · HEAD ${head} · base ${base}\nberubah: ${berubah.length} berkas\n`,

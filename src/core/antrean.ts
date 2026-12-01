@@ -28,9 +28,35 @@ export function antreanLengkap(semua: Kerja[], tujuan: TujuanAntre): Kerja[] {
 export const antreanSlot = (semua: Kerja[], tujuan: TujuanAntre): Kerja[] =>
   antreanLengkap(semua, tujuan).filter((k) => k.tahap !== 'selesai')
 
-/** Kerja berikutnya yang boleh ditempatkan: yang pertama di antrean dan tidak ditunda. */
-export const pilihBerikutnya = (antrean: Kerja[]): Kerja | null =>
-  antrean.find((k) => !k.ditunda) ?? null
+/**
+ * Kerja berikutnya yang boleh ditempatkan: yang pertama di antrean, tidak ditunda, dan (bila
+ * `siap` diberikan) prasyaratnya sudah terpenuhi. Kerja yang belum siap dilewati, bukan dibuang.
+ */
+export const pilihBerikutnya = (antrean: Kerja[], siap?: (k: Kerja) => boolean): Kerja | null =>
+  antrean.find((k) => !k.ditunda && (!siap || siap(k))) ?? null
+
+/** Kunci tiket di baris "Prasyarat wajib" tiket.md (mis. `[FMS-242](…)` → FMS-242). */
+export function prasyaratDariTiket(md: string): string[] {
+  const baris = md.match(/Prasyarat wajib[^\n]*/)?.[0] ?? ''
+  return [...new Set(baris.match(/\b[A-Z]{2,}-\d+\b/g) ?? [])]
+}
+
+/**
+ * Prasyarat terpenuhi bila tiap tiket prasyarat sudah tergabung di integrasi, sudah di-merge,
+ * atau selesai. Prasyarat yang tidak ada di kerja lokal dianggap urusan pihak lain (terpenuhi).
+ * Mengembalikan kunci yang belum terpenuhi.
+ */
+export function prasyaratBelum(
+  prasyarat: string[],
+  semua: Kerja[],
+  tergabung: ReadonlySet<string>,
+): string[] {
+  return prasyarat.filter((p) => {
+    const k = semua.find((x) => x.key === p)
+    if (!k) return false
+    return !(tergabung.has(p) || k.merge || k.tahap === 'selesai')
+  })
+}
 
 /** Nomor urutan berikutnya untuk antrean sebuah tujuan. */
 export function urutanBerikut(semua: Kerja[], tujuan: TujuanAntre): number {
