@@ -928,7 +928,7 @@ async function rutekerja(req: IncomingMessage, key: string, aksi: string | null)
     if (k && (ev === 'Stop' || ev === 'SessionEnd'))
       setTimeout(() => {
         try {
-          integrasiOtomatis(key)
+          if (!integrasiOtomatis(key)) lanjutSetelahGerbang(key)
         } catch (e) {
           console.error(`integrasi otomatis ${key} gagal: ${(e as Error).message}`)
         }
@@ -1501,3 +1501,25 @@ const shutdown = async () => {
 }
 process.on('SIGINT', shutdown)
 process.on('SIGTERM', shutdown)
+
+/**
+ * Sesi latar berakhir saat menunggu gerbang yang masih berjalan (gerbang > batas 10 menit satu
+ * perintah). Tunggu proses gerbang tiket itu selesai (maks 45 menit), lalu lanjutkan sesinya.
+ */
+const menungguGerbang = new Set<string>()
+function lanjutSetelahGerbang(key: string) {
+  if (menungguGerbang.has(key)) return
+  const jalan = () => Bun.spawnSync(['pgrep', '-f', `kerja.ts gerbang ${key} `]).exitCode === 0
+  if (!jalan()) return
+  menungguGerbang.add(key)
+  const mulai = Date.now()
+  const t = setInterval(() => {
+    if (jalan() && Date.now() - mulai < 45 * 60_000) return
+    clearInterval(t)
+    menungguGerbang.delete(key)
+    jalankanFase(key, 'lanjut', 'latar', {
+      port: config.port,
+      teks: `Gerbang yang tadi kamu tunggu sudah selesai; hasilnya ada di "bun run kerja lihat ${key}" (gerbang.fokus) dan log kerja/${key}/gerbang/. Jangan menjalankan gerbang lagi kecuali ada perubahan kode baru. Lanjutkan dari langkah setelah gerbang sampai catatan akhir ✓.`,
+    }).catch((e) => console.error(`lanjut ${key} gagal: ${(e as Error).message}`))
+  }, 20_000)
+}
