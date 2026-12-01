@@ -52,7 +52,9 @@ export function promptFase(
   const tanya = `Berhenti dan tanya (bun run kerja tanya) bila ada keputusan milik Tams.`
   // Langkah mekanis yang dulu dikerjakan chat (izin fase sudah mencakupnya).
   const mekanis = `Commit di worktree dengan "git -C ${wt} add …" dan "git -C ${wt} commit -m …", lalu "kerja catat ${key} --commit <sha>" (format 2: "kerja lakukan --commit"). Migrasi baru: "bun run kerja migrasi ${key}". Data uji: tulis skrip API di kerja/${key}/ (jalankan "bun kerja/${key}/<skrip>.ts") atau query "psql" ke DB slot; jelaskan datanya di "kerja temuan --jenis data-uji". Dependensi hilang: "bun install --cwd ${wt}/<Backend|Frontend>".`
-  const kerja = `implementasi di worktree, "bun run kerja gerbang ${key} fokus" (tanpa unit test; tes penuh hanya di gerbang ci sebelum MR), verifikasi tiap kriteria ("kerja cek"), "kerja kesehatan" lalu potret sesudah, catat pekerjaan (format 2: kerja lakukan --commit, lalu kerja hasil; format lama: isi "Yang dikerjakan"). ${mekanis} Selesai bila "bun run kerja catatan ${key} akhir" ✓.`
+  // Skenario per tiket (Tams 2026-12-01): belokan dari alur lurus grupnya, hanya bila terlihat di layar.
+  const skenario = `Skenario: bila perubahan tiket terlihat di layar dan grupnya sudah punya alur lurus (mis. scenarios/spk-manual/spk-manual-lurus.json), tulis belokan atau langkah tambahan (docs/MENULIS-SKENARIO.md, docs/SKEMA-SKENARIO.md) dengan "tiket": ["${key}"]; persiapan data lewat aksi pustaka/capai dari skrip data uji, bukan ditulis ulang. "bun run check:scenarios" lalu putar headless di slot tiket ("bun run scenario <slug> --slot <n>"); paling banyak 2 putaran perbaikan, bila masih gagal catat "kerja temuan --jenis risiko" dan lanjut. Lalu "kerja catat ${key} --skenario <slug>". Tanpa perubahan layar (spike, query/laporan saja): lewati.`
+  const kerja = `implementasi di worktree, "bun run kerja gerbang ${key} fokus" (tanpa unit test; tes penuh hanya di gerbang ci sebelum MR), verifikasi tiap kriteria ("kerja cek"), "kerja kesehatan" lalu potret sesudah, catat pekerjaan (format 2: kerja lakukan --commit, lalu kerja hasil; format lama: isi "Yang dikerjakan"). ${mekanis} ${skenario} Selesai bila "bun run kerja catatan ${key} akhir" ✓.`
   switch (fase) {
     case 'pahami':
       return `/kerjakan ${key} — fase PAHAMI saja: telusuri kode dan data, tulis Brief sesuai format kerja (format 2: kerja masalah/temuan/lakukan --rencana; format lama: catatan.md Masalah & penyebab, Rencana), kriteria lewat "kerja cek ${key} belum", pertanyaan lewat "kerja tanya", lalu potret sebelum. Jangan mengubah kode v2. Selesai bila "bun run kerja catatan ${key} brief" ✓. ${umum} ${tanya}`
@@ -124,10 +126,15 @@ export function izinFase(fase: FaseSesi, worktree: string): { izin: string[]; la
     `Bash(cd ${abs}*)`,
     // Commit hanya di worktree slot tiket (bukan repo scenario-runner).
     ...['add', 'commit', 'restore', 'stash', 'checkout --'].flatMap(git),
-    // Data uji: skrip di kerja/<KEY>/ dan skenario lokal.
+    // Data uji: skrip di kerja/<KEY>/ dan skenario lokal (belokan per tiket + aksi pustaka).
     'Bash(bun kerja/*)',
     'Bash(bun ./kerja/*)',
     'Bash(bun run scenario *)',
+    'Bash(bun run check:scenarios*)',
+    'Edit(./scenarios/**)',
+    'Write(./scenarios/**)',
+    'Edit(./src/pustaka/**)',
+    'Write(./src/pustaka/**)',
   ]
   if (fase === 'serahkan')
     return {
