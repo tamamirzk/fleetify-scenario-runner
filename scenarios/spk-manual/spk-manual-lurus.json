@@ -28,14 +28,19 @@
   "setelan": [],
   "prasyarat": [
     "Tenant MBL punya program PB HD465 Dump Truck dengan paket PB-10K dan unit yang terdaftar",
-    "Gudang Site Alpha punya stok Oli Mesin 15W-40 (batch tersedia) minimal 40 per jalan"
+    "Gudang Site Alpha: bila batch Oli Mesin 15W-40 tersedia kurang dari 40, siapkan menerima satu batch baru 40 liter lewat Penerimaan Barang langsung (di belakang layar)"
   ],
   "catatan": [
     "Order dibuat dari jadwal lewat API (di belakang layar); penyusunan penawaran, MR, dan dokumentasi tampil di layar.",
     "Catatan dan foto baris Ganti oli dan Oli Mesin diisi lewat API sebagai draf; baris Fuel Filter (beli lokal), tanggal, dan pengajuan dikerjakan di layar.",
     "Gerbang persetujuan Dokumentasi SPK Manual belum punya penyetuju terkonfigurasi di tenant uji: pengajuan langsung lolos (Disetujui) tanpa keputusan manual. Keputusan di gerbang itu belum bisa ditonton sampai penyetuju dikonfigurasi."
   ],
-  "siapkan": [],
+  "siapkan": [
+    {
+      "siapkan": "spk-manual-isi-oli",
+      "simpan": "stok_oli"
+    }
+  ],
   "langkah": [
     {
       "id": "buat-order",

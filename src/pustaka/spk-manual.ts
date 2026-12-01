@@ -22,6 +22,13 @@ export const spkManualOrder = api({
       paket: z.string().default('PB-10K'),
       bengkel: z.string().default('Workshop Site Alpha'),
       gudang: z.string().default('WH-ALPHA'),
+      oli: z
+        .object({ id, nama: z.string() })
+        .passthrough()
+        .optional()
+        .describe(
+          'barang oli segar (aksi `spk-manual-oli`) yang menggantikan Oli Mesin katalog, jumlah tetap',
+        ),
     })
     .strict(),
   urai: () => 'Buat Order SPK Manual PB dari jadwal (di belakang layar)',
@@ -48,8 +55,8 @@ export const spkManualOrder = api({
       l.item_kind === 'PART'
         ? {
             item_kind: 'PART',
-            part_id: l.part_id,
-            item_name: l.part_name,
+            part_id: a.oli && /Oli Mesin/i.test(String(l.part_name)) ? a.oli.id : l.part_id,
+            item_name: a.oli && /Oli Mesin/i.test(String(l.part_name)) ? a.oli.nama : l.part_name,
             quantity: l.quantity,
             unit_price_rupiah: '0',
             material_source: 'COMPANY_STOCK',
@@ -793,5 +800,75 @@ export const spkManualBatal = api({
       'batalkan Order',
     )
     ctx.log(`Order ${o.order_number} dibatalkan`)
+  },
+})
+
+export const spkManualIsiOli = api({
+  ringkasan:
+    'Pastikan Oli Mesin 15W-40 di gudang punya batch tersedia minimal 40: bila kurang, terima barang langsung (non-PO) satu batch baru 40 liter lewat Penerimaan Barang. Layar yang ditonton tidak berubah.',
+  hasil: '{ tersedia, ditambah }',
+  argumen: z
+    .object({
+      sebagai: persona.default('mbl.storekeeper'),
+      gudang: z.string().default('WH-ALPHA'),
+      barang: z.string().default('Oli Mesin 15W-40'),
+      minimal: z.number().default(40),
+    })
+    .strict(),
+  urai: () => 'Pastikan stok Oli Mesin cukup (di belakang layar)',
+  async jalankan(ctx, a) {
+    const rc = await ctx.as(a.sebagai)
+    const wh = await ctx.kit.findWarehouse(rc, a.gudang)
+    const items = ctx.lib.rows(
+      ctx.ok(
+        await ctx.api.get(rc, `/inventory/items?search=${encodeURIComponent(a.barang)}&limit=20`),
+        'cari barang',
+      ),
+    )
+    const item = items.find((x) => x.name === a.barang)
+    if (!item) throw new Error(`Barang ${a.barang} tidak ditemukan`)
+    const tersedia = async () =>
+      ctx.lib
+        .rows(
+          ctx.ok(
+            await ctx.api.get(rc, `/inventory/items/${item.id}/tracking?warehouse_id=${wh.id}`),
+            'stok pelacakan',
+          ),
+        )
+        .filter((e) => e.status === 'AVAILABLE')
+        .reduce((n, e) => n + Number(e.quantity), 0)
+    const ada = await tersedia()
+    if (ada >= a.minimal) return { tersedia: ada, ditambah: 0 }
+    const sup = ctx.lib.rows(
+      ctx.ok(await ctx.api.get(rc, '/master-data/vendors?per_page=20'), 'pemasok'),
+    )
+    const supplier = sup.find((v) => (v.roles ?? []).includes('SUPPLIER'))
+    if (!supplier) throw new Error('Tak ada pemasok untuk penerimaan barang')
+    const gr = ctx.ok(
+      await ctx.api.send(rc, 'POST', '/inventory/goods-receipts', {
+        source_type: 'DIRECT_INBOUND',
+        warehouse_id: wh.id,
+        supplier_id: supplier.id,
+        receiver_name: 'Wati Penjaga Gudang',
+        received_at: new Date().toISOString(),
+        note: 'Isi ulang oli untuk skenario SPK Manual',
+        lines: [
+          {
+            part_id: item.id,
+            quantity: 40,
+            unit_cost_rupiah: '55250',
+            tracking: [{ code: `LOT-SPK-${ctx.stempel}`, quantity: 40 }],
+          },
+        ],
+      }),
+      'buat penerimaan barang',
+    )
+    ctx.ok(
+      await ctx.api.send(rc, 'POST', `/inventory/goods-receipts/${gr.id}/post`, {}),
+      'posting penerimaan',
+    )
+    const baru = await tersedia()
+    ctx.log(`Oli Mesin tersedia ${ada} -> ${baru}`)
+    return { tersedia: baru, ditambah: 40 }
   },
 })

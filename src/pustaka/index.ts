@@ -62,6 +62,7 @@ export const PUSTAKA: Record<string, AksiPustaka> = {
   'spk-manual-tiket': spkManual.spkManualTiket,
   'spk-manual-order-tiket': spkManual.spkManualOrderTiket,
   'spk-manual-unit': spkManual.spkManualUnit,
+  'spk-manual-isi-oli': spkManual.spkManualIsiOli,
   'spk-manual-batal': spkManual.spkManualBatal,
   'spk-manual-biaya': spkManual.spkManualBiaya,
   'spk-manual-pagar': spkManual.spkManualPagar,

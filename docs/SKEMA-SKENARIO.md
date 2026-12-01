@@ -630,6 +630,7 @@ Buat Order SPK Manual Perawatan Berkala dari jadwal (paket PB-10K) di bengkel in
 | `paket` | string |  | bawaan `"PB-10K"` |
 | `bengkel` | string |  | bawaan `"Workshop Site Alpha"` |
 | `gudang` | string |  | bawaan `"WH-ALPHA"` |
+| `oli` | objek |  | barang oli segar (aksi `spk-manual-oli`) yang menggantikan Oli Mesin katalog, jumlah tetap |
 
 Hasil (untuk `simpan`): `{ order_id, offer_id, offer_nomor, order_nomor, unit, unit_id, gudang_id, posisi }`
 
@@ -710,6 +711,19 @@ Baca status unit lewat API dan gagal bila tidak sama dengan yang diharapkan (mis
 | `harus` | `ACTIVE` \| `BREAKDOWN` \| `MAINTENANCE` |  |  |
 
 Hasil (untuk `simpan`): `{ status, unit }`
+
+### `spk-manual-isi-oli` (`api` / `siapkan`)
+
+Pastikan Oli Mesin 15W-40 di gudang punya batch tersedia minimal 40: bila kurang, terima barang langsung (non-PO) satu batch baru 40 liter lewat Penerimaan Barang. Layar yang ditonton tidak berubah.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.storekeeper"` |
+| `gudang` | string |  | bawaan `"WH-ALPHA"` |
+| `barang` | string |  | bawaan `"Oli Mesin 15W-40"` |
+| `minimal` | number |  | bawaan `40` |
+
+Hasil (untuk `simpan`): `{ tersedia, ditambah }`
 
 ### `spk-manual-batal` (`api` / `siapkan`)
 
