@@ -118,7 +118,7 @@ bun run kerja tahap <KEY> diverifikasi "n lulus, m gagal"
    - Putar skenarionya headless sampai lulus dua kali berturut-turut.
    - Lalu jalankan `bun run kerja catat <KEY> --skenario <slug>`.
 3. Catatan serah-terima untuk tim staging (deploy dan cek staging **bukan** tugas Tams; tugasnya berhenti di merge ke development): `bun run kerja staging <KEY> tambah "…"` per butir (migrasi, `rls.sql`, `sync-rbac`, uji di staging). Butir ini masuk deskripsi MR.
-   Lalu panen ke docs-site: `bun run kerja panen <KEY> --tulis` (check-v2 harus lulus; jangan commit fleetify-ops).
+   Panen ke docs-site **ditunda** (Tams 2026-12-01: fokus menyelesaikan tiket dulu); jangan sentuh fleetify-ops.
 4. `bun run kerja catatan <KEY> akhir` harus `✓` (format 2: Hasil ditulis dan bukan "Sejauh ini"; kerja lama: (tak ada pertanyaan/minta ubah terbuka, tak ada bagian "Usulan…" atau teks "menunggu keputusan")), lalu `bun run kerja tahap <KEY> didokumentasikan "…"`. Tahap menolak maju bila gerbangnya belum lulus.
 
 ## 6. Qolab (terlihat tim — wajib konfirmasi)

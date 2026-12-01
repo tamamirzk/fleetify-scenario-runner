@@ -48,7 +48,7 @@ export function promptFase(
   o: { worktree: string; teks?: string },
 ): string {
   const wt = o.worktree
-  const umum = `Worktree v2: ${wt}. Jangan push dan jangan menulis ke Qolab: keduanya lewat tombol panel. Jalankan semua perintah di foreground (termasuk gerbang, tunggu sampai selesai); jangan pakai run_in_background atau menunggu notifikasi tugas latar, karena sesi latar berakhir begitu giliranmu selesai.`
+  const umum = `Worktree v2: ${wt}. Jangan menyentuh fleetify-ops/docs-site (panen ditunda). Jangan push dan jangan menulis ke Qolab: keduanya lewat tombol panel. Jalankan semua perintah di foreground (termasuk gerbang, tunggu sampai selesai); jangan pakai run_in_background atau menunggu notifikasi tugas latar, karena sesi latar berakhir begitu giliranmu selesai.`
   const tanya = `Berhenti dan tanya (bun run kerja tanya) bila ada keputusan milik Tams.`
   // Langkah mekanis yang dulu dikerjakan chat (izin fase sudah mencakupnya).
   const mekanis = `Commit di worktree dengan "git -C ${wt} add …" dan "git -C ${wt} commit -m …", lalu "kerja catat ${key} --commit <sha>" (format 2: "kerja lakukan --commit"). Migrasi baru: "bun run kerja migrasi ${key}". Data uji: tulis skrip API di kerja/${key}/ (jalankan "bun kerja/${key}/<skrip>.ts") atau query "psql" ke DB slot; jelaskan datanya di "kerja temuan --jenis data-uji". Dependensi hilang: "bun install --cwd ${wt}/<Backend|Frontend>".`
@@ -63,7 +63,7 @@ export function promptFase(
     case 'otomatis':
       return `/kerjakan ${key} — fase OTOMATIS (Pahami + Kerjakan tanpa menunggu ◆A): (1) Pahami: telusuri kode dan data, tulis Brief (format 2: kerja masalah/temuan/lakukan --rencana), kriteria lewat "kerja cek ${key} belum", potret sebelum; "bun run kerja catatan ${key} brief" harus ✓. (2) Jangan berhenti untuk bertanya: setiap keputusan yang biasanya milik Tams diambil sendiri dengan "kerja putuskan ${key} '…' --oleh ai --alasan '…'" (pilih usulan paling aman dan sesuai tiket); Tams meninjau semuanya di ◆B. Prasyarat yang masih draft/"Perlu Klarifikasi": tulis asumsi sebagai keputusan AI dan temuan --jenis risiko. (3) Kerjakan: ${kerja} Berhenti hanya bila benar-benar terblokir (mis. prasyarat kode belum ada di branch). ${umum}`
     case 'serahkan':
-      return `/kerjakan ${key} — fase SERAHKAN: merge origin/development ke branch kerja ("git -C ${wt} fetch" lalu "git -C ${wt} merge"), "bun run kerja gerbang ${key} ci" sampai ✓ atau !, tambah catatan serah-terima untuk tim staging ("kerja staging ${key} tambah": migrasi, rls.sql, sync-rbac, uji di staging), lalu panen dokumentasi ke docs-site ("bun run kerja panen ${key} --tulis"; check-v2 harus lulus, jangan commit fleetify-ops). Jangan push. ${umum} ${tanya}`
+      return `/kerjakan ${key} — fase SERAHKAN: merge origin/development ke branch kerja ("git -C ${wt} fetch" lalu "git -C ${wt} merge"), "bun run kerja gerbang ${key} ci" sampai ✓ atau !, tambah catatan serah-terima untuk tim staging ("kerja staging ${key} tambah": migrasi, rls.sql, sync-rbac, uji di staging). Jangan panen ke docs-site (fleetify-ops ditunda Tams). Jangan push. ${umum} ${tanya}`
     case 'lanjut':
       return `/kerjakan ${key} — lanjutkan dari keadaan di kerja.json. Arahan Tams: ${o.teks?.trim() || '(tanpa arahan tambahan)'}. ${mekanis} ${umum} ${tanya}`
   }
