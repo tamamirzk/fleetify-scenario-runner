@@ -617,7 +617,7 @@ export function tempatkanDiSlot(
     const reset = o.resetDb ?? n !== SLOT_CHAT
     const db = reset ? 'DB slot di-reset dari template' : 'DB slot dipertahankan (tanpa reset)'
     // Mode integrasi: tiket di slot lain bercabang dari branch gabungan (prasyarat ikut).
-    const base = integ && n !== integ.diSlot && !k.branch ? integ.branch : undefined
+    const base = integ && n !== integ.diSlot ? integ.branch : undefined
     langkah = [
       `branch ${branch}${base ? ` dari ${base}` : ''}`,
       db,

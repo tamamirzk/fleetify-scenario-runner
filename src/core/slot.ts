@@ -276,6 +276,14 @@ export function siapkanSlotBaru(
       // Mode integrasi: basis = branch gabungan, sehingga prasyarat yang sudah terintegrasi ikut.
       git(s, 'switch', '-q', '--no-track', '-c', branch, o.base ?? 'origin/development')
   if (sw.kode !== 0) throw new Error(`git switch ${branch} gagal: ${sw.err}`)
+  // Branch lama + mode integrasi: susulkan basis agar prasyarat yang baru tergabung ikut.
+  if (ada && o.base) {
+    const m = git(s, 'merge', '--no-edit', '-q', o.base)
+    if (m.kode !== 0) {
+      git(s, 'merge', '--abort')
+      throw new Error(`Branch ${branch} konflik dengan ${o.base}: ${m.err || m.out}`)
+    }
+  }
   matikanSlot(s)
   if (o.resetDb ?? s.n !== SLOT_CHAT) resetDbSlot(s)
   // Template bisa tertinggal dari development: migrasi menyamakan DB dengan skema branch.
