@@ -1413,7 +1413,19 @@ export function integrasiOtomatis(key: string): ReturnType<typeof integrasikan> 
       { encoding: 'utf8' },
     )
     const sha = (r.stdout ?? '').split('\n').filter(Boolean)
-    if (!sha.length) return null
+    if (!sha.length) {
+      // Tiket tanpa kode (spike/analisis) yang sudah selesai: tak ada yang digabung; slotnya
+      // langsung dipakai antrean, review ◆B menyusul.
+      if (!periksaCatatanKerja(key, 'akhir').ok || k.sesi?.status === 'bekerja') return null
+      const n = k.slot
+      lepasSlotKerja(key)
+      const k3 = bacaKerja(key)
+      simpanKerja(
+        pindahTahap(k3, k3.tahap, `Selesai tanpa kode: slot ${n} dilepas, review ◆B menyusul`),
+      )
+      mulaiAntreanLatar(n, [key])
+      return { gabungan: g, langkah: [`tanpa kode; slot ${n} dilepas`] }
+    }
     simpanKerja(
       pindahTahap({ ...k, commit: sha }, k.tahap, `Commit dibaca dari branch: ${sha.join(', ')}`),
     )
