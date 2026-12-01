@@ -178,24 +178,33 @@ interface Tenant {
   companyId: string
   members: Body[]
 }
-let tenantCache: Tenant | null = null
+// Per server API dan slug tenant: satu skenario boleh memakai persona dari lebih dari satu tenant.
+const tenantCache = new Map<string, Tenant>()
 
-async function tenant(target: ApiTarget): Promise<Tenant> {
-  if (tenantCache) return tenantCache
-  const slug = config.tenantSlug
+/** Slug tenant sebuah persona: segmen sebelum titik pertama ("demo.client" → demo, "mbl.foreman.beta" → mbl). */
+export function slugPersona(who: string): string {
+  const slug = who.split('.')[0]
+  // Persona mbl.* mengikuti TENANT_SLUG (tenant uji bisa bernama lain); persona lain memakai awalannya.
+  return !slug || slug === 'mbl' ? config.tenantSlug : slug
+}
+
+async function tenant(target: ApiTarget, slug: string = config.tenantSlug): Promise<Tenant> {
+  const cached = tenantCache.get(`${config.apiUrl}|${slug}`)
+  if (cached) return cached
   const companies = await apiGet(target, `/platform/companies?search=${slug}&limit=50`)
   const company = rows(companies.body).find((c) => c.slug === slug)
   if (!company) throw new Error(`Tenant ${slug} tidak ditemukan (status ${companies.status})`)
   const members = await apiGet(target, `/platform/companies/${company.id}/members?limit=200`)
-  tenantCache = { companyId: company.id, members: rows(members.body) }
-  return tenantCache
+  const t = { companyId: company.id, members: rows(members.body) }
+  tenantCache.set(`${config.apiUrl}|${slug}`, t)
+  return t
 }
 
 const memberEmail = (m: Body): string => m.email ?? m.user?.email ?? ''
 
 function findMember(t: Tenant, who: PersonaId) {
   const member = t.members.find((m) => memberEmail(m).startsWith(`${who}@`))
-  if (!member) throw new Error(`Persona ${who} tidak ada di anggota tenant ${config.tenantSlug}`)
+  if (!member) throw new Error(`Persona ${who} tidak ada di anggota tenant ${slugPersona(who)}`)
   return {
     userId: String(member.user_id ?? member.user?.id ?? member.id),
     email: memberEmail(member),
@@ -207,14 +216,14 @@ export async function personaUserId(who: PersonaId): Promise<string> {
   await ensureOwner()
   const rc = await request.newContext({ storageState: ownerState() })
   try {
-    return findMember(await tenant(rc), who).userId
+    return findMember(await tenant(rc, slugPersona(who)), who).userId
   } finally {
     await rc.dispose()
   }
 }
 
 async function impersonate(target: ApiTarget, who: PersonaId) {
-  const t = await tenant(target)
+  const t = await tenant(target, slugPersona(who))
   const { userId, email } = findMember(t, who)
   const res = await apiSend(
     target,
@@ -235,9 +244,9 @@ export async function apiOwner(): Promise<APIRequestContext> {
   return request.newContext({ storageState: ownerState() })
 }
 
-/** Id perusahaan tenant skenario (dari slug di config). */
-export async function tenantCompanyId(target: ApiTarget): Promise<string> {
-  return (await tenant(target)).companyId
+/** Id perusahaan tenant skenario (bawaan: slug di config; atau slug tenant lain, mis. bengkel "demo"). */
+export async function tenantCompanyId(target: ApiTarget, slug?: string): Promise<string> {
+  return (await tenant(target, slug)).companyId
 }
 
 /** Sesi API persona lain tanpa jendela. Tutup dengan `.dispose()`. */
@@ -265,6 +274,12 @@ export async function asPersona(
   await ctx.addInitScript(() => {
     localStorage.setItem('fleetify_lang', 'id')
     localStorage.setItem('fleetify_setup_done', '1')
+    // Callout "Butuh bantuan?" asisten melayang menutupi tombol aksi di pojok kanan bawah.
+    try {
+      sessionStorage.setItem('fleetify_assistant_callout_dismissed', '1')
+    } catch {
+      // Penyimpanan sesi tidak tersedia (mis. halaman kosong): tidak masalah.
+    }
   })
   if (trace) await ctx.tracing.start({ screenshots: true, snapshots: true })
   const page = await ctx.newPage()

@@ -26,6 +26,8 @@ Grup mengikuti tiga perjalanan di Manajemen Workflow v2, ditambah segmen pengada
 | `pengadaan` | Pengadaan & Gudang | MR → serah kurang → PR → PO → GR → MR lanjutan → serah lengkap |
 | `terjadwal` | Perbaikan Terjadwal | Jadwal → Order PB → WO → material → selesai → riwayat unit |
 | `ban` | Perbaikan Ban | Tiket ban → pemeriksaan → ganti ban lewat WO → ban lama ke Tahan → gudang |
+| `spk-manual` | SPK Manual | Order dari jadwal di bengkel internal → penawaran → MR → dokumentasi manual |
+| `bengkel-terhubung` | Bengkel Terhubung | **Lintas tenant**: Order klien → kiriman ke bengkel terhubung → penawaran bengkel → persetujuan klien → WO bengkel → progres baca-saja di klien → verifikasi klien → selesai |
 | `approval` | Approval & Hak Akses | Tanpa alur lurus: mekanisme lintas grup |
 | `lingkungan` | Lingkungan | Persiapan lingkungan |
 
@@ -78,7 +80,7 @@ Field yang tidak tercantum ditolak (salah ketik ketahuan).
 | `slug` | ya | Sama dengan nama berkas |
 | `judul` | ya | Judul singkat |
 | `tujuan` | ya | Satu kalimat "Membuktikan …" (min. 20 huruf) |
-| `modul` | ya | Grup: `insidentil`, `pengadaan`, `terjadwal`, `ban`, `approval`, `lingkungan`; sama dengan nama folder (lihat [Grup dan alur](#grup-dan-alur)) |
+| `modul` | ya | Grup: `insidentil`, `pengadaan`, `terjadwal`, `ban`, `spk-manual`, `bengkel-terhubung`, `approval`, `lingkungan`; sama dengan nama folder (lihat [Grup dan alur](#grup-dan-alur)) |
 | `tiket` | ya | `["FMS-63"]`, boleh kosong. Tampil sebagai chip Plane bertautan `TICKET_URL` + kunci (tanpa sinkron) |
 | `pemilik` | | Nama pemilik skenario (filter Pemilik di panel) |
 | `status` | | `draf` atau `siap` (bawaan). Status `Ada kegagalan` dihitung dari jalan terakhir |
@@ -96,7 +98,9 @@ Field yang tidak tercantum ditolak (salah ketik ketahuan).
 | `pemeriksaan` | | `{ "nonaktif": ["approval-yatim"], "alasan": "…" }`: mematikan invarian DB tertentu untuk skenario ini (id dari [PEMERIKSAAN.md](PEMERIKSAAN.md)); `alasan` wajib (min. 20 huruf) |
 | `pemeriksaanUi` | | `{ "nonaktif": ["radius-menyimpang"], "abaikanHalaman": ["/tires/used"], "alasan": "…" }`: mematikan aturan Pemeriksaan UI (statis `check:design` atau DOM) dan/atau melewati halaman (awalan pathname) untuk skenario ini ([PEMERIKSAAN.md](PEMERIKSAAN.md), bagian UI); `alasan` wajib (min. 20 huruf) bila ada yang diisi |
 
-Persona yang dikenal: `mbl.superintendent` (Bagus), `mbl.plant-superintendent` (Andi), `mbl.planner` (Putri), `mbl.foreman` (Fajar), `mbl.foreman.beta` (Bima), `mbl.supervisor` (Surya), `mbl.mechanic` (Made), `mbl.storekeeper` (Wati), `mbl.purchasing` (Purnomo), `mbl.dispatcher` (Dedi), `mbl.mcr` (Mira), `mbl.driver` (Doni). Sumber: `src/core/personas.ts`.
+Persona yang dikenal: `mbl.superintendent` (Bagus), `mbl.plant-superintendent` (Andi), `mbl.planner` (Putri), `mbl.foreman` (Fajar), `mbl.foreman.beta` (Bima), `mbl.supervisor` (Surya), `mbl.mechanic` (Made), `mbl.storekeeper` (Wati), `mbl.purchasing` (Purnomo), `mbl.dispatcher` (Dedi), `mbl.mcr` (Mira), `mbl.driver` (Doni); tenant bengkel Demo: `demo.client` (Demo Client, admin bengkel), `demo.engineer` (Sari), `demo.mechanic` (Budi). Sumber: `src/core/personas.ts`.
+
+**Persona dua tenant.** Awalan persona = slug tenant, jadi satu skenario boleh memakai persona lebih dari satu tenant (skenario lintas tenant, mis. grup `bengkel-terhubung`): `mbl.*` mengikuti `TENANT_SLUG` (bawaan `mbl`, klien), sedangkan `demo.client` (Owner, nama tampil "Demo Client"), `demo.engineer` (Sari) dan `demo.mechanic` (Budi, peran Technician tanpa akses halaman WO) adalah anggota tenant bengkel `demo` (Demo Fleet Co.). Login dan impersonasi dilakukan per tenant dengan sesi admin yang sama (`slugPersona` di `src/core/lib.ts`); daftar anggota tiap tenant disimpan per server API. Pagar "satu tenant = satu pemutar" tetap memakai kunci tenant utama (`TENANT_SLUG`), dan setiap skenario lintas tenant memakai persona tenant utama, jadi tidak ada dua jalan di slot yang sama bersamaan.
 
 **Persona berponsel.** Doni (`mbl.driver`) dan Made (`mbl.mechanic`) bekerja dari ponsel: begitu jendela berganti ke persona ini, viewport berubah ke 390×844 (CSS px, tidak ikut skala Tampilan), lalu kembali ke ukuran laptop saat berganti ke persona lain. Selector untuk langkah mereka harus berlaku di tata letak ponsel. Daftarnya `PERSONA_PONSEL` di `src/core/personas.ts`.
 
@@ -465,6 +469,7 @@ Mekanik membuka WO, menekan Mulai bila perlu, mengisi catatan pengerjaan item (d
 | `item` | string | ya | nama barang di WO |
 | `catatan` | string | ya |  |
 | `foto` | string |  | nama foto contoh; tanpa ini tidak menambah foto |
+| `tombol` | string |  | pola (regex) nama tombol penyelesaian item; bawaan Selesai / Perbarui dokumentasi, "^Selesaikan jasa$" untuk baris Jasa |
 | `catatanLamaWajib` | boolean |  | catat di hasil langkah bila catatan awal kosong; bawaan `false` |
 
 Hasil (untuk `simpan`): `{ catatanAwal } isi catatan sebelum diubah (kosong bila belum ada)`
@@ -781,6 +786,169 @@ Baca status tiket lewat API dan gagal bila tidak sama dengan yang diharapkan (mi
 | `harus` | string |  |  |
 
 Hasil (untuk `simpan`): `{ status, nomor }`
+
+### `bengkel-hubungkan` (`api` / `siapkan`)
+
+Siapkan hubungan klien (MBL) dengan bengkel (Demo) lewat API Backoffice (idempoten): modul Bengkel Eksternal aktif di dua perusahaan dan Demo terdaftar sebagai vendor MBL. Gagal bila bengkel belum berstatus Terhubung.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `bengkel` | string |  | bawaan `"Demo Fleet Co."` |
+
+Hasil (untuk `simpan`): `{ bengkel_id, bengkel }`
+
+### `bengkel-tiket` (`api` / `siapkan`)
+
+Buat unit baru (jenis DT-014) di tenant klien, laporkan tiketnya, lalu setujui (di belakang layar), siap dijadikan Order untuk bengkel terhubung.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.mcr"` |
+| `penyetuju` | persona |  | bawaan `"mbl.dispatcher"` |
+| `judul` | string | ya |  |
+| `deskripsi` | string |  | bawaan `"Disiapkan Scenario Runner untuk skenario bengkel."` |
+| `unit` | string |  | nomor lambung unit yang sudah ada; kosong = buat unit baru SVM-<stempel> |
+
+Hasil (untuk `simpan`): `{ tiket_id, tiket_nomor, unit, unit_id }`
+
+### `bengkel-terima` (`api` / `siapkan`)
+
+PENGECUALIAN DB (pengganti intake sisi bengkel yang belum ada di v2): buat Order di tenant bengkel yang ditautkan ke Order klien, balas kiriman dengan Diterima, dan antar event. Butuh folder Backend slot. **Wajib `pengecualian` db-lewat-api.**
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `order` | string | ya | id Order klien |
+| `bengkel` | string |  | bawaan `"Demo Fleet Co."` |
+
+Hasil (untuk `simpan`): `{ bengkel_order_id, bengkel_order_nomor }`
+
+### `bengkel-antar` (`api` / `siapkan`)
+
+PENGECUALIAN DB (pengganti worker yang tidak menyala di slot): antar semua event lintas tenant yang tertunda dan, dengan `sapu`, sapu status serta progres WO bengkel eksternal ke penawaran klien. Butuh folder Backend slot. **Wajib `pengecualian` db-lewat-api.**
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sapu` | boolean |  | bawaan `false` |
+
+Hasil (untuk `simpan`): `{ diproses, tertahan }`
+
+### `bengkel-penawaran` (`api` / `siapkan`)
+
+Bengkel menyusun draf penawaran kelas Klien (baris Jasa) untuk Order bengkel; dengan `kirim` langsung dikirim ke klien (pra-cek deposit bengkel berlaku).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"demo.client"` |
+| `order` | string | ya | id Order bengkel |
+| `baris` | objek[] | ya |  |
+| `catatan` | string |  | bawaan `"Penawaran bengkel untuk klien"` |
+| `kirim` | boolean |  | bawaan `false` |
+
+Hasil (untuk `simpan`): `{ id, nomor, status, total }`
+
+### `bengkel-proyeksi` (`api` / `siapkan`)
+
+Baca penawaran bengkel di Order klien (salinan baca-saja). Dengan `harusStatus`/`harusWo`/`bisaVerifikasi` gagal bila belum sesuai; `tunggu` mengulang sampai sesuai (maks ± 30 dtk).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.superintendent"` |
+| `order` | string | ya | id Order klien |
+| `harusStatus` | string |  | status penawaran, mis. SUBMITTED / APPROVED |
+| `harusWo` | boolean |  | nomor WO bengkel sudah sampai |
+| `harusStatusWo` | string |  | status WO bengkel yang diproyeksikan |
+| `harusProgres` | boolean |  | progres per item sudah sampai |
+| `bisaVerifikasi` | boolean |  |  |
+| `sapu` | boolean |  | sapu + antar event sebelum membaca; bawaan `false` |
+
+Hasil (untuk `simpan`): `{ id, status, wo, spk, status_wo, bisa_verifikasi, progres_item }`
+
+### `bengkel-wo` (`api` / `siapkan`)
+
+Baca WO bengkel yang terbit dari penawaran yang disetujui klien (milik Order bengkel); mengulang sebentar bila event belum diantar.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"demo.client"` |
+| `order` | string | ya | id Order bengkel |
+| `harusStatus` | string |  | status WO yang diharapkan, mis. COMPLETED |
+
+Hasil (untuk `simpan`): `{ id, nomor, spk, status, billing }`
+
+### `bengkel-order` (`api` / `siapkan`)
+
+Klien membuat Order dari tiket dan memilih bengkel terhubung lewat API (setara dialog Buat Order); kiriman ke bengkel terbit otomatis. Untuk membawa data ke awal langkah (`capai`).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.planner"` |
+| `tiket` | string | ya | id tiket yang sudah disetujui |
+| `bengkel` | string |  | bawaan `"Demo Fleet Co."` |
+
+Hasil (untuk `simpan`): `{ id, nomor }`
+
+### `bengkel-keputusan` (`api` / `siapkan`)
+
+Klien memutuskan penawaran bengkel di Order klien lewat API: `terima`, atau `tolak` dengan catatan wajib (setara tombol Terima / Tolak).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.superintendent"` |
+| `order` | string | ya | id Order klien |
+| `keputusan` | `terima` \| `tolak` | ya |  |
+| `catatan` | string |  |  |
+
+Hasil (untuk `simpan`): `{ id, status }`
+
+### `bengkel-kerja` (`api` / `siapkan`)
+
+Bengkel mengerjakan WO lewat API (setara layar WO): buka sesi untuk mekanik, mulai, dokumentasikan semua item (catatan + satu foto), dan bila `akhiri` akhiri sesi dengan catatan serah terima.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"demo.client"` |
+| `mekanik` | persona |  | bawaan `"demo.mechanic"` |
+| `wo` | string | ya |  |
+| `akhiri` | boolean |  | bawaan `false` |
+
+Hasil (untuk `simpan`): `{ status }`
+
+### `bengkel-verifikasi` (`api` / `siapkan`)
+
+Klien memverifikasi hasil pekerjaan bengkel di penawaran proyeksi lewat API, atau menolaknya dengan catatan wajib (`tolak`).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.superintendent"` |
+| `order` | string | ya | id Order klien |
+| `tolak` | string |  | catatan penolakan; kosong = verifikasi |
+
+Hasil (untuk `simpan`): `{ status }`
+
+### `bengkel-batal` (`api` / `siapkan`)
+
+Klien membatalkan Order eksternal lewat API (aturan server FMS-253). Dengan `harusDitolak` aksi justru wajib ditolak server dan pesan galatnya dikembalikan; tanpa itu pembatalan wajib berhasil.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.superintendent"` |
+| `order` | string | ya | id Order klien |
+| `alasan` | string |  | bawaan `"Dibatalkan oleh skenario"` |
+| `harusDitolak` | boolean |  | bawaan `false` |
+| `pesanHarusMemuat` | string |  | potongan pesan galat yang diharapkan |
+| `tarikPenawaran` | boolean |  | batalkan dulu penawaran klien sendiri yang masih berjalan (mis. Order PB); bawaan `false` |
+
+Hasil (untuk `simpan`): `{ status, pesan }`
+
+### `bengkel-titik-pb` (`api` / `siapkan`)
+
+Cari satu titik jadwal Perawatan Berkala milik klien yang belum punya Order (prioritas Terlambat) dan kembalikan kunci rutenya, supaya halaman Buat Order Perawatan Berkala bisa dibuka langsung.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.planner"` |
+
+Hasil (untuk `simpan`): `{ due_key, unit, paket, status }`
 
 ### `tiket` (`api` / `siapkan`)
 

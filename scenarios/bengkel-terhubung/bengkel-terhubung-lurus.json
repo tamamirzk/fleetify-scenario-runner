@@ -1,0 +1,1261 @@
+{
+  "slug": "bengkel-terhubung-lurus",
+  "judul": "Order dikirim ke bengkel terhubung sampai diverifikasi klien",
+  "tujuan": "Membuktikan jalur bahagia Bengkel Terhubung lintas tenant: klien (MBL) mengirim Order ke bengkel terhubung (Demo), bengkel mengirim penawaran, klien menyetujui, bengkel mengerjakan dan progresnya tampil baca-saja di klien, lalu klien memverifikasi dan Order tertutup.",
+  "modul": "bengkel-terhubung",
+  "alur": {
+    "jenis": "lurus"
+  },
+  "tiket": [
+    "FMS-244",
+    "FMS-245",
+    "FMS-246",
+    "FMS-247",
+    "FMS-248",
+    "FMS-249",
+    "FMS-250",
+    "FMS-251",
+    "FMS-252"
+  ],
+  "estimasi": "12 menit",
+  "persona": [
+    {
+      "siapa": "mbl.mcr",
+      "peran": "melaporkan tiket (lewat API)"
+    },
+    {
+      "siapa": "mbl.dispatcher",
+      "peran": "menyetujui tiket (lewat API)"
+    },
+    {
+      "siapa": "mbl.planner",
+      "peran": "klien: membuat Order dari tiket, memilih bengkel terhubung"
+    },
+    {
+      "siapa": "mbl.superintendent",
+      "peran": "klien: menerima penawaran bengkel, melihat progres, memverifikasi hasil"
+    },
+    {
+      "siapa": "demo.client",
+      "peran": "admin bengkel terhubung: mengirim penawaran, membuka sesi, mendokumentasikan, menyelesaikan WO"
+    },
+    {
+      "siapa": "demo.mechanic",
+      "peran": "mekanik bengkel yang ditugaskan di sesi (lewat layar admin bengkel)"
+    }
+  ],
+  "data": [
+    "Satu unit baru SVM-<stempel> di MBL (klien) dengan tiketnya yang sudah disetujui",
+    "Satu Order bengkel di Demo yang ditautkan ke Order klien, penawaran Rp 1.500.000, WO dan sesi bengkel"
+  ],
+  "setelan": [
+    "Modul Bengkel Eksternal diaktifkan di MBL dan Demo; Demo didaftarkan sebagai vendor MBL (bengkel Terhubung)"
+  ],
+  "setelanMenetap": "Hubungan klien MBL dengan bengkel Demo disiapkan secara idempoten dan sengaja dibiarkan: ia prasyarat tetap semua skenario Bengkel Terhubung, bukan setelan yang diuji.",
+  "prasyarat": [
+    "Server slot menyala dengan Backend yang memuat FMS-241..254 dan folder Backend terbaca (V2_BACKEND_DIR dari --slot)",
+    "Tenant demo punya persona demo.client dan demo.mechanic; tenant MBL punya persona biasa"
+  ],
+  "catatan": [
+    "Intake Order di sisi bengkel belum ada di v2: Order bengkel (ditautkan ke Order klien) dibuat skrip Backend dan kiriman dijawab Diterima oleh skrip (aksi bengkel-terima, di belakang layar).",
+    "Worker event lintas tenant tidak menyala di slot: event diantar dan status/progres disapu skrip yang sama (aksi bengkel-antar, di belakang layar). Di lingkungan dengan worker, penyapuan berjalan tiap menit.",
+    "Penawaran kelas Klien belum bisa dipilih dari layar (Buat penawaran menerbitkan kelas Internal): draf disiapkan lewat API; tombol Ajukan penawaran di layar bengkel berarti Kirim ke klien.",
+    "Order bengkel adalah salinan Order Demo lama: unit yang tampil di layar bengkel bukan unit klien (kendaraan bayangan belum ada).",
+    "Akun mekanik Demo (peran Technician) tidak punya akses halaman WO, jadi admin bengkel yang mencatat dokumentasi; mekanik hanya ditugaskan di sesi.",
+    "Peran Foreman MBL hanya punya izin verifikasi hasil tanpa izin membuka Order/penawaran, sehingga verifikasi diperagakan oleh Superintendent.",
+    "Temuan aplikasi (dicatat sebagai cek lunak): teks panel progres klien dan kolom tolak hasil tampil sebagai kunci i18n mentah; tombol Terbitkan Perintah Kerja tampil di penawaran bengkel di klien; layar tidak menyegarkan diri setelah Verifikasi hasil pekerjaan."
+  ],
+  "pengecualian": [
+    {
+      "aturan": "db-lewat-api",
+      "alasan": "Intake Order di sisi bengkel dan worker event lintas tenant belum ada di v2/slot; keduanya digantikan skrip Backend lewat aksi bengkel-terima dan bengkel-antar."
+    }
+  ],
+  "siapkan": [
+    {
+      "siapkan": "bengkel-hubungkan",
+      "simpan": "hub"
+    },
+    {
+      "siapkan": "bengkel-tiket",
+      "simpan": "tiket",
+      "judul": "Uji skenario {stempel}: rem unit berdecit"
+    }
+  ],
+  "langkah": [
+    {
+      "id": "kirim-order",
+      "judul": "Putri membuat Order dari tiket dan memilih bengkel terhubung",
+      "deskripsi": "Putri (Planner klien) menjadikan tiket yang sudah disetujui sebuah Order. Di pilihan Bengkel, Demo Fleet Co. bertanda Terhubung; begitu Order disimpan, permintaan terkirim otomatis ke bengkel dan tercatat di kartu Kiriman ke bengkel.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Order terbit; kartu Bengkel eksternal dan Kiriman ke bengkel menunjukkan Terkirim",
+      "capai": [],
+      "aksi": [
+        {
+          "buka": "/work-orders/complaints/{tiket.tiket_id}"
+        },
+        {
+          "banner": "Putri membuka tiket {tiket.tiket_nomor} dan menekan Buat Order",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "Buat Order"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Tiket yang dijadikan order"
+          },
+          "batas": 10000
+        },
+        {
+          "tahan": 1500
+        },
+        {
+          "pilih": {
+            "combobox": "/^Bengkel/",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          },
+          "opsi": "Demo Fleet Co."
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Terhubung",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          }
+        },
+        {
+          "banner": "Demo Fleet Co. bertanda Terhubung: bengkel vendor yang juga memakai Fleetify. Putri memilihnya lalu Simpan",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Simpan",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          }
+        },
+        {
+          "tungguUrl": "/\\/work-orders\\/orders\\/[0-9a-f-]{36}/",
+          "batas": 20000
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "simpan": "order_id",
+          "dariUrl": "/orders\\/([0-9a-f-]{36})/"
+        },
+        {
+          "api": "order",
+          "id": "{order_id}",
+          "simpan": "order"
+        },
+        {
+          "dokumen": {
+            "label": "Order klien",
+            "nomor": "{order.nomor}",
+            "url": "/work-orders/orders/{order.id}"
+          }
+        },
+        {
+          "tunggu": {
+            "teks": "Bengkel eksternal"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Terkirim"
+        },
+        {
+          "banner": "Order {order.nomor} terbit; kartu Kiriman ke bengkel menunjukkan Terkirim ke Demo Fleet Co.",
+          "tahan": 3000
+        }
+      ]
+    },
+    {
+      "id": "bengkel-menerima",
+      "judul": "Admin bengkel menerima permintaan klien di Order bengkel",
+      "deskripsi": "Di tenant bengkel, permintaan klien menjadi sebuah Order yang ditautkan ke Order klien. Intake ini belum ada di aplikasi, jadi dibuat skrip di belakang layar (sekaligus membalas kiriman Diterima); yang ditonton adalah Order di layar admin bengkel.",
+      "sebagai": "demo.client",
+      "diBelakangLayar": true,
+      "harusTerlihat": "Order bengkel dengan catatan Permintaan klien",
+      "capai": [
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket.tiket_id}",
+          "simpan": "order"
+        }
+      ],
+      "aksi": [
+        {
+          "banner": "Bengkel Demo menerima kiriman (di belakang layar): Order dibuat di tenant bengkel dan kiriman dibalas Diterima",
+          "tahan": 3500
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order.id}",
+          "simpan": "bk"
+        },
+        {
+          "dokumen": {
+            "label": "Order bengkel",
+            "nomor": "{bk.bengkel_order_nomor}",
+            "url": "/work-orders/orders/{bk.bengkel_order_id}"
+          }
+        },
+        {
+          "buka": "/work-orders/orders/{bk.bengkel_order_id}"
+        },
+        {
+          "pastikanTerlihat": "Permintaan klien: Order {order.nomor}"
+        },
+        {
+          "banner": "Admin bengkel membuka Order {bk.bengkel_order_nomor}: catatannya menunjuk ke Order klien {order.nomor}",
+          "tahan": 3000
+        }
+      ]
+    },
+    {
+      "id": "bengkel-kirim-penawaran",
+      "judul": "Admin bengkel menyusun penawaran kelas Klien dan mengirimnya",
+      "deskripsi": "Penawaran untuk klien berharga jual bengkel dan diputuskan klien, bukan approval bengkel. Drafnya (satu jasa Servis rem depan Rp 1.500.000) disiapkan di belakang layar karena kelas Klien belum bisa dipilih dari layar; admin bengkel membuka draf, menyimpan, lalu mengajukannya, yang berarti mengirim ke klien.",
+      "sebagai": "demo.client",
+      "harusTerlihat": "Penawaran Diajukan dan menunggu keputusan klien",
+      "capai": [
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket.tiket_id}",
+          "simpan": "order"
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order.id}",
+          "simpan": "bk"
+        }
+      ],
+      "aksi": [
+        {
+          "banner": "Admin bengkel menyiapkan draf penawaran untuk klien: satu jasa Servis rem depan Rp 1.500.000 (di belakang layar)",
+          "tahan": 3000
+        },
+        {
+          "api": "bengkel-penawaran",
+          "order": "{bk.bengkel_order_id}",
+          "baris": [
+            {
+              "nama": "Servis rem depan",
+              "harga": 1500000,
+              "jumlah": 1
+            }
+          ],
+          "simpan": "pnw"
+        },
+        {
+          "dokumen": {
+            "label": "Penawaran bengkel",
+            "nomor": "{pnw.nomor}",
+            "url": "/work-orders/offers/{pnw.id}"
+          }
+        },
+        {
+          "buka": "/work-orders/offers/{pnw.id}"
+        },
+        {
+          "tunggu": {
+            "tombol": "Simpan draf",
+            "persis": true
+          },
+          "batas": 20000
+        },
+        {
+          "banner": "Admin bengkel membuka draf {pnw.nomor}: jasa Servis rem depan dengan harga jual bengkel",
+          "tahan": 3500
+        },
+        {
+          "klik": {
+            "tombol": "Simpan draf",
+            "persis": true
+          }
+        },
+        {
+          "tahan": 2500
+        },
+        {
+          "banner": "Draf tersimpan. Admin bengkel mengajukan penawaran, artinya mengirimnya ke klien",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "/^(Ajukan penawaran|Submit)$/"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "/penawaran ini\\?/"
+          },
+          "batas": 10000
+        },
+        {
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "/^(Ajukan penawaran|Submit)$/",
+            "dalam": {
+              "dialog": "/penawaran ini\\?/"
+            }
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "/penawaran ini\\?/"
+          },
+          "hilang": true,
+          "batas": 20000
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "pastikanTerlihat": "Diajukan"
+        }
+      ]
+    },
+    {
+      "id": "klien-terima",
+      "judul": "Bagus menerima penawaran bengkel di Order klien",
+      "deskripsi": "Penawaran bengkel muncul di Order klien sebagai salinan: Bagus (Superintendent) membukanya dari Order, melihat harga bengkel, dan menerimanya. Penerimaan diteruskan ke bengkel sebagai keputusan klien.",
+      "sebagai": "mbl.superintendent",
+      "harusTerlihat": "Penawaran dari bengkel Disetujui",
+      "capai": [
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket.tiket_id}",
+          "simpan": "order"
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order.id}",
+          "simpan": "bk"
+        },
+        {
+          "api": "bengkel-penawaran",
+          "order": "{bk.bengkel_order_id}",
+          "baris": [
+            {
+              "nama": "Servis rem depan",
+              "harga": 1500000,
+              "jumlah": 1
+            }
+          ],
+          "kirim": true,
+          "simpan": "pnw"
+        },
+        {
+          "api": "bengkel-antar"
+        }
+      ],
+      "aksi": [
+        {
+          "banner": "Penawaran bengkel diteruskan ke tenant klien (di belakang layar)",
+          "tahan": 2500
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "buka": "/work-orders/orders/{order.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Penawaran menunggu keputusan"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Diterima"
+        },
+        {
+          "banner": "Order klien menunjukkan kiriman Diterima bengkel dan penawaran bengkel menunggu keputusan",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Buka",
+            "persis": true
+          }
+        },
+        {
+          "tungguUrl": "/\\/work-orders\\/offers\\/[0-9a-f-]{36}/",
+          "batas": 20000
+        },
+        {
+          "tunggu": {
+            "tombol": "Tolak",
+            "persis": true
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Servis rem depan"
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "banner": "Bagus melihat jasa Servis rem depan Rp 1.500.000; klien bisa Tolak (dengan catatan) atau Terima. Bagus menerima",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "Terima",
+            "persis": true
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Terima penawaran ini?"
+          },
+          "batas": 10000
+        },
+        {
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "Terima",
+            "persis": true,
+            "dalam": {
+              "dialog": "Terima penawaran ini?"
+            }
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Terima penawaran ini?"
+          },
+          "hilang": true,
+          "batas": 20000
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "pastikanTerlihat": "Disetujui"
+        }
+      ]
+    },
+    {
+      "id": "bengkel-wo-terbit",
+      "judul": "Admin bengkel melihat WO terbit dari penawaran yang disetujui klien",
+      "deskripsi": "Keputusan klien sampai ke bengkel dan WO terbit otomatis di tenant bengkel, bermode tagih ke pelanggan, tanpa menyentuh stok klien.",
+      "sebagai": "demo.client",
+      "harusTerlihat": "WO dan SPK bengkel bernomor, Mode billing Ditagihkan ke pelanggan",
+      "capai": [
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket.tiket_id}",
+          "simpan": "order"
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order.id}",
+          "simpan": "bk"
+        },
+        {
+          "api": "bengkel-penawaran",
+          "order": "{bk.bengkel_order_id}",
+          "baris": [
+            {
+              "nama": "Servis rem depan",
+              "harga": 1500000,
+              "jumlah": 1
+            }
+          ],
+          "kirim": true,
+          "simpan": "pnw"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-keputusan",
+          "order": "{order.id}",
+          "keputusan": "terima"
+        }
+      ],
+      "aksi": [
+        {
+          "banner": "Keputusan klien diteruskan ke bengkel (di belakang layar)",
+          "tahan": 2500
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-wo",
+          "order": "{bk.bengkel_order_id}",
+          "simpan": "wo"
+        },
+        {
+          "dokumen": {
+            "label": "WO bengkel",
+            "nomor": "{wo.nomor}",
+            "url": "/work-orders/wo/{wo.id}"
+          }
+        },
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Item pekerjaan"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "{wo.nomor}"
+        },
+        {
+          "pastikanTerlihat": "Ditagihkan ke pelanggan"
+        },
+        {
+          "banner": "WO {wo.nomor} terbit dari penawaran yang disetujui klien, dengan Mode billing Ditagihkan ke pelanggan",
+          "tahan": 3500
+        }
+      ]
+    },
+    {
+      "id": "sesi-bengkel",
+      "judul": "Admin bengkel membuka sesi kerja untuk Budi",
+      "deskripsi": "Pengerjaan memakai alur WO yang sama dengan tenant lain: admin bengkel membuka sesi dan menugaskan mekanik. Budi (mekanik bengkel) hanya ditugaskan; akunnya tidak punya akses layar WO, jadi pekerjaannya dicatat admin bengkel.",
+      "sebagai": "demo.client",
+      "harusTerlihat": "Sesi 1 dibuka untuk mekanik bengkel",
+      "capai": [
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket.tiket_id}",
+          "simpan": "order"
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order.id}",
+          "simpan": "bk"
+        },
+        {
+          "api": "bengkel-penawaran",
+          "order": "{bk.bengkel_order_id}",
+          "baris": [
+            {
+              "nama": "Servis rem depan",
+              "harga": 1500000,
+              "jumlah": 1
+            }
+          ],
+          "kirim": true,
+          "simpan": "pnw"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-keputusan",
+          "order": "{order.id}",
+          "keputusan": "terima"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-wo",
+          "order": "{bk.bengkel_order_id}",
+          "simpan": "wo"
+        }
+      ],
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "banner": "Admin bengkel membuka sesi kerja baru untuk mekanik Budi",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Sesi baru"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Sesi baru"
+          },
+          "batas": 10000
+        },
+        {
+          "isi": {
+            "label": "/^Nama sesi/",
+            "dalam": {
+              "dialog": "Sesi baru"
+            }
+          },
+          "nilai": "Sesi 1"
+        },
+        {
+          "layar": "pilih-mekanik",
+          "dalam": {
+            "dialog": "Sesi baru"
+          },
+          "label": "/mekanik/i",
+          "nama": "/Budi Mekanik/"
+        },
+        {
+          "klik": {
+            "tombol": "Mulai sesi",
+            "dalam": {
+              "dialog": "Sesi baru"
+            }
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Sesi baru"
+          },
+          "hilang": true,
+          "batas": 20000
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "pastikanTerlihat": "Mekanik sesi: Budi Mekanik"
+        }
+      ]
+    },
+    {
+      "id": "kerja-bengkel",
+      "judul": "Admin bengkel mendokumentasikan servis rem dengan catatan dan foto",
+      "deskripsi": "Item Servis rem depan dikerjakan lalu didokumentasikan dengan catatan dan satu foto; hasil dan sesinya inilah yang kelak tampil baca-saja di klien.",
+      "sebagai": "demo.client",
+      "harusTerlihat": "Dokumentasi Servis rem depan terkirim, item Selesai",
+      "capai": [
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket.tiket_id}",
+          "simpan": "order"
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order.id}",
+          "simpan": "bk"
+        },
+        {
+          "api": "bengkel-penawaran",
+          "order": "{bk.bengkel_order_id}",
+          "baris": [
+            {
+              "nama": "Servis rem depan",
+              "harga": 1500000,
+              "jumlah": 1
+            }
+          ],
+          "kirim": true,
+          "simpan": "pnw"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-keputusan",
+          "order": "{order.id}",
+          "keputusan": "terima"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-wo",
+          "order": "{bk.bengkel_order_id}",
+          "simpan": "wo"
+        },
+        {
+          "api": "buka-sesi",
+          "sebagai": "demo.client",
+          "wo": "{wo.id}",
+          "nama": "Sesi 1",
+          "mekanik": "demo.mechanic"
+        }
+      ],
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "banner": "Sesi sudah dibuka tetapi belum dimulai: admin bengkel menekan Mulai sesi mewakili Budi",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Mulai sesi"
+          },
+          "opsional": true
+        },
+        {
+          "tunggu": {
+            "dialog": "Mulai sesi sekarang?"
+          },
+          "batas": 10000,
+          "opsional": true
+        },
+        {
+          "klik": {
+            "tombol": "Mulai sesi",
+            "dalam": {
+              "dialog": "Mulai sesi sekarang?"
+            }
+          },
+          "opsional": true
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "banner": "Servis rem selesai dikerjakan: admin bengkel mendokumentasikannya dengan catatan dan foto",
+          "tahan": 3000
+        },
+        {
+          "layar": "dokumentasi-kerja",
+          "wo": "{wo.id}",
+          "item": "Servis rem depan",
+          "catatan": "Kampas rem depan diganti, rem diuji di tempat",
+          "foto": "foto1",
+          "tombol": "^Selesaikan jasa$"
+        },
+        {
+          "pastikanTerlihat": "Kampas rem depan diganti, rem diuji di tempat"
+        }
+      ]
+    },
+    {
+      "id": "akhiri-sesi-bengkel",
+      "judul": "Admin bengkel mengakhiri Sesi 1 dengan catatan serah terima",
+      "deskripsi": "Sesi ditutup dengan catatan serah terima. Tanpa aturan verifikasi sesi di bengkel Demo, WO langsung Sudah diperiksa dan menunggu penyelesaian; penyelesaiannya sendiri masih dipagari verifikasi klien.",
+      "sebagai": "demo.client",
+      "harusTerlihat": "WO Sudah diperiksa, menunggu penyelesaian WO",
+      "capai": [
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket.tiket_id}",
+          "simpan": "order"
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order.id}",
+          "simpan": "bk"
+        },
+        {
+          "api": "bengkel-penawaran",
+          "order": "{bk.bengkel_order_id}",
+          "baris": [
+            {
+              "nama": "Servis rem depan",
+              "harga": 1500000,
+              "jumlah": 1
+            }
+          ],
+          "kirim": true,
+          "simpan": "pnw"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-keputusan",
+          "order": "{order.id}",
+          "keputusan": "terima"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-wo",
+          "order": "{bk.bengkel_order_id}",
+          "simpan": "wo"
+        },
+        {
+          "api": "bengkel-kerja",
+          "wo": "{wo.id}"
+        }
+      ],
+      "aksi": [
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "banner": "Admin bengkel mengakhiri Sesi 1",
+          "tahan": 2500
+        },
+        {
+          "layar": "akhiri-sesi",
+          "wo": "{wo.id}",
+          "catatan": "Kampas terpasang, rem normal"
+        },
+        {
+          "pastikanTerlihat": "Menunggu penyelesaian WO"
+        }
+      ]
+    },
+    {
+      "id": "klien-lihat-progres",
+      "judul": "Bagus melihat WO, status, dan progres bengkel di Order klien",
+      "deskripsi": "Status dan progres WO bengkel diproyeksikan ke klien sebagai salinan baca-saja: nomor WO/SPK, status, ringkasan progres di Order, serta progres per item, sesi, dan foto bukti di detail penawaran. Klien tidak mendapat tombol ubah.",
+      "sebagai": "mbl.superintendent",
+      "harusTerlihat": "Nomor WO bengkel, status Sudah diperiksa, dan progres per item tampil baca-saja",
+      "capai": [
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket.tiket_id}",
+          "simpan": "order"
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order.id}",
+          "simpan": "bk"
+        },
+        {
+          "api": "bengkel-penawaran",
+          "order": "{bk.bengkel_order_id}",
+          "baris": [
+            {
+              "nama": "Servis rem depan",
+              "harga": 1500000,
+              "jumlah": 1
+            }
+          ],
+          "kirim": true,
+          "simpan": "pnw"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-keputusan",
+          "order": "{order.id}",
+          "keputusan": "terima"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-wo",
+          "order": "{bk.bengkel_order_id}",
+          "simpan": "wo"
+        },
+        {
+          "api": "bengkel-kerja",
+          "wo": "{wo.id}",
+          "akhiri": true
+        }
+      ],
+      "aksi": [
+        {
+          "banner": "Status dan progres WO bengkel diteruskan ke klien (di belakang layar)",
+          "tahan": 2500
+        },
+        {
+          "api": "bengkel-proyeksi",
+          "order": "{order.id}",
+          "sapu": true,
+          "harusWo": true,
+          "harusProgres": true,
+          "simpan": "proy"
+        },
+        {
+          "dokumen": {
+            "label": "Penawaran bengkel di klien",
+            "nomor": "{wo.nomor}",
+            "url": "/work-orders/offers/{proy.id}"
+          }
+        },
+        {
+          "buka": "/work-orders/orders/{order.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Bengkel eksternal"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "{wo.nomor}"
+        },
+        {
+          "pastikanTerlihat": "Sudah diperiksa"
+        },
+        {
+          "pastikanTerlihat": "Progres: 1 dari 1 part selesai"
+        },
+        {
+          "banner": "Kartu Bengkel eksternal di Order klien memuat No. WO dan SPK bengkel, status WO, dan ringkasan progres",
+          "tahan": 3500
+        },
+        {
+          "klik": {
+            "teks": "/^Lihat progres/"
+          }
+        },
+        {
+          "tungguUrl": "/\\/work-orders\\/offers\\/[0-9a-f-]{36}/",
+          "batas": 20000
+        },
+        {
+          "tunggu": {
+            "teks": "Pekerjaan di bengkel terhubung"
+          },
+          "batas": 20000
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "pastikanTerlihat": "Kampas rem depan diganti, rem diuji di tempat"
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "tombol": "Terima",
+            "persis": true
+          }
+        },
+        {
+          "pastikanTidakTerlihat": "/orderOffers\\.externalWork\\./",
+          "lunak": true
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "tombol": "Terbitkan Perintah Kerja"
+          },
+          "lunak": true
+        },
+        {
+          "banner": "Salinan baca-saja dari bengkel: progres per item, sesi pengerjaan, dan foto bukti; klien tidak bisa mengubahnya",
+          "tahan": 3500
+        }
+      ]
+    },
+    {
+      "id": "klien-verifikasi",
+      "judul": "Bagus memverifikasi hasil pekerjaan bengkel",
+      "deskripsi": "Hasil pekerjaan baru dianggap selesai bila klien memverifikasinya. Verifikasi menutup Order klien dan membuka pagar penyelesaian WO di bengkel.",
+      "sebagai": "mbl.superintendent",
+      "harusTerlihat": "Hasil pekerjaan bengkel sudah diverifikasi",
+      "capai": [
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket.tiket_id}",
+          "simpan": "order"
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order.id}",
+          "simpan": "bk"
+        },
+        {
+          "api": "bengkel-penawaran",
+          "order": "{bk.bengkel_order_id}",
+          "baris": [
+            {
+              "nama": "Servis rem depan",
+              "harga": 1500000,
+              "jumlah": 1
+            }
+          ],
+          "kirim": true,
+          "simpan": "pnw"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-keputusan",
+          "order": "{order.id}",
+          "keputusan": "terima"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-wo",
+          "order": "{bk.bengkel_order_id}",
+          "simpan": "wo"
+        },
+        {
+          "api": "bengkel-kerja",
+          "wo": "{wo.id}",
+          "akhiri": true
+        },
+        {
+          "api": "bengkel-proyeksi",
+          "order": "{order.id}",
+          "sapu": true,
+          "harusWo": true,
+          "harusProgres": true,
+          "simpan": "proy"
+        }
+      ],
+      "aksi": [
+        {
+          "buka": "/work-orders/offers/{proy.id}"
+        },
+        {
+          "tunggu": {
+            "tombol": "Verifikasi hasil pekerjaan"
+          },
+          "batas": 20000
+        },
+        {
+          "banner": "Bagus memeriksa hasilnya lalu menekan Verifikasi hasil pekerjaan",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Verifikasi hasil pekerjaan"
+          }
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "pastikanTerlihat": "Hasil pekerjaan bengkel sudah diverifikasi",
+          "lunak": true
+        },
+        {
+          "buka": "/work-orders/offers/{proy.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Hasil pekerjaan bengkel sudah diverifikasi"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "tombol": "Verifikasi hasil pekerjaan"
+          }
+        },
+        {
+          "tahan": 2500
+        }
+      ]
+    },
+    {
+      "id": "order-klien-tertutup",
+      "judul": "Putri melihat Order klien tertutup setelah verifikasi",
+      "deskripsi": "Order klien Ditutup dengan sendirinya setelah klien memverifikasi, dan tiketnya ikut Selesai.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Order klien berstatus Ditutup",
+      "capai": [
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket.tiket_id}",
+          "simpan": "order"
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order.id}",
+          "simpan": "bk"
+        },
+        {
+          "api": "bengkel-penawaran",
+          "order": "{bk.bengkel_order_id}",
+          "baris": [
+            {
+              "nama": "Servis rem depan",
+              "harga": 1500000,
+              "jumlah": 1
+            }
+          ],
+          "kirim": true,
+          "simpan": "pnw"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-keputusan",
+          "order": "{order.id}",
+          "keputusan": "terima"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-wo",
+          "order": "{bk.bengkel_order_id}",
+          "simpan": "wo"
+        },
+        {
+          "api": "bengkel-kerja",
+          "wo": "{wo.id}",
+          "akhiri": true
+        },
+        {
+          "api": "bengkel-proyeksi",
+          "order": "{order.id}",
+          "sapu": true,
+          "harusWo": true,
+          "harusProgres": true,
+          "simpan": "proy"
+        },
+        {
+          "api": "bengkel-verifikasi",
+          "order": "{order.id}"
+        }
+      ],
+      "aksi": [
+        {
+          "buka": "/work-orders/orders/{order.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Bengkel eksternal"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Ditutup"
+        },
+        {
+          "pastikanTerlihat": "Hasil pekerjaan bengkel sudah diverifikasi"
+        },
+        {
+          "banner": "{order.nomor} Ditutup: hasil pekerjaan bengkel sudah diverifikasi klien, tiketnya Selesai",
+          "tahan": 4000
+        }
+      ]
+    },
+    {
+      "id": "bengkel-selesai",
+      "judul": "Admin bengkel menyelesaikan WO setelah klien memverifikasi",
+      "deskripsi": "Verifikasi klien diteruskan ke bengkel dan melepas pagar penyelesaian: admin bengkel kini bisa menekan Selesaikan. WO bermode tagih ke pelanggan sehingga draf invoice terbit otomatis dan WO langsung berstatus Difakturkan.",
+      "sebagai": "demo.client",
+      "harusTerlihat": "WO bengkel Difakturkan (draf invoice terbit otomatis)",
+      "capai": [
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket.tiket_id}",
+          "simpan": "order"
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order.id}",
+          "simpan": "bk"
+        },
+        {
+          "api": "bengkel-penawaran",
+          "order": "{bk.bengkel_order_id}",
+          "baris": [
+            {
+              "nama": "Servis rem depan",
+              "harga": 1500000,
+              "jumlah": 1
+            }
+          ],
+          "kirim": true,
+          "simpan": "pnw"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-keputusan",
+          "order": "{order.id}",
+          "keputusan": "terima"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-wo",
+          "order": "{bk.bengkel_order_id}",
+          "simpan": "wo"
+        },
+        {
+          "api": "bengkel-kerja",
+          "wo": "{wo.id}",
+          "akhiri": true
+        },
+        {
+          "api": "bengkel-proyeksi",
+          "order": "{order.id}",
+          "sapu": true,
+          "harusWo": true,
+          "harusProgres": true,
+          "simpan": "proy"
+        },
+        {
+          "api": "bengkel-verifikasi",
+          "order": "{order.id}"
+        }
+      ],
+      "aksi": [
+        {
+          "banner": "Verifikasi klien diteruskan ke bengkel (di belakang layar)",
+          "tahan": 2500
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "tunggu": {
+            "tombol": "Selesaikan",
+            "persis": true
+          },
+          "batas": 20000
+        },
+        {
+          "banner": "Pagar verifikasi klien terlepas: admin bengkel menekan Selesaikan",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Selesaikan",
+            "persis": true
+          }
+        },
+        {
+          "tahan": 4000
+        },
+        {
+          "api": "bengkel-wo",
+          "order": "{bk.bengkel_order_id}",
+          "harusStatus": "INVOICED"
+        },
+        {
+          "buka": "/work-orders/wo/{wo.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Difakturkan"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Difakturkan"
+        },
+        {
+          "banner": "WO {wo.nomor} Difakturkan: draf invoice ke pelanggan terbit otomatis setelah penyelesaian",
+          "tahan": 3500
+        }
+      ]
+    }
+  ]
+}

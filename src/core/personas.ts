@@ -1,4 +1,5 @@
-// Persona tenant MBL (seed v2). Kunci = awalan email anggota, dipakai untuk impersonasi.
+// Persona tenant seed v2 (MBL dan, untuk skenario lintas tenant, bengkel Demo). Kunci = awalan email
+// anggota, dipakai untuk impersonasi; segmen sebelum titik pertama = slug tenant.
 export const PERSONAS = {
   'mbl.superintendent': 'Bagus (Superintendent)',
   'mbl.plant-superintendent': 'Andi (Plant Superintendent)',
@@ -12,6 +13,10 @@ export const PERSONAS = {
   'mbl.dispatcher': 'Dedi (Dispatcher)',
   'mbl.mcr': 'Mira (Pelapor)',
   'mbl.driver': 'Doni (Driver)',
+  // Tenant lain (skenario lintas tenant, mis. bengkel terhubung): awalan = slug tenant.
+  'demo.client': 'Demo Client (Admin Bengkel)',
+  'demo.engineer': 'Sari (Engineer Bengkel)',
+  'demo.mechanic': 'Budi (Mekanik Bengkel)',
 } as const
 
 export type PersonaId = keyof typeof PERSONAS

@@ -1,0 +1,232 @@
+{
+  "slug": "bengkel-terhubung-pb",
+  "judul": "Perawatan Berkala Proses Fleetify dikirim ke bengkel terhubung",
+  "tujuan": "Membuktikan Order Perawatan Berkala (PB) Proses Fleetify boleh memilih bengkel terhubung dan terkirim otomatis, sedangkan SPK Manual tidak menawarkan vendor sama sekali.",
+  "modul": "bengkel-terhubung",
+  "alur": {
+    "jenis": "belok",
+    "dari": "bengkel-terhubung-lurus",
+    "langkah": 1
+  },
+  "tiket": ["FMS-254"],
+  "estimasi": "4 menit",
+  "persona": [
+    {
+      "siapa": "mbl.planner",
+      "peran": "klien: membuka halaman Buat Order PB, memilih bengkel terhubung, mengajukan Order"
+    },
+    {
+      "siapa": "demo.client",
+      "peran": "admin bengkel terhubung: melihat Order yang masuk"
+    }
+  ],
+  "data": [
+    "Satu titik jadwal PB milik klien yang belum punya Order (prioritas Terlambat)",
+    "Satu Order bengkel di Demo yang ditautkan ke Order PB klien"
+  ],
+  "setelan": [
+    "Modul Bengkel Eksternal diaktifkan di MBL dan Demo; Demo didaftarkan sebagai vendor MBL (bengkel Terhubung)"
+  ],
+  "setelanMenetap": "Hubungan klien MBL dengan bengkel Demo disiapkan secara idempoten dan sengaja dibiarkan: ia prasyarat tetap semua skenario Bengkel Terhubung, bukan setelan yang diuji.",
+  "prasyarat": [
+    "Server slot menyala dengan Backend yang memuat FMS-241..254",
+    "Klien punya titik jadwal PB yang belum punya Order (/maintenance/due)"
+  ],
+  "catatan": [
+    "Seperti alur lurus: intake Order sisi bengkel digantikan skrip Backend (aksi bengkel-terima, di belakang layar); event dikirim ke bengkel otomatis oleh Backend saat penawaran PB terbit.",
+    "Setelan jalur layanan, tanggal, dan gudang dibiarkan bawaan: untuk bengkel terhubung gudang tidak wajib.",
+    "Yang tidak diperagakan: vendor yang hanya terdaftar (tanpa modul) atau relasi ditangguhkan; keduanya ditolak server tetapi butuh bengkel kedua yang belum ada di slot.",
+    "Order PB yang dibuat dibiarkan terbuka di akhir (penawaran menunggu keputusan bengkel); aksi bersihkan membatalkannya lewat API supaya titik jadwal bebas lagi."
+  ],
+  "pengecualian": [
+    {
+      "aturan": "db-lewat-api",
+      "alasan": "Intake Order di sisi bengkel belum ada di v2/slot; digantikan skrip Backend lewat aksi bengkel-terima yang menyentuh DB."
+    }
+  ],
+  "siapkan": [
+    {
+      "siapkan": "bengkel-hubungkan",
+      "simpan": "hub"
+    },
+    {
+      "siapkan": "bengkel-titik-pb",
+      "simpan": "pb"
+    }
+  ],
+  "langkah": [
+    {
+      "id": "pb-manual-tanpa-vendor",
+      "judul": "Putri membuka Buat SPK Manual dan bengkel vendor tidak ditawarkan",
+      "deskripsi": "Pencatatan manual (SPK Manual) hanya untuk bengkel internal: di halaman Buat SPK Manual, daftar Bengkel tidak memuat vendor terhubung, sehingga Order manual tidak pernah terkirim ke bengkel.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Daftar Bengkel SPK Manual hanya memuat bengkel internal",
+      "capai": [],
+      "aksi": [
+        {
+          "buka": "/maintenance/schedule/order/new/{pb.due_key}?recording=MANUAL"
+        },
+        {
+          "tunggu": {
+            "teks": "Buat SPK Manual"
+          },
+          "batas": 20000
+        },
+        {
+          "banner": "Putri membuka Buat SPK Manual untuk {pb.unit} ({pb.paket}) dan memeriksa pilihan Bengkel",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "combobox": "/^Bengkel/"
+          }
+        },
+        {
+          "pastikanTerlihat": {
+            "opsi": "Workshop Site Alpha"
+          }
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "opsi": "Demo Fleet Co."
+          }
+        },
+        {
+          "banner": "Hanya bengkel internal yang muncul; Demo Fleet Co. (vendor terhubung) tidak ditawarkan untuk SPK Manual",
+          "tahan": 3500
+        }
+      ]
+    },
+    {
+      "id": "pb-kirim",
+      "judul": "Putri membuat Order PB Proses Fleetify dan memilih bengkel terhubung",
+      "deskripsi": "Untuk Perawatan Berkala Proses Fleetify, Demo Fleet Co. bertanda Terhubung bisa dipilih sebagai bengkel. Begitu Order dan penawarannya diajukan, permintaan terkirim otomatis ke bengkel dan tampil di kartu Kiriman ke bengkel.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Order PB terbit dan kiriman ke bengkel Terkirim",
+      "capai": [],
+      "aksi": [
+        {
+          "buka": "/maintenance/schedule/order/new/{pb.due_key}"
+        },
+        {
+          "tunggu": {
+            "teks": "Buat Order Perawatan Berkala"
+          },
+          "batas": 20000
+        },
+        {
+          "banner": "Putri membuka Buat Order Perawatan Berkala untuk {pb.unit} ({pb.paket}) dan memilih bengkel",
+          "tahan": 3000
+        },
+        {
+          "pilih": {
+            "combobox": "/^Bengkel/"
+          },
+          "opsi": "Demo Fleet Co."
+        },
+        {
+          "pastikanTerlihat": "Terhubung"
+        },
+        {
+          "banner": "Demo Fleet Co. bertanda Terhubung. Putri mengajukan Order",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Ajukan Order",
+            "persis": true
+          },
+          "tangkap": {
+            "url": "/\\/orders\\/from-schedule/",
+            "metode": "POST",
+            "simpan": {
+              "order_id": "order_id"
+            }
+          }
+        },
+        {
+          "tunggu": {
+            "tombol": "Buka detail penawaran"
+          },
+          "batas": 30000
+        },
+        {
+          "tahan": 2500
+        },
+        {
+          "api": "order",
+          "id": "{order_id}",
+          "simpan": "order"
+        },
+        {
+          "dokumen": {
+            "label": "Order PB klien",
+            "nomor": "{order.nomor}",
+            "url": "/work-orders/orders/{order.id}"
+          }
+        },
+        {
+          "buka": "/work-orders/orders/{order.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Bengkel eksternal"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Terkirim"
+        },
+        {
+          "banner": "Order PB {order.nomor} terbit; kartu Kiriman ke bengkel menunjukkan Terkirim ke Demo Fleet Co.",
+          "tahan": 3500
+        }
+      ]
+    },
+    {
+      "id": "pb-bengkel-menerima",
+      "judul": "Admin bengkel menerima permintaan PB di Order bengkel",
+      "deskripsi": "Permintaan PB klien menjadi Order di tenant bengkel yang ditautkan ke Order klien. Intake ini belum ada di aplikasi, jadi dibuat skrip di belakang layar; yang ditonton adalah Order di layar admin bengkel dan kiriman yang berubah Diterima di klien.",
+      "sebagai": "demo.client",
+      "diBelakangLayar": true,
+      "harusTerlihat": "Order bengkel dengan catatan Permintaan klien",
+      "capai": [],
+      "aksi": [
+        {
+          "banner": "Bengkel Demo menerima kiriman PB (di belakang layar): Order dibuat di tenant bengkel dan kiriman dibalas Diterima",
+          "tahan": 3500
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order.id}",
+          "simpan": "bk"
+        },
+        {
+          "dokumen": {
+            "label": "Order bengkel",
+            "nomor": "{bk.bengkel_order_nomor}",
+            "url": "/work-orders/orders/{bk.bengkel_order_id}"
+          }
+        },
+        {
+          "buka": "/work-orders/orders/{bk.bengkel_order_id}"
+        },
+        {
+          "pastikanTerlihat": "Permintaan klien: Order {order.nomor}"
+        },
+        {
+          "banner": "Admin bengkel membuka Order {bk.bengkel_order_nomor}: catatannya menunjuk ke Order PB klien {order.nomor}",
+          "tahan": 3500
+        }
+      ]
+    }
+  ],
+  "bersihkan": [
+    {
+      "api": "bengkel-batal",
+      "order": "{order.id}",
+      "alasan": "Pembersihan skenario",
+      "tarikPenawaran": true
+    }
+  ]
+}

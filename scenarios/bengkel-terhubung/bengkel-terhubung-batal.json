@@ -1,0 +1,510 @@
+{
+  "slug": "bengkel-terhubung-batal",
+  "judul": "Pembatalan Order eksternal: boleh sebelum sepakat, ditolak sesudahnya",
+  "tujuan": "Membuktikan aturan pembatalan Order yang dikirim ke bengkel terhubung: sebelum penawaran bengkel disetujui Order boleh dibatalkan (kiriman Dibatalkan, bengkel diberi tahu), setelah WO bengkel terbit pembatalan ditolak dengan pesan jelas.",
+  "modul": "bengkel-terhubung",
+  "alur": {
+    "jenis": "belok",
+    "dari": "bengkel-terhubung-lurus",
+    "langkah": 4
+  },
+  "tiket": ["FMS-253"],
+  "estimasi": "6 menit",
+  "persona": [
+    {
+      "siapa": "mbl.mcr",
+      "peran": "melaporkan tiket (lewat API)"
+    },
+    {
+      "siapa": "mbl.dispatcher",
+      "peran": "menyetujui tiket (lewat API)"
+    },
+    {
+      "siapa": "mbl.planner",
+      "peran": "membuat Order untuk bengkel terhubung (lewat API)"
+    },
+    {
+      "siapa": "mbl.superintendent",
+      "peran": "klien: membatalkan Order di layar, menerima penawaran (lewat API)"
+    },
+    {
+      "siapa": "demo.client",
+      "peran": "admin bengkel: menyusun dan mengirim penawaran, melihat jejak pembatalan"
+    },
+    {
+      "siapa": "demo.mechanic",
+      "peran": "mekanik bengkel (hanya dirujuk lewat API)"
+    }
+  ],
+  "data": [
+    "Order klien pertama dengan penawaran bengkel yang menunggu keputusan",
+    "Order klien kedua dengan penawaran disetujui dan WO bengkel terbit"
+  ],
+  "setelan": [
+    "Modul Bengkel Eksternal diaktifkan di MBL dan Demo; Demo didaftarkan sebagai vendor MBL (bengkel Terhubung)"
+  ],
+  "setelanMenetap": "Hubungan klien MBL dengan bengkel Demo disiapkan secara idempoten dan sengaja dibiarkan: ia prasyarat tetap semua skenario Bengkel Terhubung, bukan setelan yang diuji.",
+  "prasyarat": ["Server slot menyala dengan Backend yang memuat FMS-241..254"],
+  "catatan": [
+    "Seperti alur lurus: intake Order sisi bengkel dan worker event digantikan skrip Backend (aksi bengkel-terima dan bengkel-antar).",
+    "Pembatalan tidak membatalkan Order di sisi bengkel: bengkel hanya menerima event dan jejak audit di Order tertaut; belum ada notifikasi dalam aplikasi.",
+    "Temuan aplikasi: dialog Batalkan Order di sisi klien menghitung penawaran bengkel yang belum disetujui sebagai penghalang (daftar cancel_blockers belum mengikuti aturan FMS-253), sehingga tombol Batalkan tetap nonaktif walau server mengizinkan; langkah 1 membatalkan lewat API dan menandai kejanggalan itu sebagai cek lunak.",
+    "Layar bengkel belum menampilkan penanda pembatalan klien: yang ada hanya jejak audit di Order bengkel tertaut (cek lunak di langkah 2).",
+    "Penawaran yang masih PENDING_APPROVAL di klien menahan pembatalan sampai persetujuan internal selesai (keputusan FMS-253); tidak diperagakan di sini."
+  ],
+  "pengecualian": [
+    {
+      "aturan": "db-lewat-api",
+      "alasan": "Intake Order di sisi bengkel dan worker event lintas tenant belum ada di v2/slot; keduanya digantikan skrip Backend lewat aksi bengkel-terima dan bengkel-antar."
+    }
+  ],
+  "siapkan": [
+    {
+      "siapkan": "bengkel-hubungkan",
+      "simpan": "hub"
+    },
+    {
+      "siapkan": "bengkel-tiket",
+      "simpan": "tiket",
+      "judul": "Uji skenario {stempel}: rem unit berdecit"
+    },
+    {
+      "siapkan": "bengkel-order",
+      "tiket": "{tiket.tiket_id}",
+      "simpan": "order"
+    },
+    {
+      "siapkan": "bengkel-terima",
+      "order": "{order.id}",
+      "simpan": "bk"
+    },
+    {
+      "siapkan": "bengkel-penawaran",
+      "order": "{bk.bengkel_order_id}",
+      "baris": [
+        {
+          "nama": "Servis rem depan",
+          "harga": 1500000,
+          "jumlah": 1
+        }
+      ],
+      "kirim": true,
+      "simpan": "pnw"
+    },
+    {
+      "siapkan": "bengkel-antar"
+    },
+    {
+      "dokumen": {
+        "label": "Order klien",
+        "nomor": "{order.nomor}",
+        "url": "/work-orders/orders/{order.id}"
+      }
+    }
+  ],
+  "langkah": [
+    {
+      "id": "klien-batalkan",
+      "judul": "Bagus membatalkan Order sebelum penawaran bengkel disetujui",
+      "deskripsi": "Penawaran bengkel masih menunggu keputusan klien, belum ada kesepakatan. Aturan server mengizinkan pembatalan: Order Dibatalkan, penawaran bengkel di sisi klien ditarik, kiriman ditutup sebagai Dibatalkan. Dialog Batalkan Order di layar saat ini masih memblokir (temuan), jadi pembatalannya dijalankan lewat API di belakang layar dan hasilnya ditonton di layar.",
+      "sebagai": "mbl.superintendent",
+      "harusTerlihat": "Order Dibatalkan dan kiriman ke bengkel Dibatalkan",
+      "capai": [],
+      "aksi": [
+        {
+          "buka": "/work-orders/orders/{order.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Penawaran menunggu keputusan"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Diterima"
+        },
+        {
+          "banner": "Penawaran bengkel belum disetujui klien, jadi belum ada kesepakatan: Order masih boleh dibatalkan",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Batalkan Order"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Batalkan Order?"
+          },
+          "batas": 10000
+        },
+        {
+          "tahan": 2000
+        },
+        {
+          "isi": {
+            "label": "/^Alasan pembatalan order/",
+            "dalam": {
+              "dialog": "Batalkan Order?"
+            }
+          },
+          "nilai": "Unit sudah dikerjakan di bengkel lain"
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "teks": "Penawaran yang masih berlaku",
+            "dalam": {
+              "dialog": "Batalkan Order?"
+            }
+          },
+          "lunak": true
+        },
+        {
+          "banner": "Dialog menghitung penawaran bengkel yang belum disetujui sebagai penghalang dan menonaktifkan tombol Batalkan (temuan). Server mengizinkannya, jadi pembatalan dijalankan lewat API (di belakang layar)",
+          "tahan": 4500
+        },
+        {
+          "klik": {
+            "tombol": "Tutup",
+            "persis": true,
+            "dalam": {
+              "dialog": "Batalkan Order?"
+            }
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Batalkan Order?"
+          },
+          "hilang": true,
+          "batas": 10000
+        },
+        {
+          "api": "bengkel-batal",
+          "order": "{order.id}",
+          "alasan": "Unit sudah dikerjakan di bengkel lain",
+          "simpan": "batal"
+        },
+        {
+          "buka": "/work-orders/orders/{order.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Bengkel eksternal"
+          },
+          "batas": 20000
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "pastikanTerlihat": "Dibatalkan"
+        },
+        {
+          "banner": "{order.nomor} Dibatalkan; kartu Kiriman ke bengkel menunjukkan Dibatalkan",
+          "tahan": 3500
+        }
+      ]
+    },
+    {
+      "id": "bengkel-diberi-tahu",
+      "judul": "Admin bengkel mendapat kabar Order klien dibatalkan",
+      "deskripsi": "Bengkel menerima kabar pembatalan lewat event antar perusahaan dan hanya meninggalkan jejak audit di Order bengkel tertaut. Order bengkel tidak ikut dibatalkan dan layar bengkel belum menampilkan penanda pembatalan klien (belum ada notifikasi dalam aplikasi), jadi yang tampak hanyalah Order yang masih menunggu keputusan.",
+      "sebagai": "demo.client",
+      "diBelakangLayar": true,
+      "harusTerlihat": "Order bengkel tertaut; penanda pembatalan klien belum tampil di layar (temuan)",
+      "capai": [],
+      "aksi": [
+        {
+          "banner": "Kabar pembatalan diteruskan ke bengkel (di belakang layar)",
+          "tahan": 2500
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "buka": "/work-orders/orders/{bk.bengkel_order_id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Permintaan klien: Order {order.nomor}"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "/Klien membatalkan|dibatalkan klien/i",
+          "lunak": true
+        },
+        {
+          "screenshot": "order-bengkel-batal"
+        },
+        {
+          "banner": "Admin bengkel membuka Order {bk.bengkel_order_nomor}: kabar pembatalan klien baru tercatat sebagai audit, belum ada penanda di layar",
+          "tahan": 4000
+        }
+      ]
+    },
+    {
+      "id": "siapkan-sepakat",
+      "judul": "Order kedua disiapkan sampai penawaran disetujui dan WO bengkel terbit",
+      "deskripsi": "Untuk memperagakan pagar setelah kesepakatan, satu Order lagi dibawa lewat API sampai penawaran bengkel disetujui klien dan WO bengkel terbit.",
+      "sebagai": "mbl.superintendent",
+      "diBelakangLayar": true,
+      "harusTerlihat": "Order kedua punya WO bengkel bernomor",
+      "capai": [],
+      "aksi": [
+        {
+          "banner": "Order kedua dibawa sampai penawaran disetujui dan WO bengkel terbit (di belakang layar)",
+          "tahan": 3000
+        },
+        {
+          "api": "bengkel-tiket",
+          "judul": "Uji skenario {stempel}: rem unit berdecit (kedua)",
+          "simpan": "tiket2"
+        },
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket2.tiket_id}",
+          "simpan": "order2"
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order2.id}",
+          "simpan": "bk2"
+        },
+        {
+          "api": "bengkel-penawaran",
+          "order": "{bk2.bengkel_order_id}",
+          "baris": [
+            {
+              "nama": "Servis rem depan",
+              "harga": 1500000,
+              "jumlah": 1
+            }
+          ],
+          "kirim": true,
+          "simpan": "pnw2"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-keputusan",
+          "order": "{order2.id}",
+          "keputusan": "terima"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-wo",
+          "order": "{bk2.bengkel_order_id}",
+          "simpan": "wo2"
+        },
+        {
+          "dokumen": {
+            "label": "Order klien kedua",
+            "nomor": "{order2.nomor}",
+            "url": "/work-orders/orders/{order2.id}"
+          }
+        },
+        {
+          "dokumen": {
+            "label": "WO bengkel",
+            "nomor": "{wo2.nomor}",
+            "url": "/work-orders/wo/{wo2.id}"
+          }
+        },
+        {
+          "buka": "/work-orders/orders/{order2.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Bengkel eksternal"
+          },
+          "batas": 20000
+        },
+        {
+          "api": "bengkel-proyeksi",
+          "order": "{order2.id}",
+          "sapu": true,
+          "harusWo": true,
+          "simpan": "proy2"
+        },
+        {
+          "buka": "/work-orders/orders/{order2.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "{wo2.nomor}"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "{wo2.nomor}"
+        }
+      ]
+    },
+    {
+      "id": "klien-batal-ditolak",
+      "judul": "Bagus mencoba membatalkan Order setelah WO bengkel terbit dan ditolak",
+      "deskripsi": "Setelah penawaran disetujui dan WO bengkel terbit, Order sudah punya kesepakatan dengan bengkel. Dialog Batalkan Order menahan lebih dulu (tombol nonaktif, penghalang penawaran berlaku); percobaan lewat API ditolak server dengan pesan yang jelas dan Order tetap berjalan.",
+      "sebagai": "mbl.superintendent",
+      "harusTerlihat": "Dialog menahan pembatalan; server menolak dengan pesan jelas; Order tetap berjalan",
+      "capai": [
+        {
+          "api": "bengkel-tiket",
+          "judul": "Uji skenario {stempel}: rem unit berdecit (kedua)",
+          "simpan": "tiket2"
+        },
+        {
+          "api": "bengkel-order",
+          "tiket": "{tiket2.tiket_id}",
+          "simpan": "order2"
+        },
+        {
+          "api": "bengkel-terima",
+          "order": "{order2.id}",
+          "simpan": "bk2"
+        },
+        {
+          "api": "bengkel-penawaran",
+          "order": "{bk2.bengkel_order_id}",
+          "baris": [
+            {
+              "nama": "Servis rem depan",
+              "harga": 1500000,
+              "jumlah": 1
+            }
+          ],
+          "kirim": true,
+          "simpan": "pnw2"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-keputusan",
+          "order": "{order2.id}",
+          "keputusan": "terima"
+        },
+        {
+          "api": "bengkel-antar"
+        },
+        {
+          "api": "bengkel-wo",
+          "order": "{bk2.bengkel_order_id}",
+          "simpan": "wo2"
+        }
+      ],
+      "aksi": [
+        {
+          "buka": "/work-orders/orders/{order2.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "{wo2.nomor}"
+          },
+          "batas": 20000
+        },
+        {
+          "banner": "Order {order2.nomor} sudah punya WO bengkel {wo2.nomor}. Bagus mencoba membatalkannya",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Batalkan Order"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Batalkan Order?"
+          },
+          "batas": 10000
+        },
+        {
+          "tahan": 2000
+        },
+        {
+          "isi": {
+            "label": "/^Alasan pembatalan order/",
+            "dalam": {
+              "dialog": "Batalkan Order?"
+            }
+          },
+          "nilai": "Percobaan pembatalan setelah WO bengkel terbit"
+        },
+        {
+          "pastikanTerlihat": {
+            "teks": "Penawaran yang masih berlaku",
+            "dalam": {
+              "dialog": "Batalkan Order?"
+            }
+          }
+        },
+        {
+          "pastikanNonaktif": {
+            "tombol": "Batalkan Order",
+            "dalam": {
+              "dialog": "Batalkan Order?"
+            }
+          }
+        },
+        {
+          "banner": "Dialog menahan: ada penawaran yang masih berlaku, tombol Batalkan nonaktif",
+          "tahan": 3500
+        },
+        {
+          "klik": {
+            "tombol": "Tutup",
+            "persis": true,
+            "dalam": {
+              "dialog": "Batalkan Order?"
+            }
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Batalkan Order?"
+          },
+          "hilang": true,
+          "batas": 10000
+        },
+        {
+          "api": "bengkel-batal",
+          "order": "{order2.id}",
+          "alasan": "Percobaan pembatalan setelah WO bengkel terbit",
+          "harusDitolak": true,
+          "pesanHarusMemuat": "penawaran bengkel sudah disetujui",
+          "simpan": "tolak"
+        },
+        {
+          "banner": "Server juga menolak: {tolak.pesan}",
+          "tahan": 4500
+        },
+        {
+          "buka": "/work-orders/orders/{order2.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "{wo2.nomor}"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Penawaran · Disetujui"
+        },
+        {
+          "pastikanTidakTerlihat": "Dibatalkan"
+        },
+        {
+          "screenshot": "batal-ditolak"
+        },
+        {
+          "banner": "Order tetap berjalan (Penawaran · Disetujui, bukan Dibatalkan): setelah kesepakatan Order tidak bisa dibatalkan sepihak",
+          "tahan": 4000
+        }
+      ]
+    }
+  ]
+}

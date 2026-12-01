@@ -6,6 +6,7 @@ import type { ZodType } from 'zod'
 import { rujukan } from '../core/placeholder.ts'
 import { formatPath, type MasalahSkema } from '../core/skema.ts'
 import * as approval from './approval.ts'
+import * as bengkel from './bengkel-terhubung.ts'
 import * as foto from './foto.ts'
 import * as kelompok from './kelompok.ts'
 import * as lingkungan from './lingkungan.ts'
@@ -68,6 +69,19 @@ export const PUSTAKA: Record<string, AksiPustaka> = {
   'spk-manual-pagar': spkManual.spkManualPagar,
   'spk-manual-biaya-saklar': spkManual.spkManualBiayaSaklar,
   'spk-manual-tiket-status': spkManual.spkManualTiketStatus,
+  'bengkel-hubungkan': bengkel.bengkelHubungkan,
+  'bengkel-tiket': bengkel.bengkelTiket,
+  'bengkel-terima': bengkel.bengkelTerima,
+  'bengkel-antar': bengkel.bengkelAntar,
+  'bengkel-penawaran': bengkel.bengkelPenawaran,
+  'bengkel-proyeksi': bengkel.bengkelProyeksi,
+  'bengkel-wo': bengkel.bengkelWo,
+  'bengkel-order': bengkel.bengkelOrder,
+  'bengkel-keputusan': bengkel.bengkelKeputusan,
+  'bengkel-kerja': bengkel.bengkelKerja,
+  'bengkel-verifikasi': bengkel.bengkelVerifikasi,
+  'bengkel-batal': bengkel.bengkelBatal,
+  'bengkel-titik-pb': bengkel.bengkelTitikPb,
   tiket: tiket.tiket,
   order: tiket.order,
   'pemeriksaan-order': tiket.pemeriksaanOrder,

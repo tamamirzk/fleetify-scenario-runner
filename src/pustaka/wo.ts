@@ -108,6 +108,12 @@ export const dokumentasiKerja = layar({
       item: z.string().min(2).describe('nama barang di WO'),
       catatan: z.string().min(3),
       foto: z.string().optional().describe('nama foto contoh; tanpa ini tidak menambah foto'),
+      tombol: z
+        .string()
+        .optional()
+        .describe(
+          'pola (regex) nama tombol penyelesaian item; bawaan Selesai / Perbarui dokumentasi, "^Selesaikan jasa$" untuk baris Jasa',
+        ),
       catatanLamaWajib: z
         .boolean()
         .default(false)
@@ -141,7 +147,11 @@ export const dokumentasiKerja = layar({
     }
     await k.click(
       m,
-      m.getByRole('button', { name: /^(Selesai|Perbarui dokumentasi)$/ }).first(),
+      m
+        .getByRole('button', {
+          name: a.tombol ? new RegExp(a.tombol) : /^(Selesai|Perbarui dokumentasi)$/,
+        })
+        .first(),
       TAHAN,
     )
     const kirim = m

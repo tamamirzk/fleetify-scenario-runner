@@ -84,7 +84,8 @@ export async function chooseMechanic(
     await page.keyboard.press('Escape')
     await hold(1200)
     await page.waitForTimeout(400)
-    if (/Made/.test(await dlg.innerText())) return
+    const isi = await dlg.innerText()
+    if (typeof name === 'string' ? isi.includes(name) : name.test(isi)) return
   }
   throw new Error('Mekanik tidak terpilih di dialog')
 }
