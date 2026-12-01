@@ -42,6 +42,7 @@ import {
   gerbangGabungan,
   gerbangKerja,
   integrasikan,
+  integrasiOtomatis,
   jalankanFase,
   kabarSesi,
   keadaanGabungan,
@@ -920,7 +921,18 @@ async function rutekerja(req: IncomingMessage, key: string, aksi: string | null)
   }
   if (aksi === 'kabar') {
     // Hook Claude Code (UserPromptSubmit, Notification, Stop, SessionEnd) dari sesi tiket ini.
-    kabarSesi(key, body as { hook_event_name?: string; message?: string })
+    const ev = String((body as { hook_event_name?: string }).hook_event_name ?? '')
+    const k = kabarSesi(key, body as { hook_event_name?: string; message?: string })
+    // Kerja selesai di slot 1/2 → langsung ke slot integrasi; review ◆B menyusul di sana.
+    // Di luar respons: hook curl punya batas waktu pendek, penggabungan + migrasi lebih lama.
+    if (k && (ev === 'Stop' || ev === 'SessionEnd'))
+      setTimeout(() => {
+        try {
+          integrasiOtomatis(key)
+        } catch (e) {
+          console.error(`integrasi otomatis ${key} gagal: ${(e as Error).message}`)
+        }
+      }, 0)
     return { ok: true }
   }
   if (aksi === 'fase') {

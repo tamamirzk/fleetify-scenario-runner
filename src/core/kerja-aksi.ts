@@ -278,9 +278,18 @@ export function catatKerja(
   return k2
 }
 
-/** Worktree v2 sebuah kerja: opsi eksplisit, lalu kerja.json, lalu V2_REPO_DIR. */
+/** Tiket sudah masuk slot integrasi dan tidak lagi memegang slot sendiri (review di sana). */
+const diIntegrasi = (k: Kerja) => {
+  const g = integrasiAktif()
+  return !k.slot && g?.tiket.some((t) => t.key === k.key && t.status !== 'dikeluarkan') ? g : null
+}
+
+/**
+ * Worktree v2 sebuah kerja: opsi eksplisit, lalu worktree slot integrasi bila tiket sudah
+ * digabung ke sana, lalu kerja.json, lalu V2_REPO_DIR.
+ */
 export const worktreeKerja = (k: Kerja, dir?: string) =>
-  path.resolve(dir ?? k.worktree ?? config.v2RepoDir)
+  path.resolve(dir ?? (diIntegrasi(k) ? WORKTREE_GABUNG() : null) ?? k.worktree ?? config.v2RepoDir)
 
 /** Jalankan gerbang fokus/ci untuk sebuah kerja; hasil disimpan di kerja.json, log di kerja/<KEY>/gerbang/. */
 export async function gerbangKerja(
@@ -547,6 +556,8 @@ export function simpanLinkMr(key: string, url: string): Kerja {
 
 /** Definisi slot sebuah kerja, atau null bila tidak memegang slot. */
 export function slotKerja(k: Kerja): DefSlot | null {
+  const g = diIntegrasi(k)
+  if (g?.diSlot) return defSlot(g.diSlot)
   return k.slot && (NOMOR_SLOT as readonly number[]).includes(k.slot)
     ? defSlot(k.slot as NomorSlot)
     : null
@@ -1273,8 +1284,19 @@ export function integrasikan(
   const g = integrasiWajib()
   const k = bacaKerja(key)
   if (!k.branch || !k.commit.length) throw new Error(`${key} belum punya branch dan commit`)
-  if (k.tahap !== 'didokumentasikan' && k.tahap !== 'selesai')
-    throw new Error(`${key} belum disetujui (◆B)`)
+  // Review ◆B dilakukan Tams di slot integrasi: cukup kerja selesai (catatan akhir ✓).
+  const disetujui = k.tahap === 'didokumentasikan' || k.tahap === 'selesai'
+  if (!disetujui) {
+    const p = periksaCatatanKerja(key, 'akhir')
+    if (!p.ok)
+      throw new Error(`${key} belum selesai dikerjakan. ${ringkasPeriksaCatatan(p, 'akhir')}`)
+  }
+  if (
+    k.slot &&
+    k.slot !== g.diSlot &&
+    keadaanGit(defSlot(k.slot as NomorSlot).worktree).bersih === false
+  )
+    throw new Error(`Worktree slot ${k.slot} punya perubahan yang belum di-commit`)
   const langkah: string[] = []
   const ada = g.tiket.find((t) => t.key === key && t.status !== 'dikeluarkan')
   let g2: Gabungan = ada
@@ -1293,7 +1315,13 @@ export function integrasikan(
   }
   simpanGabungan(g2)
   const k2 = bacaKerja(key)
-  simpanKerja(pindahTahap(k2, k2.tahap, `Masuk integrasi ${g.branch}: ${langkah.join('; ')}`))
+  simpanKerja(
+    pindahTahap(
+      k2,
+      k2.tahap,
+      `Masuk integrasi ${g.branch}${disetujui ? '' : ' (review ◆B menyusul di slot integrasi)'}: ${langkah.join('; ')}`,
+    ),
+  )
   if (k2.slot && k2.slot !== g.diSlot) {
     const n = k2.slot
     lepasSlotKerja(key)
@@ -1341,4 +1369,22 @@ export function lanjutIntegrasi(): { gabungan: Gabungan; langkah: string[] } {
   simpanGabungan(g2)
   langkah.push(...segarkanSlot(s))
   return { gabungan: g2, langkah }
+}
+
+/**
+ * Dipanggil saat sesi tiket berhenti (hook Stop/SessionEnd): bila integrasi aktif dan kerja di
+ * slot 1/2 sudah selesai dikerjakan (catatan akhir ✓, ada commit, worktree bersih), tiket langsung
+ * digabung ke slot integrasi dan slotnya dipakai antrean berikutnya. Review ◆B menyusul di slot
+ * integrasi. Tidak memenuhi syarat → tidak berbuat apa-apa (null).
+ */
+export function integrasiOtomatis(key: string): ReturnType<typeof integrasikan> | null {
+  const g = integrasiAktif()
+  if (!g?.diSlot || g.ditahan) return null
+  const k = bacaKerja(key)
+  if (!k.slot || k.slot === g.diSlot || !k.commit.length || k.ditunda) return null
+  if (g.tiket.some((t) => t.key === key && t.status !== 'dikeluarkan')) return null
+  if (k.sesi?.status === 'bekerja') return null
+  if (!periksaCatatanKerja(key, 'akhir').ok) return null
+  if (keadaanGit(defSlot(k.slot as NomorSlot).worktree).bersih === false) return null
+  return integrasikan(key)
 }

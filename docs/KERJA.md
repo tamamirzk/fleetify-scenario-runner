@@ -200,9 +200,14 @@ gabungan aktif (`kerja/_gabung.json`, field `diSlot`).
 - **Fase otomatis**: kerja yang ditempatkan antrean langsung menjalankan fase **Otomatis** (latar):
   Pahami + Kerjakan tanpa ◆A. Pertanyaan menjadi keputusan AI (`--oleh ai --alasan`) yang ditinjau
   di ◆B.
-- **◆B Setuju** → tiket langsung digabung (`merge --no-ff`) ke slot integrasi, slot integrasi
-  disegarkan (migrasi + restart), slot tiket dilepas, antrean slot itu berjalan. Tidak ada fase
-  Serahkan per tiket. Manual: `kerja integrasi masuk KEY`.
+- **Selesai dikerjakan → langsung ke slot integrasi.** Saat sesi tiket di slot 1/2 berhenti (hook
+  Stop/SessionEnd) dan catatan akhir ✓, ada commit, dan worktree bersih, tiket otomatis digabung
+  (`merge --no-ff`) ke slot integrasi, slot integrasi disegarkan (migrasi + restart), slot tiket
+  dilepas, dan antrean slot itu berjalan. Slot 1/2 tidak menunggu review.
+- **Review ◆B di slot integrasi** (Tams + chat): tiket yang sudah digabung memakai worktree, server,
+  dan DB slot integrasi untuk potret, gerbang, dan fase Lanjutkan (minta ubah = commit di branch
+  integrasi). Setuju hanya mencatat persetujuan. Tidak ada fase Serahkan per tiket.
+  Manual: `kerja integrasi masuk KEY`.
 - **Tonggak**: gerbang CI (unit test penuh), push, dan MR dijalankan pada branch integrasi saat
   Tams memutuskan (`kerja gabung gerbang`, `gabung push`, `gabung mr`), seperti K20.
 - **Tahan**: `kerja integrasi tahan ["alasan"]` membolehkan slot integrasi dipinjam (mis. BUG
