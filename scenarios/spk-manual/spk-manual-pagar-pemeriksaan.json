@@ -1,0 +1,316 @@
+{
+  "slug": "spk-manual-pagar-pemeriksaan",
+  "judul": "Order manual tertutup dari pemeriksaan dan pengiriman ke bengkel terhubung",
+  "tujuan": "Membuktikan Order SPK Manual wajib satu bengkel, tidak menawarkan pemeriksaan, dan semua jalur pemeriksaan atau pengiriman ke bengkel terhubung ditolak server walau dipanggil langsung lewat API.",
+  "modul": "spk-manual",
+  "alur": {
+    "jenis": "belok",
+    "dari": "spk-manual-lurus",
+    "langkah": 1
+  },
+  "tiket": ["FMS-270"],
+  "estimasi": "4 menit",
+  "persona": [
+    {
+      "siapa": "mbl.mcr",
+      "peran": "pelapor tiket (lewat API)"
+    },
+    {
+      "siapa": "mbl.dispatcher",
+      "peran": "menyetujui tiket (lewat API)"
+    },
+    {
+      "siapa": "mbl.planner",
+      "peran": "membuat Order manual, mencoba meminta pemeriksaan (lewat API)"
+    },
+    {
+      "siapa": "mbl.superintendent",
+      "peran": "mencoba menugaskan pemeriksaan dan pengiriman (lewat API)"
+    },
+    {
+      "siapa": "mbl.mechanic",
+      "peran": "calon penerima tugas pemeriksaan yang ditolak (lewat API)"
+    }
+  ],
+  "data": [
+    "Satu tiket baru berstatus Disetujui untuk unit program PB yang Aktif, lalu satu Order SPK Manual dari tiket itu di Workshop Site Alpha tanpa penawaran (dibatalkan di akhir)"
+  ],
+  "setelan": [],
+  "prasyarat": [
+    "Tenant MBL punya program PB HD465 Dump Truck dengan unit Aktif tanpa Order dan Work Order aktif",
+    "Pemetaan approval tiket (VEHICLE_COMPLAINT) aktif dengan Dedi sebagai approver"
+  ],
+  "catatan": [
+    "Tenant uji tidak punya bengkel vendor (bengkel terhubung), jadi penolakan pengiriman ke bengkel terhubung tidak bisa dicoba; yang terbukti adalah pemeriksaan ENTRY, QUALITY, dan permintaan pemeriksaan.",
+    "Order dibatalkan di bersihkan supaya unit tidak tertahan Order terbuka.",
+    "Alur bengkel Proses Fleetify (pemindai PB dan breakdown) tidak ditonton di skenario ini."
+  ],
+  "siapkan": [
+    {
+      "siapkan": "spk-manual-tiket",
+      "rusak": false,
+      "simpan": "tiket",
+      "judul": "Uji skenario {stempel}: lampu sein belakang mati, dicatat manual",
+      "deskripsi": "Lampu sein belakang kanan tidak menyala."
+    },
+    {
+      "dokumen": {
+        "label": "Tiket",
+        "nomor": "{tiket.tiket_nomor}",
+        "url": "/work-orders/complaints/{tiket.tiket_id}"
+      }
+    }
+  ],
+  "bersihkan": [
+    {
+      "api": "spk-manual-batal",
+      "order": "{order.order_id}"
+    }
+  ],
+  "langkah": [
+    {
+      "id": "dialog-manual",
+      "judul": "Putri mencentang Pencatatan manual dan bengkel menjadi wajib",
+      "deskripsi": "Di dialog Buat Order, Pencatatan manual menyembunyikan pilihan Lewati pemeriksaan, sedangkan tombol Simpan tetap mati sampai tepat satu bengkel dipilih.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Pilihan Lewati pemeriksaan hilang, Simpan mati sampai bengkel dipilih, lalu Order manual terbit",
+      "capai": [],
+      "aksi": [
+        {
+          "buka": "/work-orders/complaints/{tiket.tiket_id}"
+        },
+        {
+          "tunggu": {
+            "tombol": "Buat Order"
+          },
+          "batas": 20000
+        },
+        {
+          "banner": "Putri membuka tiket {tiket.tiket_nomor} dan menekan Buat Order",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "Buat Order"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Tiket yang dijadikan order"
+          },
+          "batas": 10000
+        },
+        {
+          "pastikanTerlihat": {
+            "kotakCentang": "Lewati pemeriksaan",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          }
+        },
+        {
+          "banner": "Sebelum dicentang, Order biasa menawarkan Lewati pemeriksaan",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "kotakCentang": "Pencatatan manual (SPK Manual)",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          }
+        },
+        {
+          "tahan": 2000
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "kotakCentang": "Lewati pemeriksaan",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          }
+        },
+        {
+          "pastikanNonaktif": {
+            "tombol": "Simpan",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          }
+        },
+        {
+          "banner": "Pencatatan manual: tidak ada pilihan pemeriksaan, dan Simpan mati sampai bengkel dipilih",
+          "tahan": 3500
+        },
+        {
+          "pilih": {
+            "combobox": "/^Bengkel/",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          },
+          "opsi": "Workshop Site Alpha"
+        },
+        {
+          "tahan": 1500
+        },
+        {
+          "banner": "Setelah tepat satu bengkel dipilih, Simpan menyala",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "Simpan",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Catat Order ini secara manual?"
+          },
+          "batas": 10000
+        },
+        {
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "Catat manual",
+            "dalam": {
+              "dialog": "Catat Order ini secara manual?"
+            }
+          },
+          "tahan": 2500
+        },
+        {
+          "tungguUrl": "/\\/work-orders\\/orders\\/[0-9a-f-]{36}/",
+          "batas": 20000
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "simpan": "order_id",
+          "dariUrl": "/orders\\/([0-9a-f-]{36})/"
+        },
+        {
+          "api": "spk-manual-order-tiket",
+          "tiket": "{tiket}",
+          "order": "{order_id}",
+          "penawaran": false,
+          "simpan": "order"
+        },
+        {
+          "dokumen": {
+            "label": "Order SPK Manual",
+            "nomor": "{order.order_nomor}",
+            "url": "/work-orders/orders/{order.order_id}"
+          }
+        },
+        {
+          "pastikanTerlihat": "SPK Manual"
+        }
+      ]
+    },
+    {
+      "id": "order-tanpa-pemeriksaan",
+      "judul": "Putri memeriksa Order manual tidak menawarkan pemeriksaan",
+      "deskripsi": "Kartu Order menyebut pemeriksaan tidak dilakukan di Fleetify dan tidak ada tombol Minta pemeriksaan, Lewati pemeriksaan, maupun Tugaskan pemeriksaan.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Order manual dengan alasan pemeriksaan tidak dilakukan di Fleetify dan tanpa tombol pemeriksaan",
+      "capai": [
+        {
+          "api": "spk-manual-order-tiket",
+          "tiket": "{tiket}",
+          "penawaran": false,
+          "simpan": "order"
+        }
+      ],
+      "aksi": [
+        {
+          "buka": "/work-orders/orders/{order.order_id}"
+        },
+        {
+          "tunggu": {
+            "teks": "{order.order_nomor}"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "pemeriksaan tidak dilakukan di Fleetify"
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "tombol": "Minta pemeriksaan"
+          }
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "tombol": "Lewati pemeriksaan"
+          }
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "tombol": "Tugaskan pemeriksaan"
+          }
+        },
+        {
+          "banner": "Order {order.order_nomor}: pemeriksaan tidak dilakukan di Fleetify, tak ada tombol Minta, Lewati, atau Tugaskan pemeriksaan",
+          "tahan": 4500
+        }
+      ]
+    },
+    {
+      "id": "pagar-ditolak-server",
+      "judul": "Bagus mencoba menugaskan pemeriksaan lewat API dan semuanya ditolak",
+      "deskripsi": "Walau layar tidak menawarkannya, server juga menolak permintaan pemeriksaan serta penugasan pemeriksaan ENTRY dan QUALITY pada Order manual. Bila tenant punya bengkel terhubung, pengiriman ke bengkel itu ikut dicoba; tenant uji tidak punya.",
+      "sebagai": "mbl.superintendent",
+      "diBelakangLayar": true,
+      "harusTerlihat": "Semua percobaan ditolak dan Order tetap manual tanpa pemeriksaan",
+      "capai": [
+        {
+          "api": "spk-manual-order-tiket",
+          "tiket": "{tiket}",
+          "penawaran": false,
+          "simpan": "order"
+        }
+      ],
+      "aksi": [
+        {
+          "banner": "Bagus memanggil langsung API: minta pemeriksaan, tugaskan pemeriksaan ENTRY dan QUALITY (di belakang layar)",
+          "tahan": 3000
+        },
+        {
+          "api": "spk-manual-pagar",
+          "order": "{order.order_id}",
+          "unit_id": "{order.unit_id}",
+          "simpan": "pagar"
+        },
+        {
+          "buka": "/work-orders/orders/{order.order_id}"
+        },
+        {
+          "tunggu": {
+            "teks": "{order.order_nomor}"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "pemeriksaan tidak dilakukan di Fleetify"
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "tombol": "Tugaskan pemeriksaan"
+          }
+        },
+        {
+          "banner": "Semua percobaan ditolak server; Order {order.order_nomor} tetap manual tanpa pemeriksaan",
+          "tahan": 4000
+        }
+      ]
+    }
+  ]
+}

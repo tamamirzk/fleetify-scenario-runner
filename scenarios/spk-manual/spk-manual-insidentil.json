@@ -1,0 +1,681 @@
+{
+  "slug": "spk-manual-insidentil",
+  "judul": "Order Insidentil dari tiket dicatat manual sampai tiket tertutup",
+  "tujuan": "Membuktikan tiket Insidentil bisa dijadikan Order SPK Manual (tanpa pemeriksaan dan Work Order) dan, setelah dokumentasi disetujui, Order selesai, tiket tertaut ditutup, dan status unit tidak lagi rusak.",
+  "modul": "spk-manual",
+  "alur": {
+    "jenis": "belok",
+    "dari": "spk-manual-lurus",
+    "langkah": 1
+  },
+  "tiket": ["FMS-264", "FMS-265"],
+  "estimasi": "9 menit",
+  "persona": [
+    {
+      "siapa": "mbl.mcr",
+      "peran": "pelapor tiket (lewat API)"
+    },
+    {
+      "siapa": "mbl.dispatcher",
+      "peran": "menyetujui tiket (lewat API)"
+    },
+    {
+      "siapa": "mbl.planner",
+      "peran": "membuat Order dengan pencatatan manual, menyusun dan mengajukan penawaran, mendokumentasikan"
+    },
+    {
+      "siapa": "mbl.storekeeper",
+      "peran": "menyerahkan material gudang dari MR (lewat API)"
+    },
+    {
+      "siapa": "mbl.superintendent",
+      "peran": "menyetujui penawaran bila alur persetujuan aktif (lewat API)"
+    }
+  ],
+  "data": [
+    "Satu tiket baru untuk unit DT-014 berstatus Disetujui (Terbuka), lalu satu Order SPK Manual dari tiket itu di Workshop Site Alpha dengan penawaran PB-10K campuran gudang dan beli lokal",
+    "Barang segar \"Oli Mesin Uji SPK <stempel>\" dengan saldo awal 40 di WH-ALPHA, supaya skenario tidak bergantung pada stok Oli Mesin 15W-40 yang habis dipakai jalan lain"
+  ],
+  "setelan": [],
+  "prasyarat": [
+    "Tenant MBL punya program PB HD465 Dump Truck dengan paket PB-10K (dipakai sebagai daftar part dan jasa penawaran)",
+    "Pemetaan approval tiket (VEHICLE_COMPLAINT) aktif dengan Dedi sebagai approver"
+  ],
+  "catatan": [
+    "Tiket dilaporkan dan disetujui lewat API (di belakang layar); pembuatan Order, penawaran, dan dokumentasi tampil di layar.",
+    "Isi baris penawaran dari tiket diambil dari paket PB-10K lewat API supaya ringkas; ini bukan bagian yang diuji.",
+    "Gerbang persetujuan Dokumentasi SPK Manual belum punya penyetuju terkonfigurasi di tenant uji: pengajuan langsung lolos (Disetujui) tanpa keputusan manual.",
+    "Backlog Planned Corrective tidak ikut: tenant uji tidak punya backlog PCM siap, sehingga penutupan backlog hanya dibuktikan di tingkat kode.",
+    "Baris gudang penawaran memakai barang oli segar buatan siapkan (5 liter), bukan Oli Mesin 15W-40 katalog, karena stok katalog habis dipakai alur lurus (40 per jalan)."
+  ],
+  "siapkan": [
+    {
+      "siapkan": "barang",
+      "simpan": "oli",
+      "gudang": "WH-ALPHA",
+      "kode": "OLI-SPK",
+      "nama": "Oli Mesin Uji SPK",
+      "jumlah": 40,
+      "harga": "55000"
+    },
+    {
+      "siapkan": "spk-manual-tiket",
+      "simpan": "tiket",
+      "judul": "Uji skenario {stempel}: rem DT-014 berdecit, dicatat manual",
+      "deskripsi": "Rem terdengar berdecit dan terasa dalam saat dipakai turun di jalan tambang."
+    },
+    {
+      "dokumen": {
+        "label": "Tiket",
+        "nomor": "{tiket.tiket_nomor}",
+        "url": "/work-orders/complaints/{tiket.tiket_id}"
+      }
+    }
+  ],
+  "langkah": [
+    {
+      "id": "order-manual",
+      "judul": "Putri membuat Order dari tiket dengan Pencatatan manual (SPK Manual)",
+      "deskripsi": "Dari detail tiket, Putri menekan Buat Order dan mencentang Pencatatan manual. Pilihan pemeriksaan hilang karena Order manual tidak melalui pemeriksaan, bengkel wajib dipilih, dan sistem meminta konfirmasi karena pilihan ini terkunci pada Order.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Order terbit sebagai SPK Manual, pemeriksaan dilewati otomatis",
+      "capai": [],
+      "aksi": [
+        {
+          "buka": "/work-orders/complaints/{tiket.tiket_id}"
+        },
+        {
+          "tunggu": {
+            "tombol": "Buat Order"
+          },
+          "batas": 20000
+        },
+        {
+          "banner": "Putri membuka tiket {tiket.tiket_nomor} dan menekan Buat Order",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "Buat Order"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Tiket yang dijadikan order"
+          },
+          "batas": 10000
+        },
+        {
+          "tahan": 1500
+        },
+        {
+          "pilih": {
+            "combobox": "/^Bengkel/",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          },
+          "opsi": "Workshop Site Alpha"
+        },
+        {
+          "pastikanTerlihat": {
+            "kotakCentang": "Lewati pemeriksaan",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          }
+        },
+        {
+          "banner": "Putri mencentang Pencatatan manual (SPK Manual): pilihan Lewati pemeriksaan ikut hilang",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "kotakCentang": "Pencatatan manual (SPK Manual)",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          }
+        },
+        {
+          "tahan": 2500
+        },
+        {
+          "pastikanTidakTerlihat": {
+            "kotakCentang": "Lewati pemeriksaan",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          }
+        },
+        {
+          "pastikanTerlihat": "Tanpa pemeriksaan dan RPL mekanik"
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Simpan",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Catat Order ini secara manual?"
+          },
+          "batas": 10000
+        },
+        {
+          "banner": "Konfirmasi: pilihan manual terkunci pada Order dan tidak memakai Work Order Fleetify",
+          "tahan": 3500
+        },
+        {
+          "klik": {
+            "tombol": "Catat manual",
+            "dalam": {
+              "dialog": "Catat Order ini secara manual?"
+            }
+          },
+          "tahan": 2500
+        },
+        {
+          "tungguUrl": "/\\/work-orders\\/orders\\/[0-9a-f-]{36}/",
+          "batas": 20000
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "simpan": "order_id",
+          "dariUrl": "/orders\\/([0-9a-f-]{36})/"
+        },
+        {
+          "api": "spk-manual-order-tiket",
+          "tiket": "{tiket}",
+          "order": "{order_id}",
+          "simpan": "order",
+          "penawaran": false,
+          "oli": "{oli}"
+        },
+        {
+          "dokumen": {
+            "label": "Order SPK Manual",
+            "nomor": "{order.order_nomor}",
+            "url": "/work-orders/orders/{order.order_id}"
+          }
+        },
+        {
+          "pastikanTerlihat": "SPK Manual"
+        },
+        {
+          "banner": "Order {order.order_nomor} terbit sebagai SPK Manual",
+          "tahan": 3000
+        }
+      ]
+    },
+    {
+      "id": "susun-penawaran",
+      "judul": "Putri menyusun penawaran Order manual dan melihat baris campuran gudang dan beli lokal",
+      "deskripsi": "Dari Order, Putri menekan Buat penawaran. Isi baris (paket PB-10K: Oli Mesin dari gudang, Fuel Filter beli lokal, satu jasa) diisi lewat API supaya ringkas; yang diperiksa di layar adalah sumber materialnya.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Penawaran draf dengan Oli Mesin Stok perusahaan dan Fuel Filter Non-gudang (beli lokal)",
+      "capai": [
+        {
+          "api": "spk-manual-order-tiket",
+          "tiket": "{tiket}",
+          "simpan": "order",
+          "penawaran": false,
+          "oli": "{oli}"
+        }
+      ],
+      "aksi": [
+        {
+          "buka": "/work-orders/orders/{order.order_id}"
+        },
+        {
+          "tunggu": {
+            "tombol": "Buat penawaran"
+          },
+          "batas": 20000
+        },
+        {
+          "banner": "Putri membuka Order {order.order_nomor} dan menekan Buat penawaran",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "Buat penawaran"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Buat penawaran tanpa pemeriksaan?"
+          },
+          "batas": 10000
+        },
+        {
+          "banner": "Order manual tidak punya pemeriksaan, jadi sistem mengonfirmasi penawaran dibuat tanpa referensi pemeriksaan",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Tetap buat penawaran",
+            "dalam": {
+              "dialog": "Buat penawaran tanpa pemeriksaan?"
+            }
+          }
+        },
+        {
+          "tungguUrl": "/\\/work-orders\\/offers\\/[0-9a-f-]{36}/",
+          "batas": 20000
+        },
+        {
+          "tahan": 2500
+        },
+        {
+          "api": "spk-manual-order-tiket",
+          "tiket": "{tiket}",
+          "order": "{order.order_id}",
+          "simpan": "order",
+          "oli": "{oli}"
+        },
+        {
+          "dokumen": {
+            "label": "Penawaran",
+            "nomor": "{order.offer_nomor}",
+            "url": "/work-orders/offers/{order.offer_id}"
+          }
+        },
+        {
+          "banner": "Isi baris paket PB-10K dimasukkan lewat API (di belakang layar): Oli Mesin dari gudang, Fuel Filter beli lokal",
+          "tahan": 2500
+        },
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "campuran"
+        },
+        {
+          "buka": "/work-orders/offers/{order.offer_id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Non-gudang (beli lokal)"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Non-gudang (beli lokal)"
+        },
+        {
+          "pastikanTerlihat": "Stok perusahaan"
+        },
+        {
+          "banner": "Penawaran {order.offer_nomor}: Oli Mesin dari Stok perusahaan, Fuel Filter Non-gudang (beli lokal)",
+          "tahan": 3500
+        }
+      ]
+    },
+    {
+      "id": "ajukan-setujui",
+      "judul": "Putri mengajukan penawaran dan statusnya Disetujui",
+      "deskripsi": "Penawaran diajukan dari halaman penawaran. Di tenant uji bila tidak ada alur persetujuan aktif untuk penawaran ini, status langsung Disetujui; bila ada, penyetuju menyetujuinya di belakang layar.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Status penawaran Disetujui",
+      "capai": [
+        {
+          "api": "spk-manual-order-tiket",
+          "tiket": "{tiket}",
+          "simpan": "order",
+          "oli": "{oli}"
+        },
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "campuran"
+        }
+      ],
+      "aksi": [
+        {
+          "buka": "/work-orders/offers/{order.offer_id}"
+        },
+        {
+          "tunggu": {
+            "tombol": "Ajukan penawaran",
+            "persis": true
+          },
+          "batas": 20000
+        },
+        {
+          "banner": "Putri menekan Ajukan penawaran",
+          "tahan": 2000
+        },
+        {
+          "klik": {
+            "tombol": "Ajukan penawaran",
+            "persis": true
+          }
+        },
+        {
+          "klik": {
+            "tombol": "Ajukan",
+            "persis": true,
+            "dalam": {
+              "dialog": true
+            }
+          },
+          "opsional": true
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "banner": "Bila perlu, penyetuju menyetujui penawaran (di belakang layar)",
+          "tahan": 2000
+        },
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "disetujui"
+        },
+        {
+          "buka": "/work-orders/offers/{order.offer_id}"
+        },
+        {
+          "pastikanTerlihat": "Disetujui"
+        },
+        {
+          "banner": "Penawaran {order.offer_nomor} berstatus Disetujui",
+          "tahan": 3000
+        }
+      ]
+    },
+    {
+      "id": "serah-mr",
+      "judul": "Wati menyerahkan Oli Mesin dari MR Order manual",
+      "deskripsi": "Setelah penawaran disetujui, MR terbit otomatis untuk baris gudang. Penyerahan penuh dilakukan lewat API karena layarnya sudah diputar di alur lurus; yang diperiksa di layar adalah MR berstatus Diserahkan.",
+      "sebagai": "mbl.storekeeper",
+      "harusTerlihat": "MR memuat Oli Mesin saja (tanpa Fuel Filter) dan berstatus Diserahkan",
+      "diBelakangLayar": true,
+      "capai": [
+        {
+          "api": "spk-manual-order-tiket",
+          "tiket": "{tiket}",
+          "simpan": "order",
+          "oli": "{oli}"
+        },
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "disetujui"
+        }
+      ],
+      "aksi": [
+        {
+          "banner": "Wati menyerahkan seluruh Oli Mesin dari MR Order {order.order_nomor} (di belakang layar)",
+          "tahan": 2000
+        },
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "diserah"
+        },
+        {
+          "api": "spk-manual-mr",
+          "order": "{order.order_id}",
+          "harusAda": ["Oli Mesin"],
+          "tidakBoleh": ["Fuel Filter"],
+          "simpan": "mr"
+        },
+        {
+          "dokumen": {
+            "label": "Material Request",
+            "nomor": "{mr.nomor}",
+            "url": "/inventory/material-requests/{mr.id}"
+          }
+        },
+        {
+          "buka": "/inventory/material-requests/{mr.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Oli Mesin Uji SPK"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Diserahkan"
+        },
+        {
+          "pastikanTidakTerlihat": "Fuel Filter"
+        },
+        {
+          "banner": "MR {mr.nomor} hanya berisi Oli Mesin dan sudah diserahkan penuh",
+          "tahan": 3500
+        }
+      ]
+    },
+    {
+      "id": "isi-dokumentasi",
+      "judul": "Putri mendokumentasikan Fuel Filter beli lokal dan mengajukan dokumentasi SPK Manual",
+      "deskripsi": "Dokumentasi SPK Manual dimulai setelah penawaran disetujui. Material gudang sudah keluar semua, sedangkan Fuel Filter beli lokal tidak ditunggu keluar gudang (tertulis Bawa bengkel). Putri melengkapi catatan dan foto baris Fuel Filter lalu mengajukan.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Material lengkap walau Fuel Filter Bawa bengkel; 3 dari 3 baris terdokumentasi; dokumentasi diajukan",
+      "capai": [
+        {
+          "api": "spk-manual-order-tiket",
+          "tiket": "{tiket}",
+          "simpan": "order",
+          "oli": "{oli}"
+        },
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "diserah"
+        }
+      ],
+      "aksi": [
+        {
+          "banner": "Catatan dan foto baris Ganti oli dan Oli Mesin diisi lebih dulu (di belakang layar)",
+          "tahan": 2500
+        },
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "dokumentasi-draf"
+        },
+        {
+          "buka": "/work-orders/spk-manual/{order.order_id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Material lengkap"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Material lengkap"
+        },
+        {
+          "pastikanTerlihat": "Bawa bengkel"
+        },
+        {
+          "banner": "Material lengkap: Oli Mesin keluar 40 dari 40, Fuel Filter beli lokal (Bawa bengkel) tidak ditunggu keluar gudang",
+          "tahan": 4000
+        },
+        {
+          "klik": {
+            "tombol": "Dokumentasikan",
+            "dalam": {
+              "baris": "Fuel Filter HD465"
+            }
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Dokumentasi · Fuel Filter"
+          },
+          "batas": 10000
+        },
+        {
+          "isi": {
+            "label": "Catatan pekerjaan",
+            "dalam": {
+              "dialog": "Dokumentasi"
+            }
+          },
+          "nilai": "Fuel Filter dibeli lokal dan dipasang oleh bengkel internal"
+        },
+        {
+          "layar": "tambah-foto",
+          "dalam": {
+            "dialog": "Dokumentasi"
+          },
+          "nama": "fuel-filter"
+        },
+        {
+          "klik": {
+            "tombol": "Simpan dokumentasi"
+          }
+        },
+        {
+          "pastikanTerlihat": "3 dari 3 terdokumentasi"
+        },
+        {
+          "banner": "Semua baris terdokumentasi; Putri mengajukan persetujuan",
+          "tahan": 2500
+        },
+        {
+          "gulir": {
+            "tombol": "/^(Simpan & ajukan|Ajukan persetujuan)$/"
+          }
+        },
+        {
+          "tahan": 1500
+        },
+        {
+          "klik": {
+            "tombol": "/^(Simpan & ajukan|Ajukan persetujuan)$/"
+          }
+        },
+        {
+          "klik": {
+            "tombol": "/^(Ajukan|Ya|Konfirmasi)/",
+            "dalam": {
+              "dialog": true
+            }
+          },
+          "opsional": true
+        },
+        {
+          "tahan": 3500
+        },
+        {
+          "screenshot": "dokumentasi-diajukan"
+        }
+      ]
+    },
+    {
+      "id": "tiket-tertutup",
+      "judul": "Putri melihat dokumentasi disetujui, Order selesai, tiket tertutup, dan unit kembali Aktif",
+      "deskripsi": "Persetujuan dokumentasi SPK Manual menyelesaikan Order dan menutup tiket tertaut (pelapor dikabari). Unit yang rusak karena tiket itu dilepas ke Aktif karena tidak ada pekerjaan bengkel aktif lain pada unit.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Dokumentasi Disetujui, Order Selesai, tiket Selesai, unit Aktif",
+      "capai": [
+        {
+          "api": "spk-manual-order-tiket",
+          "tiket": "{tiket}",
+          "simpan": "order",
+          "oli": "{oli}"
+        },
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "dokumentasi"
+        }
+      ],
+      "aksi": [
+        {
+          "buka": "/work-orders/spk-manual/{order.order_id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Disetujui"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Disetujui"
+        },
+        {
+          "banner": "Dokumentasi SPK Manual {order.order_nomor} berstatus Disetujui",
+          "tahan": 3000
+        },
+        {
+          "buka": "/work-orders/orders/{order.order_id}"
+        },
+        {
+          "tunggu": {
+            "teks": "{order.order_nomor}"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Selesai",
+          "lunak": true
+        },
+        {
+          "banner": "Order {order.order_nomor} ditutup setelah dokumentasi disetujui",
+          "tahan": 3000
+        },
+        {
+          "api": "spk-manual-tiket-status",
+          "tiket_id": "{tiket.tiket_id}",
+          "harus": "RESOLVED",
+          "simpan": "tiket_akhir"
+        },
+        {
+          "buka": "/work-orders/complaints/{tiket.tiket_id}"
+        },
+        {
+          "tunggu": {
+            "teks": "{tiket.tiket_nomor}"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Selesai"
+        },
+        {
+          "banner": "Tiket {tiket.tiket_nomor} ikut tertutup",
+          "tahan": 3500
+        },
+        {
+          "api": "spk-manual-unit",
+          "unit_id": "{tiket.unit_id}",
+          "harus": "ACTIVE"
+        },
+        {
+          "buka": "/fleet/vehicles/{tiket.unit_id}"
+        },
+        {
+          "tunggu": {
+            "teks": "{tiket.unit}"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Aktif",
+          "lunak": true
+        },
+        {
+          "banner": "Unit {tiket.unit} kembali Aktif: tidak ada pekerjaan bengkel aktif lain pada unit",
+          "tahan": 3500
+        }
+      ]
+    }
+  ]
+}

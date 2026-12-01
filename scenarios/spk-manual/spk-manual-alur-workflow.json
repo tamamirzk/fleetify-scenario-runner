@@ -1,0 +1,118 @@
+{
+  "slug": "spk-manual-alur-workflow",
+  "judul": "Admin melihat alur SPK Manual di Manajemen Workflow",
+  "tujuan": "Membuktikan Manajemen Workflow punya tab SPK Manual yang menggambar urutan dari jadwal atau tiket sampai riwayat servis, termasuk gerbang Dokumentasi SPK Manual.",
+  "modul": "spk-manual",
+  "alur": {
+    "jenis": "belok",
+    "dari": "spk-manual-lurus",
+    "langkah": 1
+  },
+  "tiket": ["FMS-263"],
+  "estimasi": "2 menit",
+  "persona": [
+    {
+      "siapa": "mbl.superintendent",
+      "peran": "membuka Manajemen Workflow dan membaca alur SPK Manual"
+    }
+  ],
+  "data": ["Tanpa data baru: hanya membaca layar Manajemen Workflow tenant MBL"],
+  "setelan": [],
+  "prasyarat": [
+    "Tenant MBL punya workflow SPK Manual (disemai bersama gerbang Dokumentasi SPK Manual; tab hanya tampil bagi tenant yang memakainya)"
+  ],
+  "catatan": [
+    "Tidak mengubah data: skenario ini hanya membaca layar Manajemen Workflow, jadi tidak perlu data baru dan bisa diputar di titik mana pun sebelum atau sesudah alur lurus."
+  ],
+  "siapkan": [],
+  "langkah": [
+    {
+      "id": "buka-manajemen-workflow",
+      "judul": "Bagus membuka Manajemen Workflow dan melihat tab SPK Manual",
+      "deskripsi": "Layar Manajemen Workflow menampilkan alur kerja tenant sebagai tab. Tab SPK Manual hanya muncul bagi tenant yang memakai SPK Manual, berdampingan dengan alur Perbaikan lain.",
+      "sebagai": "mbl.superintendent",
+      "harusTerlihat": "Halaman Manajemen Workflow dengan tab SPK Manual di antara tab alur kerja",
+      "capai": [],
+      "aksi": [
+        { "buka": "/workflows" },
+        { "tunggu": { "teks": "Manajemen Workflow" }, "batas": 20000 },
+        {
+          "banner": "Bagus membuka Manajemen Workflow: tiap proses bisnis tenant punya satu tab alur kerja",
+          "tahan": 3000
+        },
+        { "pastikanTerlihat": { "tombol": "SPK Manual", "persis": true } },
+        { "pastikanTerlihat": { "tombol": "Perbaikan Insidentil" }, "lunak": true },
+        {
+          "banner": "Tab SPK Manual ada: alur ini hanya tampil bagi tenant yang memakai SPK Manual",
+          "tahan": 3000
+        }
+      ]
+    },
+    {
+      "id": "baca-alur",
+      "judul": "Bagus membuka tab SPK Manual dan membaca urutan langkahnya",
+      "deskripsi": "Alur SPK Manual dimulai dari jadwal perawatan atau tiket, lalu Order manual, penawaran, Material Request otomatis untuk baris gudang, dokumentasi manual, sampai riwayat servis diperbarui.",
+      "sebagai": "mbl.superintendent",
+      "harusTerlihat": "Urutan langkah SPK Manual dari jadwal jatuh tempo sampai riwayat servis diperbarui, termasuk gerbang Dokumentasi SPK Manual",
+      "capai": [],
+      "aksi": [
+        { "buka": "/workflows" },
+        { "tunggu": { "tombol": "SPK Manual", "persis": true }, "batas": 20000 },
+        {
+          "banner": "Bagus membuka tab SPK Manual",
+          "tahan": 2000
+        },
+        { "klik": { "tombol": "SPK Manual", "persis": true } },
+        { "tunggu": { "teks": "Jadwal perawatan jatuh tempo" }, "batas": 20000 },
+        { "tahan": 2000 },
+        { "pastikanTerlihat": "Jadwal perawatan jatuh tempo (PB / Planned Corrective)" },
+        {
+          "banner": "Alur dimulai dari jadwal perawatan jatuh tempo (PB / Planned Corrective) atau dari tiket (Insidentil)",
+          "tahan": 3500
+        },
+        { "pastikanTerlihat": "Order dibuat dengan pencatatan manual" },
+        { "pastikanTerlihat": "Penawaran disetujui" },
+        { "pastikanTerlihat": "Material Request dibuat otomatis untuk baris gudang" },
+        {
+          "banner": "Order dibuat dengan pencatatan manual, penawaran disetujui, lalu Material Request terbit otomatis hanya untuk baris gudang",
+          "tahan": 4000
+        },
+        { "gulir": { "teks": "Riwayat servis diperbarui" } },
+        { "pastikanTerlihat": "Dokumentasi disetujui" },
+        { "pastikanTerlihat": "Riwayat servis diperbarui" },
+        {
+          "banner": "Dokumentasi disetujui menjadi gerbang penyelesaian manual, lalu riwayat servis diperbarui",
+          "tahan": 4000
+        }
+      ]
+    },
+    {
+      "id": "buka-gerbang-dokumentasi",
+      "judul": "Bagus membuka gerbang Dokumentasi SPK Manual untuk melihat pengaturannya",
+      "deskripsi": "Gerbang dokumentasi adalah satu-satunya kotak persetujuan alur ini. Panel samping menampilkan pengaturan persetujuannya; di tenant uji gerbang ini belum punya penyetuju sehingga pengajuan langsung lolos.",
+      "sebagai": "mbl.superintendent",
+      "harusTerlihat": "Panel pengaturan gerbang Dokumentasi SPK Manual terbuka di samping diagram",
+      "capai": [],
+      "aksi": [
+        { "buka": "/workflows" },
+        { "tunggu": { "tombol": "SPK Manual", "persis": true }, "batas": 20000 },
+        { "klik": { "tombol": "SPK Manual", "persis": true } },
+        { "tunggu": { "teks": "Dokumentasi disetujui" }, "batas": 20000 },
+        { "gulir": { "teks": "Dokumentasi disetujui" } },
+        {
+          "banner": "Bagus mengeklik langkah Dokumentasi disetujui untuk membuka gerbangnya",
+          "tahan": 2500
+        },
+        { "klik": { "teks": "Dokumentasi disetujui" } },
+        { "tahan": 3000 },
+        { "pastikanTerlihat": "Minta persetujuan" },
+        { "pastikanTerlihat": "Kalau tidak lolos" },
+        {
+          "banner": "Gerbang Dokumentasi SPK Manual: saklar Minta persetujuan dan penyetuju diatur di sini; bila ditolak, kembali ke penyusunan dokumentasi",
+          "tahan": 4000
+        },
+        { "screenshot": "gerbang-dokumentasi-spk-manual" }
+      ]
+    }
+  ]
+}

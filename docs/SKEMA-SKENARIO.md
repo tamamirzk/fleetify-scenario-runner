@@ -668,6 +668,106 @@ Bawa Order SPK Manual ke tingkat tertentu lewat API (untuk `capai`): campuran â†
 | `order` | objek | ya |  |
 | `sampai` | `campuran` \| `diajukan` \| `disetujui` \| `diserah` \| `dokumentasi-draf` \| `dokumentasi` | ya |  |
 
+### `spk-manual-tiket` (`api` / `siapkan`)
+
+Laporkan tiket kerusakan untuk satu unit lalu setujui lewat approval tiket (di belakang layar), siap dijadikan Order SPK Manual.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.mcr"` |
+| `penyetuju` | persona |  | bawaan `"mbl.dispatcher"` |
+| `unit` | string |  | nomor lambung; bila kosong dipilih unit program PB tanpa Order aktif yang berstatus Aktif |
+| `rusak` | boolean |  | nyatakan unit Rusak (Breakdown) sebelum tiket; bawaan `true` |
+| `bengkel` | string |  | bawaan `"Workshop Site Alpha"` |
+| `gudang` | string |  | bawaan `"WH-ALPHA"` |
+| `judul` | string | ya |  |
+| `deskripsi` | string |  | bawaan `"Disiapkan Scenario Runner untuk skenario SPK Manual."` |
+
+Hasil (untuk `simpan`): `{ tiket_id, tiket_nomor, unit, unit_id, gudang_id, bengkel }`
+
+### `spk-manual-order-tiket` (`api` / `siapkan`)
+
+Siapkan Order SPK Manual dari tiket: Order dibuat lewat API (atau Order yang sudah ada diberikan lewat `order`), lalu draf penawaran kosong diterbitkan bila belum ada.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.planner"` |
+| `tiket` | objek | ya |  |
+| `order` | string |  | id Order yang sudah dibuat di layar |
+| `oli` | objek |  | barang oli segar (aksi `barang`) untuk baris gudang penawaran; hasilnya ikut dibawa |
+| `penawaran` | boolean |  | terbitkan draf penawaran kosong bila belum ada; false = hanya Order; bawaan `true` |
+
+Hasil (untuk `simpan`): `{ order_id, offer_id, offer_nomor, order_nomor, unit, unit_id, gudang_id, tiket_id }`
+
+### `spk-manual-unit` (`api` / `siapkan`)
+
+Baca status unit lewat API dan gagal bila tidak sama dengan yang diharapkan (mis. Aktif setelah dokumentasi SPK Manual disetujui).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.planner"` |
+| `unit_id` | string | ya |  |
+| `harus` | `ACTIVE` \| `BREAKDOWN` \| `MAINTENANCE` |  |  |
+
+Hasil (untuk `simpan`): `{ status, unit }`
+
+### `spk-manual-batal` (`api` / `siapkan`)
+
+Batalkan Order SPK Manual yang masih terbuka tanpa penawaran (untuk `bersihkan`), supaya unit tidak tertahan; tiket tertaut dibuka kembali. Order yang sudah tidak terbuka dibiarkan.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.superintendent"` |
+| `order` | string | ya |  |
+
+### `spk-manual-biaya` (`api` / `siapkan`)
+
+Baca biaya aktual kendaraan lewat API dan gagal bila tak ada entri Sparepart dari pergerakan stok (Material Request Order manual) yang catatannya memuat teks `barang` dengan nilai tepat `sparepart`.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.superintendent"` |
+| `unit_id` | string | ya |  |
+| `barang` | string | ya | nama barang yang tercantum di catatan entri biaya |
+| `sparepart` | number | ya | nilai entri (rupiah) yang harus tercatat, tepat |
+
+Hasil (untuk `simpan`): `{ amount_rupiah, catatan }`
+
+### `spk-manual-pagar` (`api` / `siapkan`)
+
+Coba melawan pagar Order SPK Manual lewat API dan gagal bila ada yang lolos: minta pemeriksaan, tugaskan pemeriksaan ENTRY dan QUALITY, serta kirim ke bengkel terhubung bila tenant punya vendor.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.superintendent"` |
+| `order` | string | ya |  |
+| `unit_id` | string | ya |  |
+| `mekanik` | persona |  | bawaan `"mbl.mechanic"` |
+
+Hasil (untuk `simpan`): `{ ditolak: string[], dilewati: string[] }`
+
+### `spk-manual-biaya-saklar` (`api` / `siapkan`)
+
+Nyalakan atau matikan pencatatan biaya kendaraan tenant lewat admin platform, dan kembalikan keadaan semula yang dilaporkan di hasil (untuk `bersihkan`).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `aktif` | boolean | ya |  |
+
+Hasil (untuk `simpan`): `{ sebelumnya: boolean, sekarang: boolean }`
+
+### `spk-manual-tiket-status` (`api` / `siapkan`)
+
+Baca status tiket lewat API dan gagal bila tidak sama dengan yang diharapkan (mis. RESOLVED setelah dokumentasi disetujui).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.planner"` |
+| `tiket_id` | string | ya |  |
+| `harus` | string |  |  |
+
+Hasil (untuk `simpan`): `{ status, nomor }`
+
 ### `tiket` (`api` / `siapkan`)
 
 Laporkan tiket kerusakan baru untuk satu unit (dengan satu foto lewat URL).

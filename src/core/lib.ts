@@ -229,6 +229,17 @@ async function impersonate(target: ApiTarget, who: PersonaId) {
   return { companyId: t.companyId, email }
 }
 
+/** Sesi API admin platform (tanpa impersonasi), untuk setelan tingkat tenant. Tutup dengan `.dispose()`. */
+export async function apiOwner(): Promise<APIRequestContext> {
+  await ensureOwner()
+  return request.newContext({ storageState: ownerState() })
+}
+
+/** Id perusahaan tenant skenario (dari slug di config). */
+export async function tenantCompanyId(target: ApiTarget): Promise<string> {
+  return (await tenant(target)).companyId
+}
+
 /** Sesi API persona lain tanpa jendela. Tutup dengan `.dispose()`. */
 export async function apiAs(who: PersonaId): Promise<APIRequestContext> {
   await ensureOwner()

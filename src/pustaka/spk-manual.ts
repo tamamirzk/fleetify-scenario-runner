@@ -2,7 +2,7 @@
 // bacaan MR, serah gudang, dan `spk-manual-maju` untuk membawa data ke awal langkah mana pun.
 import { z } from 'zod'
 import { PERSONA_IDS } from '../core/personas.ts'
-import type { BaseCtx, Body } from '../core/types.ts'
+import type { ApiTarget, BaseCtx, Body } from '../core/types.ts'
 import { api } from './types.ts'
 
 const persona = z.enum(PERSONA_IDS)
@@ -215,14 +215,63 @@ const TINGKAT = [
   'dokumentasi',
 ] as const
 
+/** Baris penawaran dari satu paket PB (part dari stok perusahaan, harga 0 mengikuti HPP). */
+async function barisPaket(
+  ctx: BaseCtx,
+  rc: ApiTarget,
+  programName: string,
+  paket: string,
+  oli?: { id: string; nama: string },
+): Promise<Body[]> {
+  const programs = ctx.lib.rows(
+    ctx.ok(await ctx.api.get(rc, '/maintenance/programs?per_page=50'), 'daftar program PB'),
+  )
+  const program = programs.find((p) => p.name === programName)
+  if (!program) throw new Error(`Program ${programName} tidak ditemukan`)
+  const step = (program.steps as Body[]).find((x) => x.name === paket)
+  if (!step) throw new Error(`Paket ${paket} tidak ada di program ${programName}`)
+  return (step.lines as Body[]).map((l) =>
+    l.item_kind === 'PART'
+      ? {
+          item_kind: 'PART',
+          // Barang oli segar (bila diberikan) menggantikan Oli Mesin katalog, yang stoknya habis dipakai jalan lain.
+          ...(oli && /Oli Mesin/i.test(String(l.part_name))
+            ? { part_id: oli.id, item_name: oli.nama, quantity: 5 }
+            : { part_id: l.part_id, item_name: l.part_name, quantity: l.quantity }),
+          unit_price_rupiah: '0',
+          material_source: 'COMPANY_STOCK',
+        }
+      : {
+          item_kind: 'JASA',
+          jasa_id: l.jasa_id,
+          item_name: l.part_name,
+          quantity: l.quantity,
+          unit_price_rupiah: '0',
+        },
+  )
+}
+
 async function campuran(
   ctx: BaseCtx,
   who: z.infer<typeof persona>,
   offerId: string,
   gudang: string,
+  oli?: { id: string; nama: string },
 ) {
   const rc = await ctx.as(who)
-  const offer = ctx.ok(await ctx.api.get(rc, `/work-orders/offers/${offerId}`), 'baca penawaran')
+  let offer = ctx.ok(await ctx.api.get(rc, `/work-orders/offers/${offerId}`), 'baca penawaran')
+  if (!(offer.lines as Body[] | undefined)?.length) {
+    // Order dari tiket: penawarannya lahir kosong, jadi baris paket PB-10K diisi dulu.
+    ctx.ok(
+      await ctx.api.send(rc, 'PUT', `/work-orders/offers/${offerId}/lines`, {
+        tax_enabled: false,
+        warehouse_id: gudang,
+        lines: await barisPaket(ctx, rc, 'PB HD465 Dump Truck', 'PB-10K', oli),
+      }),
+      'isi baris paket',
+    )
+    offer = ctx.ok(await ctx.api.get(rc, `/work-orders/offers/${offerId}`), 'baca penawaran')
+  }
   const lines = (offer.lines as Body[]).map((l) => {
     const lokal = l.item_kind === 'PART' && /Fuel Filter/i.test(String(l.item_name))
     return {
@@ -281,7 +330,15 @@ export const spkManualMaju = api({
     'Bawa Order SPK Manual ke tingkat tertentu lewat API (untuk `capai`): campuran → diajukan → disetujui → diserah → dokumentasi (diisi dan diajukan). Tingkat yang sudah lewat dilewati.',
   argumen: z
     .object({
-      order: z.object({ order_id: id, offer_id: id, unit_id: id, gudang_id: id }).passthrough(),
+      order: z
+        .object({
+          order_id: id,
+          offer_id: id,
+          unit_id: id,
+          gudang_id: id,
+          oli: z.object({ id, nama: z.string() }).passthrough().optional(),
+        })
+        .passthrough(),
       sampai: z.enum(TINGKAT),
     })
     .strict(),
@@ -293,7 +350,7 @@ export const spkManualMaju = api({
     const cek = async () =>
       ctx.ok(await ctx.api.get(planner, `/work-orders/offers/${o.offer_id}`), 'baca penawaran')
     if ((await cek()).status === 'DRAFT')
-      await campuran(ctx, 'mbl.planner', o.offer_id, o.gudang_id)
+      await campuran(ctx, 'mbl.planner', o.offer_id, o.gudang_id, o.oli)
     if (sampai >= 1 && (await cek()).status === 'DRAFT')
       ctx.ok(
         await ctx.api.send(planner, 'POST', `/work-orders/offers/${o.offer_id}/submit`, {}),
@@ -350,5 +407,391 @@ export const spkManualMaju = api({
         'ajukan dokumentasi',
       )
     }
+  },
+})
+
+/** Tiket Insidentil yang sudah disetujui (siap dijadikan Order SPK Manual). */
+export const spkManualTiket = api({
+  ringkasan:
+    'Laporkan tiket kerusakan untuk satu unit lalu setujui lewat approval tiket (di belakang layar), siap dijadikan Order SPK Manual.',
+  hasil: '{ tiket_id, tiket_nomor, unit, unit_id, gudang_id, bengkel }',
+  dokumen: (h) => [
+    { tabel: 'vehicle_complaints', where: { id: (h as { tiket_id: string }).tiket_id } },
+  ],
+  argumen: z
+    .object({
+      sebagai: persona.default('mbl.mcr'),
+      penyetuju: persona.default('mbl.dispatcher'),
+      unit: z
+        .string()
+        .optional()
+        .describe(
+          'nomor lambung; bila kosong dipilih unit program PB tanpa Order aktif yang berstatus Aktif',
+        ),
+      rusak: z.boolean().default(true).describe('nyatakan unit Rusak (Breakdown) sebelum tiket'),
+      bengkel: z.string().default('Workshop Site Alpha'),
+      gudang: z.string().default('WH-ALPHA'),
+      judul: z.string().min(3),
+      deskripsi: z.string().min(3).default('Disiapkan Scenario Runner untuk skenario SPK Manual.'),
+    })
+    .strict(),
+  urai: () => 'Laporkan dan setujui tiket (di belakang layar)',
+  async jalankan(ctx, a) {
+    const pel = await ctx.as(a.sebagai)
+    const wh = await ctx.kit.findWarehouse(await ctx.as('mbl.storekeeper'), a.gudang)
+    const veh = a.unit
+      ? await ctx.kit.findVehicle(pel, a.unit)
+      : await unitBebas(ctx, await ctx.as('mbl.planner'))
+    const sup = await ctx.as('mbl.superintendent')
+    if (a.rusak && veh.status === 'ACTIVE')
+      ctx.ok(
+        await ctx.api.send(sup, 'PATCH', `/fleet/vehicles/${veh.id}/status`, {
+          status: 'BREAKDOWN',
+          reason_code: 'OTHER',
+          reason_note: 'Uji skenario SPK Manual: unit rusak karena tiket',
+        }),
+        'nyatakan unit rusak',
+      )
+    const t = ctx.ok(
+      await ctx.api.send(pel, 'POST', '/work-orders/complaints', {
+        vehicle_id: veh.id,
+        location_id: veh.location_id ?? veh.location?.id ?? null,
+        title: a.judul,
+        description: a.deskripsi,
+        attributes: { location: a.bengkel },
+        attachments: [{ name: 'unit.jpg', url: ctx.kit.photoUrl('unit') }],
+      }),
+      'buat tiket',
+    )
+    const url = `/approval/requests/for-document?document_type=VEHICLE_COMPLAINT&document_id=${t.id}`
+    const req = (await ctx.api.get(pel, url)).body?.data
+    if (req?.status === 'PENDING')
+      ctx.ok(
+        await ctx.api.send(await ctx.as(a.penyetuju), 'POST', `/approval/requests/${req.id}/act`, {
+          decision: 'APPROVE',
+          note: 'Uji skenario',
+        }),
+        'setujui tiket',
+      )
+    const unit = veh.lambung_id ?? veh.license_number
+    ctx.log(`Tiket ${t.complaint_number} untuk unit ${unit}`)
+    return {
+      tiket_id: t.id,
+      tiket_nomor: t.complaint_number,
+      unit,
+      unit_id: veh.id,
+      gudang_id: wh.id,
+      bengkel: a.bengkel,
+    }
+  },
+})
+
+/** Order SPK Manual dari tiket (dibuat lewat API, atau Order yang sudah dibuat di layar) beserta draf penawarannya. */
+export const spkManualOrderTiket = api({
+  ringkasan:
+    'Siapkan Order SPK Manual dari tiket: Order dibuat lewat API (atau Order yang sudah ada diberikan lewat `order`), lalu draf penawaran kosong diterbitkan bila belum ada.',
+  hasil: '{ order_id, offer_id, offer_nomor, order_nomor, unit, unit_id, gudang_id, tiket_id }',
+  dokumen: (h) => [{ tabel: 'orders', where: { id: (h as { order_id: string }).order_id } }],
+  argumen: z
+    .object({
+      sebagai: persona.default('mbl.planner'),
+      tiket: z
+        .object({ tiket_id: id, unit: z.string(), unit_id: id, gudang_id: id, bengkel: z.string() })
+        .passthrough(),
+      order: z.string().optional().describe('id Order yang sudah dibuat di layar'),
+      oli: z
+        .object({ id, nama: z.string() })
+        .passthrough()
+        .optional()
+        .describe(
+          'barang oli segar (aksi `barang`) untuk baris gudang penawaran; hasilnya ikut dibawa',
+        ),
+      penawaran: z
+        .boolean()
+        .default(true)
+        .describe('terbitkan draf penawaran kosong bila belum ada; false = hanya Order'),
+    })
+    .strict(),
+  urai: () => 'Siapkan Order SPK Manual dan draf penawaran (di belakang layar)',
+  async jalankan(ctx, a) {
+    const rc = await ctx.as(a.sebagai)
+    let orderId = a.order
+    if (!orderId) {
+      const ws = await ctx.kit.findWorkshop(rc, a.tiket.bengkel)
+      const o = ctx.ok(
+        await ctx.api.send(rc, 'POST', `/work-orders/complaints/${a.tiket.tiket_id}/create-order`, {
+          workshop_location_id: ws.id,
+          execution_recording: 'MANUAL',
+        }),
+        'buat Order manual',
+      )
+      orderId = o.order_id as string
+    }
+    const order = ctx.ok(await ctx.api.get(rc, `/work-orders/order-list/${orderId}`), 'baca Order')
+    const hasil = {
+      order_id: orderId,
+      offer_id: '',
+      offer_nomor: '',
+      order_nomor: order.order_number,
+      unit: a.tiket.unit,
+      unit_id: a.tiket.unit_id,
+      gudang_id: a.tiket.gudang_id,
+      tiket_id: a.tiket.tiket_id,
+      oli: a.oli ? { id: a.oli.id, nama: a.oli.nama } : undefined,
+    }
+    const list = ctx.lib.rows(
+      ctx.ok(await ctx.api.get(rc, `/work-orders/orders/${orderId}/offers`), 'daftar penawaran'),
+    )
+    let offer = list.find((x) => x.status !== 'CANCELLED')
+    if (!offer && !a.penawaran) return hasil
+    if (!offer)
+      offer = ctx.ok(
+        await ctx.api.send(rc, 'POST', `/work-orders/orders/${orderId}/issue-offer`, {
+          lines: [],
+          seed_from_rpl: false,
+        }),
+        'terbitkan penawaran',
+      )
+    ctx.log(`Order ${order.order_number}, penawaran ${offer.offer_number}`)
+    return { ...hasil, offer_id: offer.id, offer_nomor: offer.offer_number }
+  },
+})
+
+const WO_SELESAI = [
+  'COMPLETED',
+  'VERIFIED',
+  'INVOICED',
+  'CANCELLED',
+  'CANCELLED_PENDING_RETURN',
+  'REJECTED',
+]
+
+/** Unit program PB yang Aktif, tanpa Order aktif, dan tanpa Work Order aktif. */
+async function unitBebas(ctx: BaseCtx, rc: ApiTarget): Promise<Body> {
+  const programs = ctx.lib.rows(
+    ctx.ok(await ctx.api.get(rc, '/maintenance/programs?per_page=50'), 'daftar program PB'),
+  )
+  const program = programs.find((p) => p.name === 'PB HD465 Dump Truck')
+  if (!program) throw new Error('Program PB HD465 Dump Truck tidak ditemukan')
+  const assignments = ctx.ok(
+    await ctx.api.get(rc, `/maintenance/programs/${program.id}/assignments`),
+    'unit program',
+  ) as Body[]
+  for (const u of assignments) {
+    if (u.active_orders?.length) continue
+    const v = ctx.ok(await ctx.api.get(rc, `/fleet/vehicles/${u.vehicle_id}`), 'baca unit')
+    if (v.status !== 'ACTIVE') continue
+    // Work Order aktif milik unit menahan pelepasan status, jadi unit itu dilewati.
+    const wos = ctx.lib.rows(
+      ctx.ok(
+        await ctx.api.get(
+          rc,
+          `/work-orders/orders?search=${encodeURIComponent(v.license_number ?? v.lambung_id)}&per_page=50`,
+        ),
+        'WO unit',
+      ),
+    )
+    const aktif = wos.filter(
+      (w) =>
+        w.vehicle_id === v.id &&
+        !WO_SELESAI.includes(String(w.status)) &&
+        w.order_type !== 'INSPECTION',
+    )
+    if (!aktif.length) return v
+  }
+  throw new Error('Tak ada unit program PB yang Aktif tanpa Order aktif')
+}
+
+export const spkManualUnit = api({
+  ringkasan:
+    'Baca status unit lewat API dan gagal bila tidak sama dengan yang diharapkan (mis. Aktif setelah dokumentasi SPK Manual disetujui).',
+  hasil: '{ status, unit }',
+  argumen: z
+    .object({
+      sebagai: persona.default('mbl.planner'),
+      unit_id: id,
+      harus: z.enum(['ACTIVE', 'BREAKDOWN', 'MAINTENANCE']).optional(),
+    })
+    .strict(),
+  urai: (a) => `Periksa status unit${a.harus ? ` ${a.harus}` : ''} (di belakang layar)`,
+  async jalankan(ctx, a) {
+    const v = ctx.ok(
+      await ctx.api.get(await ctx.as(a.sebagai), `/fleet/vehicles/${a.unit_id}`),
+      'baca unit',
+    )
+    if (a.harus && v.status !== a.harus)
+      throw new Error(`Status unit ${v.status}, seharusnya ${a.harus}`)
+    return { status: v.status, unit: v.lambung_id ?? v.license_number }
+  },
+})
+
+export const spkManualTiketStatus = api({
+  ringkasan:
+    'Baca status tiket lewat API dan gagal bila tidak sama dengan yang diharapkan (mis. RESOLVED setelah dokumentasi disetujui).',
+  hasil: '{ status, nomor }',
+  argumen: z
+    .object({
+      sebagai: persona.default('mbl.planner'),
+      tiket_id: id,
+      harus: z.string().optional(),
+    })
+    .strict(),
+  urai: () => 'Periksa status tiket (di belakang layar)',
+  async jalankan(ctx, a) {
+    const t = ctx.ok(
+      await ctx.api.get(await ctx.as(a.sebagai), `/work-orders/complaints/${a.tiket_id}`),
+      'baca tiket',
+    )
+    if (a.harus && t.status !== a.harus)
+      throw new Error(`Status tiket ${t.status}, seharusnya ${a.harus}`)
+    return { status: t.status, nomor: t.complaint_number }
+  },
+})
+
+/** Saklar pencatatan biaya kendaraan tenant (setelan tingkat platform). */
+export const spkManualBiayaSaklar = api({
+  ringkasan:
+    'Nyalakan atau matikan pencatatan biaya kendaraan tenant lewat admin platform, dan kembalikan keadaan semula yang dilaporkan di hasil (untuk `bersihkan`).',
+  hasil: '{ sebelumnya: boolean, sekarang: boolean }',
+  argumen: z.object({ aktif: z.boolean() }).strict(),
+  urai: (a) =>
+    `${a.aktif ? 'Nyalakan' : 'Matikan'} pencatatan biaya kendaraan tenant (di belakang layar)`,
+  async jalankan(ctx, a) {
+    const rc = await ctx.lib.apiOwner()
+    try {
+      const id = await ctx.lib.tenantCompanyId(rc)
+      const cur = ctx.ok(await ctx.api.get(rc, `/platform/companies/${id}`), 'baca tenant')
+      const sebelumnya = Boolean(cur.vehicle_cost_capture_enabled)
+      if (sebelumnya !== a.aktif)
+        ctx.ok(
+          await ctx.api.send(
+            rc,
+            'POST',
+            `/platform/companies/${id}/vehicle-cost-capture/${a.aktif ? 'enable' : 'disable'}`,
+          ),
+          'ubah saklar biaya',
+        )
+      ctx.log(
+        `Pencatatan biaya kendaraan: ${sebelumnya ? 'aktif' : 'mati'} -> ${a.aktif ? 'aktif' : 'mati'}`,
+      )
+      return { sebelumnya, sekarang: a.aktif }
+    } finally {
+      await rc.dispose()
+    }
+  },
+})
+
+export const spkManualBiaya = api({
+  ringkasan:
+    'Baca biaya aktual kendaraan lewat API dan gagal bila tak ada entri Sparepart dari pergerakan stok (Material Request Order manual) yang catatannya memuat teks `barang` dengan nilai tepat `sparepart`.',
+  hasil: '{ amount_rupiah, catatan }',
+  argumen: z
+    .object({
+      sebagai: persona.default('mbl.superintendent'),
+      unit_id: id,
+      barang: z.string().min(2).describe('nama barang yang tercantum di catatan entri biaya'),
+      sparepart: z.number().describe('nilai entri (rupiah) yang harus tercatat, tepat'),
+    })
+    .strict(),
+  urai: () => 'Periksa biaya kendaraan tercatat (di belakang layar)',
+  async jalankan(ctx, a) {
+    const rc = await ctx.as(a.sebagai)
+    const r = ctx.ok(
+      await ctx.api.get(
+        rc,
+        `/fleet/vehicles/${a.unit_id}/costs?project_id=all&page=1&page_size=50`,
+      ),
+      'baca biaya kendaraan',
+    )
+    const entri = ((r.data ?? []) as Body[]).find(
+      (e) =>
+        e.category === 'SPAREPART' &&
+        e.source_type === 'STOCK_MOVEMENT' &&
+        e.kind === 'CHARGE' &&
+        String(e.note ?? '').includes(a.barang),
+    )
+    if (!entri) throw new Error(`Tak ada entri biaya Sparepart untuk ${a.barang}`)
+    if (Number(entri.amount_rupiah) !== a.sparepart)
+      throw new Error(
+        `Entri ${a.barang} bernilai ${entri.amount_rupiah}, seharusnya ${a.sparepart}`,
+      )
+    return { amount_rupiah: entri.amount_rupiah, catatan: entri.note }
+  },
+})
+
+export const spkManualPagar = api({
+  ringkasan:
+    'Coba melawan pagar Order SPK Manual lewat API dan gagal bila ada yang lolos: minta pemeriksaan, tugaskan pemeriksaan ENTRY dan QUALITY, serta kirim ke bengkel terhubung bila tenant punya vendor.',
+  hasil: '{ ditolak: string[], dilewati: string[] }',
+  argumen: z
+    .object({
+      sebagai: persona.default('mbl.superintendent'),
+      order: id,
+      unit_id: id,
+      mekanik: persona.default('mbl.mechanic'),
+    })
+    .strict(),
+  urai: () => 'Coba melawan pagar Order manual (di belakang layar)',
+  async jalankan(ctx, a) {
+    const rc = await ctx.as(a.sebagai)
+    const rp = await ctx.as('mbl.planner')
+    const mekanik = await ctx.lib.personaUserId(a.mekanik)
+    const ditolak: string[] = []
+    const dilewati: string[] = []
+    const cek = (label: string, res: { status: number; body: Body }) => {
+      if (res.status < 400)
+        throw new Error(`${label} lolos (HTTP ${res.status}) padahal harus ditolak`)
+      ditolak.push(`${label}: HTTP ${res.status}`)
+    }
+    cek(
+      'minta pemeriksaan',
+      await ctx.api.send(rp, 'POST', `/work-orders/order-list/${a.order}/request-inspection`, {
+        reason: 'Uji pagar SPK Manual',
+      }),
+    )
+    for (const kind of ['ENTRY', 'QUALITY'])
+      cek(
+        `tugaskan pemeriksaan ${kind}`,
+        await ctx.api.send(rc, 'POST', '/work-orders/inspections', {
+          order_id: a.order,
+          vehicle_id: a.unit_id,
+          assigned_to: mekanik,
+          inspection_kind: kind,
+        }),
+      )
+    const opts = ctx.ok(await ctx.api.get(rp, '/work-orders/workshop-options'), 'bengkel')
+    const vendor = (opts.vendors ?? [])[0]
+    if (vendor)
+      cek(
+        'kirim ke bengkel terhubung',
+        await ctx.api.send(rc, 'POST', `/work-orders/orders/${a.order}/dispatches`, {
+          vendor_company_id: vendor.vendor_company_id ?? vendor.id,
+        }),
+      )
+    else dilewati.push('kirim ke bengkel terhubung: tenant uji tak punya vendor')
+    for (const n of dilewati) ctx.note(n)
+    return { ditolak, dilewati }
+  },
+})
+
+export const spkManualBatal = api({
+  ringkasan:
+    'Batalkan Order SPK Manual yang masih terbuka tanpa penawaran (untuk `bersihkan`), supaya unit tidak tertahan; tiket tertaut dibuka kembali. Order yang sudah tidak terbuka dibiarkan.',
+  argumen: z.object({ sebagai: persona.default('mbl.superintendent'), order: id }).strict(),
+  urai: () => 'Batalkan Order uji (di belakang layar)',
+  async jalankan(ctx, a) {
+    const rc = await ctx.as(a.sebagai)
+    const o = ctx.ok(await ctx.api.get(rc, `/work-orders/order-list/${a.order}`), 'baca Order')
+    if (o.status !== 'OPEN' || !o.can_cancel) {
+      ctx.log(`Order ${o.order_number} tidak dibatalkan (status ${o.status})`)
+      return
+    }
+    ctx.ok(
+      await ctx.api.send(rc, 'POST', `/work-orders/order-list/${a.order}/cancel`, {
+        reason: 'Penutup skenario uji pagar SPK Manual',
+      }),
+      'batalkan Order',
+    )
+    ctx.log(`Order ${o.order_number} dibatalkan`)
   },
 })

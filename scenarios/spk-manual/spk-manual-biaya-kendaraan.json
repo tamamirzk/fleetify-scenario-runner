@@ -1,0 +1,265 @@
+{
+  "slug": "spk-manual-biaya-kendaraan",
+  "judul": "Part gudang Order manual masuk biaya kendaraan",
+  "tujuan": "Membuktikan part yang keluar gudang lewat Material Request Order SPK Manual (tanpa Work Order) tercatat sebagai biaya Sparepart kendaraan dan tampil di Riwayat Biaya unit setelah dokumentasi disetujui.",
+  "modul": "spk-manual",
+  "alur": {
+    "jenis": "belok",
+    "dari": "spk-manual-lurus",
+    "langkah": 7
+  },
+  "tiket": ["FMS-267"],
+  "estimasi": "5 menit",
+  "persona": [
+    {
+      "siapa": "mbl.mcr",
+      "peran": "pelapor tiket (lewat API)"
+    },
+    {
+      "siapa": "mbl.dispatcher",
+      "peran": "menyetujui tiket (lewat API)"
+    },
+    {
+      "siapa": "mbl.planner",
+      "peran": "membuat Order manual, menyusun penawaran, mendokumentasikan (lewat API)"
+    },
+    {
+      "siapa": "mbl.storekeeper",
+      "peran": "menyerahkan material gudang dari MR"
+    },
+    {
+      "siapa": "mbl.superintendent",
+      "peran": "membaca Riwayat Biaya unit dan menyetujui penawaran bila perlu (lewat API)"
+    }
+  ],
+  "data": [
+    "Satu tiket baru dan satu Order SPK Manual dari tiket itu di Workshop Site Alpha, penawaran dengan 5 Oli Mesin Uji SPK dari gudang (barang segar saldo 40, HPP Rp 55.000) dan Fuel Filter beli lokal",
+    "Order dibawa sampai penawaran Disetujui di siapkan (di belakang layar)"
+  ],
+  "setelan": [
+    "Pencatatan biaya kendaraan tenant dinyalakan lewat admin platform (dikembalikan ke keadaan semula di akhir)"
+  ],
+  "prasyarat": [
+    "Tenant MBL punya program PB HD465 Dump Truck dengan paket PB-10K (daftar part dan jasa penawaran)",
+    "Pemetaan approval tiket (VEHICLE_COMPLAINT) aktif dengan Dedi sebagai approver",
+    "Akun admin platform lokal tersedia (OWNER_EMAIL/OWNER_PASSWORD) untuk saklar biaya kendaraan"
+  ],
+  "catatan": [
+    "Biaya Sparepart dicatat saat part keluar gudang (MR diserahkan); skenario menunjukkan hasilnya di Riwayat Biaya setelah dokumentasi disetujui supaya sekaligus menutup alur.",
+    "Saklar pencatatan biaya kendaraan tenant dinyalakan di awal karena mati secara bawaan, dan dikembalikan di bersihkan; data lama tidak dihitung ulang.",
+    "Gerbang persetujuan Dokumentasi SPK Manual belum punya penyetuju terkonfigurasi di tenant uji: pengajuan langsung lolos (Disetujui).",
+    "Pelepasan biaya saat Order manual dibatalkan atau part diretur belum bisa ditonton: aplikasi belum punya jalur retur/batal untuk Order manual."
+  ],
+  "siapkan": [
+    {
+      "siapkan": "spk-manual-biaya-saklar",
+      "aktif": true,
+      "simpan": "saklar"
+    },
+    {
+      "siapkan": "barang",
+      "simpan": "oli",
+      "gudang": "WH-ALPHA",
+      "kode": "OLI-SPK",
+      "nama": "Oli Mesin Uji SPK",
+      "jumlah": 40,
+      "harga": "55000"
+    },
+    {
+      "siapkan": "spk-manual-tiket",
+      "simpan": "tiket",
+      "judul": "Uji skenario {stempel}: kebocoran oli mesin, dicatat manual",
+      "deskripsi": "Oli mesin merembes dari carter dan perlu diganti beserta filter bahan bakar."
+    },
+    {
+      "dokumen": {
+        "label": "Tiket",
+        "nomor": "{tiket.tiket_nomor}",
+        "url": "/work-orders/complaints/{tiket.tiket_id}"
+      }
+    },
+    {
+      "siapkan": "spk-manual-order-tiket",
+      "tiket": "{tiket}",
+      "oli": "{oli}",
+      "simpan": "order"
+    },
+    {
+      "dokumen": {
+        "label": "Order SPK Manual",
+        "nomor": "{order.order_nomor}",
+        "url": "/work-orders/orders/{order.order_id}"
+      }
+    },
+    {
+      "siapkan": "spk-manual-maju",
+      "order": "{order}",
+      "sampai": "disetujui"
+    }
+  ],
+  "bersihkan": [
+    {
+      "api": "spk-manual-biaya-saklar",
+      "aktif": "{saklar.sebelumnya}"
+    }
+  ],
+  "langkah": [
+    {
+      "id": "serah-part",
+      "judul": "Wati menyerahkan Oli Mesin dari MR Order manual",
+      "deskripsi": "Penawaran Order manual sudah disetujui sehingga MR terbit untuk baris gudang. Penyerahan dilakukan lewat API; yang diperiksa di layar adalah MR berstatus Diserahkan dan hanya memuat Oli Mesin.",
+      "sebagai": "mbl.storekeeper",
+      "diBelakangLayar": true,
+      "harusTerlihat": "MR memuat Oli Mesin saja dan berstatus Diserahkan",
+      "capai": [],
+      "aksi": [
+        {
+          "banner": "Wati menyerahkan seluruh Oli Mesin dari MR Order {order.order_nomor} (di belakang layar)",
+          "tahan": 2000
+        },
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "diserah"
+        },
+        {
+          "api": "spk-manual-mr",
+          "order": "{order.order_id}",
+          "harusAda": ["Oli Mesin"],
+          "tidakBoleh": ["Fuel Filter"],
+          "simpan": "mr"
+        },
+        {
+          "dokumen": {
+            "label": "Material Request",
+            "nomor": "{mr.nomor}",
+            "url": "/inventory/material-requests/{mr.id}"
+          }
+        },
+        {
+          "buka": "/inventory/material-requests/{mr.id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Oli Mesin Uji SPK"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Diserahkan"
+        },
+        {
+          "banner": "MR {mr.nomor} diserahkan penuh: part gudang keluar untuk Order tanpa Work Order",
+          "tahan": 3500
+        }
+      ]
+    },
+    {
+      "id": "dokumentasi-disetujui",
+      "judul": "Putri mengajukan dokumentasi dan statusnya Disetujui",
+      "deskripsi": "Dokumentasi SPK Manual diisi dan diajukan lewat API karena layarnya sudah diputar di skenario lain; gerbang persetujuannya belum punya penyetuju sehingga langsung Disetujui.",
+      "sebagai": "mbl.planner",
+      "diBelakangLayar": true,
+      "harusTerlihat": "Dokumentasi Disetujui dan Order selesai",
+      "capai": [
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "diserah"
+        }
+      ],
+      "aksi": [
+        {
+          "banner": "Putri mengisi dan mengajukan dokumentasi {order.order_nomor} (di belakang layar)",
+          "tahan": 2000
+        },
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "dokumentasi"
+        },
+        {
+          "buka": "/work-orders/spk-manual/{order.order_id}"
+        },
+        {
+          "tunggu": {
+            "teks": "Disetujui"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Disetujui"
+        },
+        {
+          "banner": "Dokumentasi SPK Manual {order.order_nomor} berstatus Disetujui dan Order selesai",
+          "tahan": 3000
+        }
+      ]
+    },
+    {
+      "id": "biaya-tercatat",
+      "judul": "Bagus melihat biaya Sparepart Order manual di Riwayat Biaya unit",
+      "deskripsi": "Biaya aktual unit mencatat pengeluaran stok Oli Mesin dari MR Order manual: kategori Sparepart, sumber Pergerakan stok, senilai 5 liter x HPP Rp 55.000. Fuel Filter beli lokal tidak keluar gudang sehingga tidak ikut.",
+      "sebagai": "mbl.superintendent",
+      "harusTerlihat": "Riwayat Biaya unit memuat entri Sparepart dari Pergerakan stok senilai Rp 275.000",
+      "capai": [
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "dokumentasi"
+        }
+      ],
+      "aksi": [
+        {
+          "api": "spk-manual-biaya",
+          "unit_id": "{order.unit_id}",
+          "sparepart": 275000,
+          "simpan": "biaya",
+          "barang": "{oli.nama}"
+        },
+        {
+          "buka": "/fleet/vehicles/{order.unit_id}"
+        },
+        {
+          "tunggu": {
+            "peran": "tab",
+            "nama": "Riwayat Biaya"
+          },
+          "batas": 20000
+        },
+        {
+          "banner": "Bagus membuka unit {order.unit} dan tab Riwayat Biaya",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "peran": "tab",
+            "nama": "Riwayat Biaya"
+          }
+        },
+        {
+          "tunggu": {
+            "teks": "Riwayat biaya aktual"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Sparepart"
+        },
+        {
+          "pastikanTerlihat": "Pergerakan stok"
+        },
+        {
+          "pastikanTerlihat": "Rp 275.000"
+        },
+        {
+          "banner": "Entri Sparepart senilai Rp 275.000 tercatat dari pergerakan stok MR Order manual",
+          "tahan": 4000
+        },
+        {
+          "screenshot": "riwayat-biaya-order-manual"
+        }
+      ]
+    }
+  ]
+}
