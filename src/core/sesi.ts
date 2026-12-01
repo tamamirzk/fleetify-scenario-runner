@@ -48,7 +48,7 @@ export function promptFase(
   o: { worktree: string; teks?: string },
 ): string {
   const wt = o.worktree
-  const umum = `Worktree v2: ${wt}. Jangan push dan jangan menulis ke Qolab: keduanya lewat tombol panel.`
+  const umum = `Worktree v2: ${wt}. Jangan push dan jangan menulis ke Qolab: keduanya lewat tombol panel. Jalankan semua perintah di foreground (termasuk gerbang, tunggu sampai selesai); jangan pakai run_in_background atau menunggu notifikasi tugas latar, karena sesi latar berakhir begitu giliranmu selesai.`
   const tanya = `Berhenti dan tanya (bun run kerja tanya) bila ada keputusan milik Tams.`
   // Langkah mekanis yang dulu dikerjakan chat (izin fase sudah mencakupnya).
   const mekanis = `Commit di worktree dengan "git -C ${wt} add …" dan "git -C ${wt} commit -m …", lalu "kerja catat ${key} --commit <sha>" (format 2: "kerja lakukan --commit"). Migrasi baru: "bun run kerja migrasi ${key}". Data uji: tulis skrip API di kerja/${key}/ (jalankan "bun kerja/${key}/<skrip>.ts") atau query "psql" ke DB slot; jelaskan datanya di "kerja temuan --jenis data-uji". Dependensi hilang: "bun install --cwd ${wt}/<Backend|Frontend>".`

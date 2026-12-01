@@ -396,6 +396,11 @@ export async function jalankanGerbang(o: {
   rinci?: (s: string) => void
   /** Fokus: ikutkan tes terkait. Bawaan tidak — unit test hanya di gerbang ci sebelum MR. */
   tes?: boolean
+  /**
+   * Fokus: basis pembanding selain origin/development (mis. branch integrasi), agar yang
+   * diperiksa hanya perubahan tiket ini, bukan tiket lain yang sudah terintegrasi.
+   */
+  basis?: string
 }): Promise<HasilGerbang> {
   const mulai = Date.now()
   const logAbs = path.join(ROOT, o.logRel)
@@ -405,7 +410,10 @@ export async function jalankanGerbang(o: {
 
   await jalan('git fetch --quiet origin development', o.dir)
   const head = await git(o.dir, 'rev-parse HEAD')
-  const base = await git(o.dir, 'merge-base HEAD origin/development')
+  const base = await git(
+    o.dir,
+    `merge-base HEAD ${o.tingkat === 'fokus' && o.basis ? o.basis : 'origin/development'}`,
+  )
   const berubahKomit = (await git(o.dir, `diff --name-only ${base} HEAD`))
     .split('\n')
     .filter(Boolean)

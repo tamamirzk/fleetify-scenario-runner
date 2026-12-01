@@ -279,6 +279,17 @@ export function catatKerja(
   return k2
 }
 
+/**
+ * Basis gerbang fokus di mode integrasi: branch tiket yang bercabang dari branch integrasi
+ * dibandingkan dengan branch itu, sehingga tiket lain yang sudah terintegrasi tidak ikut diuji.
+ */
+function basisFokus(k: Kerja, dir: string, tingkat: 'fokus' | 'ci'): string | undefined {
+  const g = integrasiAktif()
+  if (tingkat !== 'fokus' || !g || path.resolve(dir) === path.resolve(WORKTREE_GABUNG())) return
+  const r = spawnSync('git', ['-C', dir, 'merge-base', '--is-ancestor', g.branch, 'HEAD'])
+  return r.status === 0 && k.branch !== g.branch ? g.branch : undefined
+}
+
 /** Tiket sudah masuk slot integrasi dan tidak lagi memegang slot sendiri (review di sana). */
 const diIntegrasi = (k: Kerja) => {
   const g = integrasiAktif()
@@ -308,6 +319,7 @@ export async function gerbangKerja(
     logRel: `kerja/${key}/gerbang/${tingkat}-${cap}.log`,
     rinci: o.rinci,
     tes: o.tes,
+    basis: basisFokus(k, dir, tingkat),
   })
   const k2 = bacaKerja(key)
   simpanKerja({ ...k2, gerbang: { ...(k2.gerbang ?? {}), [tingkat]: h } })
