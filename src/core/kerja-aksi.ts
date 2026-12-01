@@ -1437,7 +1437,21 @@ export function integrasiOtomatis(key: string): ReturnType<typeof integrasikan> 
     )
     k = bacaKerja(key)
   }
-  if (g.tiket.some((t) => t.key === key && t.status !== 'dikeluarkan')) return null
+  const sudah = g.tiket.find((t) => t.key === key && t.status !== 'dikeluarkan')
+  if (sudah) {
+    // Tiket yang sudah tergabung lalu dikerjakan lagi (lanjutan): gabung ulang bila branch-nya
+    // punya commit baru di luar branch integrasi.
+    if (!k.branch) return null
+    const baru =
+      spawnSync('git', ['-C', WORKTREE_GABUNG(), 'merge-base', '--is-ancestor', k.branch, 'HEAD'])
+        .status !== 0
+    if (!baru || k.sesi?.status === 'bekerja' || !periksaCatatanKerja(key, 'akhir').ok) return null
+    simpanGabungan({
+      ...g,
+      tiket: g.tiket.map((t) => (t.key === key ? { ...t, status: 'menunggu' as const } : t)),
+    })
+    return integrasikan(key)
+  }
   if (k.sesi?.status === 'bekerja') return null
   if (!periksaCatatanKerja(key, 'akhir').ok) return null
   if (keadaanGit(defSlot(k.slot as NomorSlot).worktree).bersih === false) return null
