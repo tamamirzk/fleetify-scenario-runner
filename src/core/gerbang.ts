@@ -3,7 +3,15 @@
 //   ci    — mengulang job .gitlab-ci.yml v2 dengan variabel CI yang sama (sekali, sebelum push).
 // Bagian murni (daftar langkah, pembaca keluaran vitest) di atas; pelaksana di bawah.
 import { createHash } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import path from 'node:path'
 import { ROOT } from './config.ts'
 
@@ -167,6 +175,14 @@ const dalam = (berubah: string[], proyek: 'Backend' | 'Frontend') =>
 
 const kutip = (f: string) => `'${f.replace(/'/g, `'\\''`)}'`
 
+/**
+ * Typecheck inkremental untuk gerbang fokus: hasil sama dengan `bun run typecheck` (tsc
+ * --noEmit), tetapi cache `.tsbuildinfo` per worktree membuat putaran berikutnya hanya
+ * memeriksa yang berubah. Gerbang ci tetap meniru CI apa adanya.
+ */
+const TSC_INKREMENTAL = (mb: number) =>
+  `NODE_OPTIONS=--max-old-space-size=${mb} bunx tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/gerbang-fokus.tsbuildinfo`
+
 /** Langkah tingkat `fokus`: hanya proyek yang berubah, biome pada berkas berubah, tes terkait. */
 export function langkahFokus(base: string, berubah: string[]): Langkah[] {
   const out: Langkah[] = []
@@ -198,7 +214,7 @@ export function langkahFokus(base: string, berubah: string[]): Langkah[] {
         id: 'be-typecheck',
         judul: 'Backend: typecheck',
         proyek: 'Backend',
-        cmd: 'bun run typecheck',
+        cmd: TSC_INKREMENTAL(8192),
       },
       {
         id: 'be-openapi',
@@ -238,7 +254,7 @@ export function langkahFokus(base: string, berubah: string[]): Langkah[] {
       id: 'fe-typecheck',
       judul: 'Frontend: typecheck',
       proyek: 'Frontend',
-      cmd: 'bun run typecheck',
+      cmd: TSC_INKREMENTAL(4096),
       butuh: ['fe-client'],
     })
     if (fe.length)
@@ -326,7 +342,11 @@ export function ringkasGerbang(h: HasilGerbang): string {
 // ── Pelaksana ──────────────────────────────────────────────────────────────
 
 async function jalan(cmd: string, cwd: string, env: Record<string, string> = {}) {
-  const p = Bun.spawn(['bash', '-c', cmd], {
+  // QoS latar macOS: gerbang mengalah bila laptop sedang dipakai (Tams 2026-12-01).
+  const argv = existsSync('/usr/sbin/taskpolicy')
+    ? ['/usr/sbin/taskpolicy', '-b', 'bash', '-c', cmd]
+    : ['bash', '-c', cmd]
+  const p = Bun.spawn(argv, {
     cwd,
     env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', ...env },
     stdout: 'pipe',
@@ -389,7 +409,46 @@ export async function gagalDiDevelopment(
 }
 
 /** Jalankan gerbang di worktree v2 `dir`; log lengkap ke `logRel` (relatif ROOT). */
-export async function jalankanGerbang(o: {
+const KUNCI_GERBANG = () => path.join(ROOT, 'kerja', '_gerbang.lock')
+
+/** Pemegang kunci masih hidup? Kunci basi (proses mati / > 60 menit) boleh diambil alih. */
+function kunciHidup(): boolean {
+  const f = KUNCI_GERBANG()
+  if (!existsSync(f)) return false
+  const [pid, at] = readFileSync(f, 'utf8').split(' ')
+  if (Date.now() - Number(at) > 60 * 60_000) return false
+  try {
+    process.kill(Number(pid), 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Satu gerbang dalam satu waktu di seluruh slot (Tams 2026-12-01): dua typecheck bersamaan
+ * membuat masing-masing > 14 menit dan laptop tercekik. Yang datang belakangan menunggu.
+ */
+export async function jalankanGerbang(
+  o: Parameters<typeof jalankanGerbangInti>[0],
+): Promise<HasilGerbang> {
+  let lapor = true
+  while (kunciHidup()) {
+    if (lapor) o.rinci?.('menunggu gerbang lain selesai (satu gerbang dalam satu waktu)…')
+    lapor = false
+    await Bun.sleep(5000)
+  }
+  mkdirSync(path.dirname(KUNCI_GERBANG()), { recursive: true })
+  writeFileSync(KUNCI_GERBANG(), `${process.pid} ${Date.now()}`)
+  try {
+    return await jalankanGerbangInti(o)
+  } finally {
+    if (readFileSync(KUNCI_GERBANG(), 'utf8').startsWith(`${process.pid} `))
+      rmSync(KUNCI_GERBANG(), { force: true })
+  }
+}
+
+async function jalankanGerbangInti(o: {
   dir: string
   tingkat: 'fokus' | 'ci'
   logRel: string
