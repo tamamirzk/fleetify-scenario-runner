@@ -1344,6 +1344,12 @@ export function integrasikan(
     langkah.push(`slot ${n} dilepas; antrean slot ${n} berjalan`)
     ;(dep.setelahLepas ?? mulaiAntreanLatar)(n, [key])
   }
+  // Slot lain yang kosong mungkin menunggu prasyarat yang baru saja tergabung: bangunkan.
+  if (!dep.setelahLepas) {
+    const pemakai = pemakaiSlot()
+    for (const m of NOMOR_SLOT)
+      if (m !== g.diSlot && m !== k2.slot && !pemakai.get(m)?.length) mulaiAntreanLatar(m, [])
+  }
   return { gabungan: g2, langkah }
 }
 
