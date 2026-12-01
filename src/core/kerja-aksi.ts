@@ -106,6 +106,7 @@ import {
   matikanSlot,
   NOMOR_SLOT,
   type NomorSlot,
+  nyalakanSlot,
   type PemakaiSlot,
   pilihanSlot,
   SLOT_CHAT,
@@ -770,6 +771,9 @@ const depBawaan = (): DepGanti => ({
     return existsSync(f) ? prasyaratDariTiket(readFileSync(f, 'utf8')) : []
   },
   mulaiFase: async (key) => {
+    // Penempatan mematikan server slot; fase otomatis butuh server untuk verifikasi dan potret.
+    const s = slotKerja(bacaKerja(key))
+    if (s) nyalakanSlot(s)
     await jalankanFase(key, 'otomatis', 'latar', { port: config.port })
   },
 })
