@@ -1396,8 +1396,29 @@ export function lanjutIntegrasi(): { gabungan: Gabungan; langkah: string[] } {
 export function integrasiOtomatis(key: string): ReturnType<typeof integrasikan> | null {
   const g = integrasiAktif()
   if (!g?.diSlot || g.ditahan) return null
-  const k = bacaKerja(key)
-  if (!k.slot || k.slot === g.diSlot || !k.commit.length || k.ditunda) return null
+  let k = bacaKerja(key)
+  if (!k.slot || k.slot === g.diSlot || k.ditunda) return null
+  // Sesi kadang lupa "kerja catat --commit": baca commit branch tiket di atas branch integrasi.
+  if (!k.commit.length) {
+    const r = spawnSync(
+      'git',
+      [
+        '-C',
+        defSlot(k.slot as NomorSlot).worktree,
+        'rev-list',
+        '--reverse',
+        '--abbrev-commit',
+        `${g.branch}..HEAD`,
+      ],
+      { encoding: 'utf8' },
+    )
+    const sha = (r.stdout ?? '').split('\n').filter(Boolean)
+    if (!sha.length) return null
+    simpanKerja(
+      pindahTahap({ ...k, commit: sha }, k.tahap, `Commit dibaca dari branch: ${sha.join(', ')}`),
+    )
+    k = bacaKerja(key)
+  }
   if (g.tiket.some((t) => t.key === key && t.status !== 'dikeluarkan')) return null
   if (k.sesi?.status === 'bekerja') return null
   if (!periksaCatatanKerja(key, 'akhir').ok) return null

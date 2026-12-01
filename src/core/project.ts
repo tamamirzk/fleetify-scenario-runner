@@ -25,9 +25,10 @@ export const PROJECTS: Project[] = [
       { id: 'pengadaan', nama: 'Pengadaan & Gudang', urutan: 2 },
       { id: 'terjadwal', nama: 'Perbaikan Terjadwal', urutan: 3 },
       { id: 'ban', nama: 'Perbaikan Ban', urutan: 4 },
+      { id: 'spk-manual', nama: 'SPK Manual', urutan: 5 },
       // Lintas grup: mekanisme approval dan hak akses, tanpa alur lurus.
-      { id: 'approval', nama: 'Approval & Hak Akses', urutan: 5 },
-      { id: 'lingkungan', nama: 'Lingkungan', urutan: 6 },
+      { id: 'approval', nama: 'Approval & Hak Akses', urutan: 6 },
+      { id: 'lingkungan', nama: 'Lingkungan', urutan: 7 },
     ],
   },
 ]

@@ -11,6 +11,7 @@ import * as kelompok from './kelompok.ts'
 import * as lingkungan from './lingkungan.ts'
 import * as material from './material.ts'
 import * as penawaran from './penawaran.ts'
+import * as spkManual from './spk-manual.ts'
 import * as tiket from './tiket.ts'
 import type { AksiPustaka } from './types.ts'
 import * as umum from './umum.ts'
@@ -54,6 +55,10 @@ export const PUSTAKA: Record<string, AksiPustaka> = {
   'simpan-alur': approval.simpanAlur,
   po: approval.po,
   'majukan-tenggat-sla': approval.majukanTenggatSla,
+  'spk-manual-order': spkManual.spkManualOrder,
+  'spk-manual-mr': spkManual.spkManualMr,
+  'spk-manual-serah': spkManual.spkManualSerah,
+  'spk-manual-maju': spkManual.spkManualMaju,
   tiket: tiket.tiket,
   order: tiket.order,
   'pemeriksaan-order': tiket.pemeriksaanOrder,

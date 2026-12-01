@@ -11,6 +11,7 @@ export const MODUL = [
   'pengadaan',
   'terjadwal',
   'ban',
+  'spk-manual',
   'approval',
   'lingkungan',
 ] as const
