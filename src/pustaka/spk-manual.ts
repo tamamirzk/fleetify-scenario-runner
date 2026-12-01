@@ -251,6 +251,7 @@ export async function dokumentasi(
   who: z.infer<typeof persona>,
   orderId: string,
   unitId: string,
+  tanpaBaris?: string,
 ) {
   const rc = await ctx.as(who)
   const cur = ctx.ok(
@@ -260,16 +261,15 @@ export async function dokumentasi(
   const v = ctx.ok(await ctx.api.get(rc, `/fleet/vehicles/${unitId}`), 'baca unit')
   ctx.ok(
     await ctx.api.send(rc, 'PUT', `/work-orders/orders/${orderId}/manual-record`, {
-      performed_at: new Date().toISOString(),
+      // Kemarin: layar mengirim ulang tanggalnya tanpa jam, dan hari ini bisa terbaca masa depan.
+      performed_at: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
       odometer_at: Math.ceil(Number(v.current_odometer ?? 0)),
       reference_number: 'NOTA-SPK-MANUAL',
       executor_name: 'Bengkel internal',
       note: 'Fuel Filter dibeli lokal, Oli dari gudang',
-      lines: (cur.lines as Body[]).map((l) => ({
-        line_id: l.line_id,
-        note: 'sesuai',
-        photos: [FOTO(ctx)],
-      })),
+      lines: (cur.lines as Body[])
+        .filter((l) => !tanpaBaris || !String(l.name).includes(tanpaBaris))
+        .map((l) => ({ line_id: l.line_id, note: 'sesuai', photos: [FOTO(ctx)] })),
       attachments: [{ name: 'nota-beli-lokal.png', url: ctx.kit.photoUrl('nota-beli-lokal') }],
     }),
     'simpan dokumentasi',
@@ -308,7 +308,7 @@ export const spkManualMaju = api({
           `/approval/requests/for-document?document_type=WORK_ORDER_OFFER&document_id=${o.offer_id}`,
         )
         const req = res.body?.data
-        if (!req || req.status !== 'PENDING') break
+        if (req?.status !== 'PENDING') break
         let ok = false
         for (const who of [
           'mbl.superintendent',
@@ -331,7 +331,14 @@ export const spkManualMaju = api({
       }
     }
     if (sampai >= 3) await serah(ctx, 'mbl.storekeeper', o.order_id, o.gudang_id, 'mbl.planner')
-    if (sampai >= 4) await dokumentasi(ctx, 'mbl.planner', o.order_id, o.unit_id)
+    if (sampai >= 4)
+      await dokumentasi(
+        ctx,
+        'mbl.planner',
+        o.order_id,
+        o.unit_id,
+        sampai === 4 ? 'Fuel Filter' : undefined,
+      )
     if (sampai >= 5) {
       ctx.ok(
         await ctx.api.send(

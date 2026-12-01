@@ -619,6 +619,55 @@ PENGECUALIAN DB: majukan tenggat tahap approval yang sedang berjalan untuk satu 
 |---|---|---|---|
 | `judulRequest` | string | ya | judul request, mis. nomor PO |
 
+### `spk-manual-order` (`api` / `siapkan`)
+
+Buat Order SPK Manual Perawatan Berkala dari jadwal (paket PB-10K) di bengkel internal, dengan baris paket apa adanya; mencari unit dan posisi jadwal yang masih kosong lewat API.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.planner"` |
+| `program` | string |  | bawaan `"PB HD465 Dump Truck"` |
+| `paket` | string |  | bawaan `"PB-10K"` |
+| `bengkel` | string |  | bawaan `"Workshop Site Alpha"` |
+| `gudang` | string |  | bawaan `"WH-ALPHA"` |
+
+Hasil (untuk `simpan`): `{ order_id, offer_id, offer_nomor, order_nomor, unit, unit_id, gudang_id, posisi }`
+
+### `spk-manual-mr` (`api` / `siapkan`)
+
+Baca Material Request milik Order SPK Manual dan periksa isinya: baris yang harus ada dan yang tidak boleh ada (nama barang).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.storekeeper"` |
+| `order` | string | ya |  |
+| `harusAda` | string[] |  | bawaan `[]` |
+| `tidakBoleh` | string[] |  | bawaan `[]` |
+
+Hasil (untuk `simpan`): `{ id, nomor, status, baris: string[] }`
+
+### `spk-manual-serah` (`api` / `siapkan`)
+
+Petugas gudang menyerahkan seluruh baris MR Order SPK Manual penuh ke penerima (lewat API).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.storekeeper"` |
+| `order` | string | ya |  |
+| `gudang` | string | ya | id gudang |
+| `penerima` | persona |  | bawaan `"mbl.planner"` |
+
+Hasil (untuk `simpan`): `{ id, nomor }`
+
+### `spk-manual-maju` (`api` / `siapkan`)
+
+Bawa Order SPK Manual ke tingkat tertentu lewat API (untuk `capai`): campuran → diajukan → disetujui → diserah → dokumentasi (diisi dan diajukan). Tingkat yang sudah lewat dilewati.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `order` | objek | ya |  |
+| `sampai` | `campuran` \| `diajukan` \| `disetujui` \| `diserah` \| `dokumentasi-draf` \| `dokumentasi` | ya |  |
+
 ### `tiket` (`api` / `siapkan`)
 
 Laporkan tiket kerusakan baru untuk satu unit (dengan satu foto lewat URL).
