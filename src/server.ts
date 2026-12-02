@@ -6,6 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
+import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { antreanSlot, antreanTertahan, PERINGATAN_KLASTER } from './core/antrean.ts'
 import { butuhGabungan, butuhKamu, lajurKerja } from './core/butuh-kamu.ts'
@@ -143,6 +144,19 @@ import { Pemeriksa } from './pemeriksaan/jalankan.ts'
 import { PemeriksaUi } from './pemeriksaan/ui.ts'
 
 const HOST = '127.0.0.1'
+
+// `bun run panel -- --lan`: panel juga bisa dibuka dari HP di Wi-Fi yang sama. Akses dari luar
+// laptop wajib token (dicetak saat start, disimpan di cookie setelah tautan dibuka sekali), dan
+// aksi berdampak (push, Qolab, reset/migrasi/nyalakan slot) tetap hanya dari laptop.
+const LAN = process.argv.includes('--lan')
+const KUNCI_LAN = LAN ? crypto.randomUUID().replace(/-/g, '') : ''
+const AKSI_HANYA_LAPTOP =
+  /push|qolab|plane|\/reset|\/migrasi|\/nyalakan|\/matikan|\/hentikan|\/terminal/
+const dariLaptop = (req: IncomingMessage) =>
+  ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')
+function kunciCookie(req: IncomingMessage) {
+  return /(?:^|;\s*)kunci=([a-f0-9]+)/.exec(req.headers.cookie ?? '')?.[1]
+}
 
 // `bun run panel -- --slot 3` (atau RUNNER_SLOT=3): semua jalan skenario dari panel ini diputar ke
 // server slot itu (web, API, DB, Backend), sama dengan `bun run scenario <slug> --slot 3`.
@@ -1374,6 +1388,21 @@ const routes: Record<string, Handler> = {
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? '/', `http://${HOST}:${config.port}`)
+  if (!dariLaptop(req)) {
+    if (!LAN) return send(res, 403, { error: 'Hanya dari laptop' })
+    const q = url.searchParams.get('kunci')
+    if (q === KUNCI_LAN) {
+      res.writeHead(302, {
+        'set-cookie': `kunci=${KUNCI_LAN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`,
+        location: '/',
+      })
+      return res.end()
+    }
+    if (kunciCookie(req) !== KUNCI_LAN)
+      return send(res, 401, { error: 'Buka tautan berkunci dari laptop' })
+    if (req.method !== 'GET' && AKSI_HANYA_LAPTOP.test(url.pathname))
+      return send(res, 403, { error: 'Aksi ini hanya dari laptop' })
+  }
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html'))
     return send(res, 200, readFileSync(PANEL, 'utf8'), 'text/html; charset=utf-8')
   const aset = req.method === 'GET' ? url.pathname.match(ASET_PANEL)?.[1] : undefined
@@ -1480,12 +1509,16 @@ if (existsSync(config.scenariosDir))
     watchTimer = setTimeout(() => broadcast('scenarios', Date.now()), 300)
   })
 
-server.listen(config.port, HOST, () => {
+server.listen(config.port, LAN ? '0.0.0.0' : HOST, () => {
   // Isi cache Tugas saya sejak awal: laporan Kerja dan Dashboard memakai status Qolab terkini.
   if (qolabDikonfigurasi()) tugasSaya().catch(() => {})
   console.log(
     `Scenario Runner Fleetify: http://127.0.0.1:${config.port} (${headed ? 'headed' : 'headless'}) · ${config.webUrl} · tenant ${config.tenantSlug}`,
   )
+  if (LAN)
+    for (const a of Object.values(networkInterfaces()).flat())
+      if (a && a.family === 'IPv4' && !a.internal)
+        console.log(`HP (Wi-Fi sama): http://${a.address}:${config.port}/?kunci=${KUNCI_LAN}`)
 })
 
 const shutdown = async () => {
