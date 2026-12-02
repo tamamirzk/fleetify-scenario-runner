@@ -152,8 +152,13 @@ const LAN = process.argv.includes('--lan')
 const KUNCI_LAN = LAN ? crypto.randomUUID().replace(/-/g, '') : ''
 const AKSI_HANYA_LAPTOP =
   /push|qolab|plane|\/reset|\/migrasi|\/nyalakan|\/matikan|\/hentikan|\/terminal/
+// Permintaan lewat tunnel/proxy (Cloudflare dll.) masuk dari 127.0.0.1 tetapi membawa header
+// penerus: diperlakukan sebagai dari luar, jadi tetap wajib kunci dan aksi berdampak tetap diblok.
 const dariLaptop = (req: IncomingMessage) =>
-  ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')
+  ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '') &&
+  !req.headers['cf-connecting-ip'] &&
+  !req.headers['x-forwarded-for'] &&
+  !req.headers['cf-ray']
 function kunciCookie(req: IncomingMessage) {
   return /(?:^|;\s*)kunci=([a-f0-9]+)/.exec(req.headers.cookie ?? '')?.[1]
 }
@@ -1393,7 +1398,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const q = url.searchParams.get('kunci')
     if (q === KUNCI_LAN) {
       res.writeHead(302, {
-        'set-cookie': `kunci=${KUNCI_LAN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`,
+        'set-cookie': `kunci=${KUNCI_LAN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${req.headers['cf-ray'] ? '; Secure' : ''}`,
         location: '/',
       })
       return res.end()
