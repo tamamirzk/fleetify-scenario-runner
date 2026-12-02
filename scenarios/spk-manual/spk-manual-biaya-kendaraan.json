@@ -6,7 +6,7 @@
   "alur": {
     "jenis": "belok",
     "dari": "spk-manual-lurus",
-    "langkah": 7
+    "langkah": 8
   },
   "tiket": ["FMS-267"],
   "estimasi": "5 menit",

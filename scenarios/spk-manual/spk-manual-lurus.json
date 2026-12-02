@@ -1,7 +1,7 @@
 {
   "slug": "spk-manual-lurus",
   "judul": "SPK Manual Perawatan Berkala dengan part gudang dan part beli lokal",
-  "tujuan": "Membuktikan jalur bahagia SPK Manual PB-10K di bengkel internal: penawaran memuat part gudang dan part beli lokal, MR hanya berisi baris gudang, dan dokumentasi tidak menunggu part beli lokal keluar gudang.",
+  "tujuan": "Membuktikan jalur bahagia SPK Manual PB-10K di bengkel internal: penawaran memuat part gudang dan part beli lokal, MR hanya berisi baris gudang, dokumentasi tidak menunggu part beli lokal keluar gudang, dan dokumentasi melewati gerbang persetujuan bernama Dokumentasi SPK Manual.",
   "modul": "spk-manual",
   "alur": {
     "jenis": "lurus"
@@ -19,26 +19,33 @@
     },
     {
       "siapa": "mbl.superintendent",
-      "peran": "menyetujui penawaran bila alur persetujuan aktif (lewat API)"
+      "peran": "menyetujui penawaran bila alur persetujuan aktif (lewat API) dan menyetujui dokumentasi SPK Manual di Kotak Masuk"
     }
   ],
   "data": [
     "Satu Order SPK Manual PB-10K baru di Workshop Site Alpha (2 part paket + 1 jasa), unit program PB HD465 Dump Truck"
   ],
-  "setelan": [],
+  "setelan": [
+    "Mapping approval Dokumentasi SPK Manual (penyetuju Bagus) dipasang di awal bila belum ada dan dicabut di akhir"
+  ],
   "prasyarat": [
     "Tenant MBL punya program PB HD465 Dump Truck dengan paket PB-10K dan unit yang terdaftar",
-    "Gudang Site Alpha: bila batch Oli Mesin 15W-40 tersedia kurang dari 40, siapkan menerima satu batch baru 40 liter lewat Penerimaan Barang langsung (di belakang layar)"
+    "Gudang Site Alpha: bila batch Oli Mesin 15W-40 tersedia kurang dari 40, siapkan menerima satu batch baru 40 liter lewat Penerimaan Barang langsung (di belakang layar)",
+    "Alur persetujuan \"Approval Anggaran (Penawaran)\" (penyetuju Bagus) ada; dipakai untuk mapping gerbang Dokumentasi SPK Manual"
   ],
   "catatan": [
     "Order dibuat dari jadwal lewat API (di belakang layar); penyusunan penawaran, MR, dan dokumentasi tampil di layar.",
     "Catatan dan foto baris Ganti oli dan Oli Mesin diisi lewat API sebagai draf; baris Fuel Filter (beli lokal), tanggal, dan pengajuan dikerjakan di layar.",
-    "Gerbang persetujuan Dokumentasi SPK Manual belum punya penyetuju terkonfigurasi di tenant uji: pengajuan langsung lolos (Disetujui) tanpa keputusan manual. Keputusan di gerbang itu belum bisa ditonton sampai penyetuju dikonfigurasi."
+    "Gerbang Dokumentasi SPK Manual (FMS-262) diberi penyetuju Bagus lewat API di siapkan (di belakang layar) dan dicabut di bersihkan, sehingga skenario lain tetap lolos otomatis; permintaan, label, dan keputusannya tampil di layar."
   ],
   "siapkan": [
     {
       "siapkan": "spk-manual-isi-oli",
       "simpan": "stok_oli"
+    },
+    {
+      "siapkan": "spk-manual-gerbang",
+      "simpan": "gerbang"
     }
   ],
   "langkah": [
@@ -514,9 +521,79 @@
       ]
     },
     {
+      "id": "setujui-dokumentasi",
+      "judul": "Bagus menyetujui permintaan Dokumentasi SPK Manual dari Kotak Masuk",
+      "deskripsi": "Karena gerbang Dokumentasi SPK Manual punya penyetuju, pengajuan dokumentasi tidak lolos otomatis: permintaan muncul di Kotak Masuk Bagus dengan label Dokumentasi SPK Manual (nama netral, bukan lagi Periodic). Bagus membuka ringkasannya dan menyetujui.",
+      "sebagai": "mbl.superintendent",
+      "harusTerlihat": "Kotak Masuk memuat permintaan berlabel Dokumentasi SPK Manual untuk Order ini; setelah Setujui, permintaan tidak menunggu lagi",
+      "capai": [
+        {
+          "api": "spk-manual-order",
+          "simpan": "order"
+        },
+        {
+          "api": "spk-manual-maju",
+          "order": "{order}",
+          "sampai": "dokumentasi"
+        }
+      ],
+      "aksi": [
+        {
+          "buka": "/approvals"
+        },
+        {
+          "banner": "Dokumentasi {order.order_nomor} diajukan Putri dan menunggu persetujuan; Bagus membuka Kotak Masuk",
+          "tahan": 2500
+        },
+        {
+          "tunggu": {
+            "teks": "{order.order_nomor}"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Dokumentasi SPK Manual"
+        },
+        {
+          "banner": "Permintaan berlabel Dokumentasi SPK Manual, nama gerbang yang kini netral untuk semua jenis Order",
+          "tahan": 3500
+        },
+        {
+          "klik": {
+            "teks": "{order.order_nomor}"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Ringkasan persetujuan"
+          },
+          "batas": 20000
+        },
+        {
+          "pastikanTerlihat": "Dokumentasi SPK Manual {order.order_nomor}"
+        },
+        {
+          "banner": "Bagus memeriksa ringkasan: pengaju Putri, nominal sesuai penawaran, lalu menyetujui",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Setujui",
+            "persis": true,
+            "dalam": {
+              "dialog": "Ringkasan persetujuan"
+            }
+          }
+        },
+        {
+          "tahan": 3500
+        }
+      ]
+    },
+    {
       "id": "order-selesai",
       "judul": "Putri melihat dokumentasi SPK Manual disetujui dan Order selesai",
-      "deskripsi": "Dokumentasi SPK Manual melewati gerbang persetujuan bernama Dokumentasi SPK Manual. Di tenant uji gerbang ini belum punya penyetuju terkonfigurasi sehingga langsung lolos; setelah disetujui Order selesai dan titik jadwal tertutup.",
+      "deskripsi": "Setelah Bagus menyetujui di gerbang Dokumentasi SPK Manual, dokumentasi berstatus Disetujui, Order selesai, dan titik jadwal tertutup.",
       "sebagai": "mbl.planner",
       "harusTerlihat": "Dokumentasi berstatus Disetujui dan Order selesai",
       "capai": [
@@ -528,6 +605,10 @@
           "api": "spk-manual-maju",
           "order": "{order}",
           "sampai": "dokumentasi"
+        },
+        {
+          "api": "spk-manual-gerbang-setujui",
+          "order": "{order.order_id}"
         }
       ],
       "aksi": [
@@ -568,6 +649,12 @@
           "tahan": 3500
         }
       ]
+    }
+  ],
+  "bersihkan": [
+    {
+      "api": "spk-manual-gerbang-cabut",
+      "dibuat": "{gerbang.dibuat}"
     }
   ]
 }

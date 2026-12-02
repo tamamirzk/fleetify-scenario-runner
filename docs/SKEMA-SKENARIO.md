@@ -700,6 +700,7 @@ Siapkan Order SPK Manual dari tiket: Order dibuat lewat API (atau Order yang sud
 | `sebagai` | persona |  | bawaan `"mbl.planner"` |
 | `tiket` | objek | ya |  |
 | `order` | string |  | id Order yang sudah dibuat di layar |
+| `backlog` | string |  | id item backlog PCM (aksi `spk-manual-backlog`): Order dibuat dari backlog oleh superintendent (Planner tak punya akses backlog) |
 | `oli` | objek |  | barang oli segar (aksi `barang`) untuk baris gudang penawaran; hasilnya ikut dibawa |
 | `penawaran` | boolean |  | terbitkan draf penawaran kosong bila belum ada; false = hanya Order; bawaan `true` |
 
@@ -786,6 +787,59 @@ Baca status tiket lewat API dan gagal bila tidak sama dengan yang diharapkan (mi
 | `harus` | string |  |  |
 
 Hasil (untuk `simpan`): `{ status, nomor }`
+
+### `spk-manual-backlog` (`api` / `siapkan`)
+
+Bawa tiket Terbuka (hasil `spk-manual-tiket`) menjadi item backlog Planned Corrective lewat jalur aslinya, semua lewat API (di belakang layar): Order dengan pemeriksaan, mekanik ditugaskan, pemeriksaan diisi dengan rekomendasi MONITOR lalu diselesaikan, dan superintendent menyetujuinya. Order dibuat dari backlog hanya sah bila sumbernya pemeriksaan MONITOR yang disetujui.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.superintendent"` |
+| `mekanik` | persona |  | bawaan `"mbl.mechanic"` |
+| `tiket` | objek | ya |  |
+
+Hasil (untuk `simpan`): `{ id, nomor, status, order_asal }`
+
+### `spk-manual-backlog-status` (`api` / `siapkan`)
+
+Baca item backlog Planned Corrective satu tiket lewat API dan gagal bila statusnya tidak sama dengan yang diharapkan (mis. COMPLETED setelah dokumentasi SPK Manual disetujui).
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.superintendent"` |
+| `tiket` | objek | ya |  |
+| `harus` | `BACKLOG` \| `IN_PROGRESS` \| `COMPLETED` \| `CANCELLED` |  |  |
+
+Hasil (untuk `simpan`): `{ status, order }`
+
+### `spk-manual-gerbang` (`api` / `siapkan`)
+
+Pasang penyetuju pada gerbang Dokumentasi SPK Manual (FMS-262): buat mapping `MANUAL_SPK_DOCUMENTATION`/`submit` memakai alur "Approval Anggaran (Penawaran)" (penyetuju Bagus, superintendent) lalu tautkan ke langkah gerbang di Manajemen Workflow, lewat API yang sama dengan layar itu. Idempoten: bila gerbang sudah bermapping, tidak mengubah apa pun. Pasangannya `spk-manual-gerbang-cabut` di `bersihkan`.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.superintendent"` |
+| `alur` | string |  | bawaan `"Approval Anggaran (Penawaran)"` |
+
+Hasil (untuk `simpan`): `{ dibuat }  (id mapping yang dibuat; kosong bila gerbang sudah bermapping)`
+
+### `spk-manual-gerbang-cabut` (`api` / `siapkan`)
+
+Kembalikan gerbang Dokumentasi SPK Manual: lepas mapping dari langkah gerbang dan hapus mapping yang dibuat `spk-manual-gerbang` (untuk `bersihkan`). `dibuat` kosong = tidak berbuat apa-apa.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.superintendent"` |
+| `dibuat` | string |  |  |
+
+### `spk-manual-gerbang-setujui` (`api` / `siapkan`)
+
+Setujui permintaan Dokumentasi SPK Manual milik satu Order bila ada yang menunggu (untuk `capai`); tanpa permintaan berjalan, tidak berbuat apa-apa.
+
+| Argumen | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `sebagai` | persona |  | bawaan `"mbl.superintendent"` |
+| `order` | string | ya |  |
 
 ### `bengkel-hubungkan` (`api` / `siapkan`)
 

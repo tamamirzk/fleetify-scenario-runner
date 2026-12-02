@@ -506,6 +506,12 @@ export const spkManualOrderTiket = api({
         .object({ tiket_id: id, unit: z.string(), unit_id: id, gudang_id: id, bengkel: z.string() })
         .passthrough(),
       order: z.string().optional().describe('id Order yang sudah dibuat di layar'),
+      backlog: z
+        .string()
+        .optional()
+        .describe(
+          'id item backlog PCM (aksi `spk-manual-backlog`): Order dibuat dari backlog oleh superintendent (Planner tak punya akses backlog)',
+        ),
       oli: z
         .object({ id, nama: z.string() })
         .passthrough()
@@ -525,14 +531,31 @@ export const spkManualOrderTiket = api({
     let orderId = a.order
     if (!orderId) {
       const ws = await ctx.kit.findWorkshop(rc, a.tiket.bengkel)
-      const o = ctx.ok(
-        await ctx.api.send(rc, 'POST', `/work-orders/complaints/${a.tiket.tiket_id}/create-order`, {
-          workshop_location_id: ws.id,
-          execution_recording: 'MANUAL',
-        }),
-        'buat Order manual',
-      )
-      orderId = o.order_id as string
+      const o = a.backlog
+        ? ctx.ok(
+            await ctx.api.send(
+              await ctx.as('mbl.superintendent'),
+              'POST',
+              '/work-orders/orders/from-pcm-backlog',
+              {
+                follow_up_ids: [a.backlog],
+                workshop_location_id: ws.id,
+                service_mode: 'WORKSHOP',
+                execution_recording: 'MANUAL',
+              },
+            ),
+            'buat Order PCM manual',
+          )
+        : ctx.ok(
+            await ctx.api.send(
+              rc,
+              'POST',
+              `/work-orders/complaints/${a.tiket.tiket_id}/create-order`,
+              { workshop_location_id: ws.id, execution_recording: 'MANUAL' },
+            ),
+            'buat Order manual',
+          )
+      orderId = (o.order_id ?? o.id) as string
     }
     const order = ctx.ok(await ctx.api.get(rc, `/work-orders/order-list/${orderId}`), 'baca Order')
     const hasil = {
@@ -870,5 +893,230 @@ export const spkManualIsiOli = api({
     const baru = await tersedia()
     ctx.log(`Oli Mesin tersedia ${ada} -> ${baru}`)
     return { tersedia: baru, ditambah: 40 }
+  },
+})
+
+const GERBANG_TIPE = 'MANUAL_SPK_DOCUMENTATION'
+
+/** Titik gerbang Dokumentasi SPK Manual di Manajemen Workflow (satu per tenant). */
+async function titikGerbang(ctx: BaseCtx, rc: ApiTarget) {
+  const pts = ctx.ok(await ctx.api.get(rc, '/workflows/configuration-points'), 'titik konfigurasi')
+  const t = (pts.data ?? []).find(
+    (x: Body) => x.kind === 'GATE' && x.document === GERBANG_TIPE && x.action === 'submit',
+  )
+  if (!t) throw new Error(`Titik gerbang ${GERBANG_TIPE} tak ada di Manajemen Workflow tenant`)
+  return t as Body
+}
+
+const pasangStep = async (ctx: BaseCtx, rc: ApiTarget, t: Body, assignmentId: string | null) => {
+  const r = await ctx.api.send(rc, 'PATCH', `/workflows/${t.workflow_id}/steps/${t.step_id}`, {
+    approval_assignment_id: assignmentId,
+  })
+  if (r.status >= 300) throw new Error(`pasang penyetuju gerbang: ${r.status}`)
+}
+
+export const spkManualGerbang = api({
+  ringkasan:
+    'Pasang penyetuju pada gerbang Dokumentasi SPK Manual (FMS-262): buat mapping `MANUAL_SPK_DOCUMENTATION`/`submit` memakai alur "Approval Anggaran (Penawaran)" (penyetuju Bagus, superintendent) lalu tautkan ke langkah gerbang di Manajemen Workflow, lewat API yang sama dengan layar itu. Idempoten: bila gerbang sudah bermapping, tidak mengubah apa pun. Pasangannya `spk-manual-gerbang-cabut` di `bersihkan`.',
+  hasil: '{ dibuat }  (id mapping yang dibuat; kosong bila gerbang sudah bermapping)',
+  argumen: z
+    .object({
+      sebagai: persona.default('mbl.superintendent'),
+      alur: z.string().default('Approval Anggaran (Penawaran)'),
+    })
+    .strict(),
+  urai: () => 'Pasang penyetuju gerbang Dokumentasi SPK Manual (di belakang layar)',
+  async jalankan(ctx, a) {
+    const rc = await ctx.as(a.sebagai)
+    const t = await titikGerbang(ctx, rc)
+    if (t.assignment_id) {
+      ctx.log(`Gerbang ${GERBANG_TIPE} sudah bermapping (${t.assignment_name})`)
+      return { dibuat: '' }
+    }
+    const f = await ctx.kit.findApprovalFlow(rc, a.alur)
+    const m = ctx.ok(
+      await ctx.api.send(rc, 'POST', '/approval/assignments', {
+        name: 'Dokumentasi SPK Manual — Superintendent (skenario)',
+        document_type: GERBANG_TIPE,
+        action: 'submit',
+        flow_id: f.id,
+        steps: [{ step_order: 1, threshold_enabled: false, threshold_rupiah: '0' }],
+      }),
+      'buat mapping gerbang',
+    )
+    await pasangStep(ctx, rc, t, m.id)
+    ctx.log(`Gerbang ${GERBANG_TIPE} dipasangi mapping ${m.id}`)
+    return { dibuat: m.id as string }
+  },
+})
+
+export const spkManualGerbangCabut = api({
+  ringkasan:
+    'Kembalikan gerbang Dokumentasi SPK Manual: lepas mapping dari langkah gerbang dan hapus mapping yang dibuat `spk-manual-gerbang` (untuk `bersihkan`). `dibuat` kosong = tidak berbuat apa-apa.',
+  argumen: z
+    .object({ sebagai: persona.default('mbl.superintendent'), dibuat: z.string().optional() })
+    .strict(),
+  urai: () => 'Kembalikan gerbang Dokumentasi SPK Manual (di belakang layar)',
+  async jalankan(ctx, a) {
+    if (!a.dibuat) return
+    const rc = await ctx.as(a.sebagai)
+    const t = await titikGerbang(ctx, rc)
+    if (t.assignment_id === a.dibuat) await pasangStep(ctx, rc, t, null)
+    const r = await ctx.api.send(rc, 'DELETE', `/approval/assignments/${a.dibuat}`)
+    if (r.status >= 300 && r.status !== 404) throw new Error(`hapus mapping gerbang: ${r.status}`)
+    ctx.log('Gerbang dikembalikan tanpa penyetuju')
+  },
+})
+
+export const spkManualGerbangSetujui = api({
+  ringkasan:
+    'Setujui permintaan Dokumentasi SPK Manual milik satu Order bila ada yang menunggu (untuk `capai`); tanpa permintaan berjalan, tidak berbuat apa-apa.',
+  argumen: z.object({ sebagai: persona.default('mbl.superintendent'), order: id }).strict(),
+  urai: () => 'Setujui gerbang dokumentasi (di belakang layar)',
+  async jalankan(ctx, a) {
+    const rc = await ctx.as(a.sebagai)
+    const res = await ctx.api.get(
+      rc,
+      `/approval/requests/for-document?document_type=${GERBANG_TIPE}&document_id=${a.order}`,
+    )
+    const req = res.body?.data ?? res.body
+    if (req?.status !== 'PENDING') return
+    ctx.ok(
+      await ctx.api.send(rc, 'POST', `/approval/requests/${req.id}/act`, {
+        decision: 'APPROVE',
+        note: 'Uji skenario',
+      }),
+      'setujui dokumentasi',
+    )
+  },
+})
+
+/** Item backlog PCM milik satu tiket (aktif maupun selesai). */
+async function itemBacklog(ctx: BaseCtx, rc: ApiTarget, nomor: string) {
+  const res = ctx.ok(
+    await ctx.api.get(
+      rc,
+      `/maintenance/pcm-backlog?status=ALL&search=${encodeURIComponent(nomor)}&page_size=20`,
+    ),
+    'baca backlog PCM',
+  )
+  return (res.data ?? []).find((r: Body) => r.complaint?.complaint_number === nomor) as
+    | Body
+    | undefined
+}
+
+export const spkManualBacklog = api({
+  ringkasan:
+    'Bawa tiket Terbuka (hasil `spk-manual-tiket`) menjadi item backlog Planned Corrective lewat jalur aslinya, semua lewat API (di belakang layar): Order dengan pemeriksaan, mekanik ditugaskan, pemeriksaan diisi dengan rekomendasi MONITOR lalu diselesaikan, dan superintendent menyetujuinya. Order dibuat dari backlog hanya sah bila sumbernya pemeriksaan MONITOR yang disetujui.',
+  hasil: '{ id, nomor, status, order_asal }',
+  dokumen: (h) => [
+    { tabel: 'planned_follow_ups', where: { id: (h as { id: string }).id }, label: 'backlog' },
+  ],
+  argumen: z
+    .object({
+      sebagai: persona.default('mbl.superintendent'),
+      mekanik: persona.default('mbl.mechanic'),
+      tiket: z
+        .object({ tiket_id: id, tiket_nomor: z.string(), unit_id: id, bengkel: z.string() })
+        .passthrough(),
+    })
+    .strict(),
+  urai: () =>
+    'Bawa tiket ke backlog Planned Corrective lewat pemeriksaan MONITOR (di belakang layar)',
+  async jalankan(ctx, a) {
+    const rc = await ctx.as(a.sebagai)
+    const planner = await ctx.as('mbl.planner')
+    const mech = await ctx.as(a.mekanik)
+    const ws = await ctx.kit.findWorkshop(planner, a.tiket.bengkel)
+    const o = ctx.ok(
+      await ctx.api.send(
+        planner,
+        'POST',
+        `/work-orders/complaints/${a.tiket.tiket_id}/create-order`,
+        {
+          workshop_location_id: ws.id,
+        },
+      ),
+      'buat Order dengan pemeriksaan',
+    )
+    const orderId = (o.order_id ?? o.id) as string
+    const dgn = ctx.ok(
+      await ctx.api.send(rc, 'POST', '/work-orders/inspections', {
+        order_id: orderId,
+        vehicle_id: a.tiket.unit_id,
+        assigned_to: await ctx.lib.personaUserId(a.mekanik),
+        inspection_kind: 'ENTRY',
+      }),
+      'tugaskan pemeriksaan',
+    )
+    ctx.ok(
+      await ctx.api.send(mech, 'POST', `/work-orders/inspections/${dgn.id}/start`, {}),
+      'mulai pemeriksaan',
+    )
+    const det = ctx.ok(
+      await ctx.api.get(mech, `/work-orders/inspections/${dgn.id}`),
+      'baca pemeriksaan',
+    )
+    const keputusan = (det.decisions ?? []) as Body[]
+    ctx.ok(
+      await ctx.api.send(mech, 'PUT', `/work-orders/inspections/${dgn.id}/results`, {
+        items: keputusan.map((k) => ({
+          id: k.detail_id,
+          result: 'PROBLEM',
+          findings: 'Rem berdecit ringan, belum perlu diganti; dipantau dan dijadwalkan lewat PCM',
+          recommendation: 'MONITOR',
+        })),
+        odometer_at: 1010,
+        needs_rpl: false,
+      }),
+      'isi hasil pemeriksaan MONITOR',
+    )
+    ctx.ok(
+      await ctx.api.send(mech, 'POST', `/work-orders/inspections/${dgn.id}/complete`, {}),
+      'selesaikan pemeriksaan',
+    )
+    const dok = await ctx.api.get(
+      rc,
+      `/approval/requests/for-document?document_type=DIAGNOSTIC&document_id=${dgn.id}`,
+    )
+    ctx.log(`persetujuan pemeriksaan: ${dok.status} ${JSON.stringify(dok.body).slice(0, 300)}`)
+    const req = dok.body?.data
+    if (req?.status === 'PENDING')
+      ctx.ok(
+        await ctx.api.send(rc, 'POST', `/approval/requests/${req.id}/act`, {
+          decision: 'APPROVE',
+          note: 'Uji skenario',
+        }),
+        'setujui pemeriksaan',
+      )
+    const item = await itemBacklog(ctx, rc, a.tiket.tiket_nomor)
+    if (!item) throw new Error(`Item backlog untuk ${a.tiket.tiket_nomor} tidak ditemukan`)
+    return {
+      id: item.id as string,
+      nomor: a.tiket.tiket_nomor,
+      status: item.status as string,
+      order_asal: (item.source_order?.order_number ?? '') as string,
+    }
+  },
+})
+
+export const spkManualBacklogStatus = api({
+  ringkasan:
+    'Baca item backlog Planned Corrective satu tiket lewat API dan gagal bila statusnya tidak sama dengan yang diharapkan (mis. COMPLETED setelah dokumentasi SPK Manual disetujui).',
+  hasil: '{ status, order }',
+  argumen: z
+    .object({
+      sebagai: persona.default('mbl.superintendent'),
+      tiket: z.object({ tiket_nomor: z.string() }).passthrough(),
+      harus: z.enum(['BACKLOG', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
+    })
+    .strict(),
+  urai: (a) => `Periksa backlog PCM${a.harus ? ` ${a.harus}` : ''} (di belakang layar)`,
+  async jalankan(ctx, a) {
+    const item = await itemBacklog(ctx, await ctx.as(a.sebagai), a.tiket.tiket_nomor)
+    if (!item) throw new Error(`Item backlog ${a.tiket.tiket_nomor} tidak ditemukan`)
+    if (a.harus && item.status !== a.harus)
+      throw new Error(`Status backlog ${item.status}, seharusnya ${a.harus}`)
+    return { status: item.status as string, order: item.handling_order?.order_number ?? '' }
   },
 })
