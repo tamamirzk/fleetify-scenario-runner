@@ -149,6 +149,8 @@ const HOST = '127.0.0.1'
 // laptop wajib token (dicetak saat start, disimpan di cookie setelah tautan dibuka sekali), dan
 // aksi berdampak (push, Qolab, reset/migrasi/nyalakan slot) tetap hanya dari laptop.
 const LAN = process.argv.includes('--lan')
+// `--tanpa-kunci`: akses dari luar tanpa kunci (atas permintaan Tams); aksi berdampak tetap diblok.
+const TANPA_KUNCI = LAN && process.argv.includes('--tanpa-kunci')
 const KUNCI_LAN = LAN ? crypto.randomUUID().replace(/-/g, '') : ''
 const AKSI_HANYA_LAPTOP =
   /push|qolab|plane|\/reset|\/migrasi|\/nyalakan|\/matikan|\/hentikan|\/terminal/
@@ -1403,7 +1405,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       })
       return res.end()
     }
-    if (kunciCookie(req) !== KUNCI_LAN)
+    if (!TANPA_KUNCI && kunciCookie(req) !== KUNCI_LAN)
       return send(res, 401, { error: 'Buka tautan berkunci dari laptop' })
     if (req.method !== 'GET' && AKSI_HANYA_LAPTOP.test(url.pathname))
       return send(res, 403, { error: 'Aksi ini hanya dari laptop' })
