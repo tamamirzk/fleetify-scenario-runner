@@ -51,6 +51,7 @@
     "Pelepasan biaya saat Order manual dibatalkan atau part diretur belum bisa ditonton: aplikasi belum punya jalur retur/batal untuk Order manual."
   ],
   "siapkan": [
+    { "siapkan": "spk-manual-gerbang-lepas" },
     {
       "siapkan": "spk-manual-biaya-saklar",
       "aktif": true,

@@ -675,7 +675,7 @@
           "pilih": {
             "combobox": "Status"
           },
-          "opsi": "Selesai"
+          "opsi": "/^Selesai$/"
         },
         {
           "tunggu": {

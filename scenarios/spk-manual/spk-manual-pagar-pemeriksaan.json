@@ -46,6 +46,7 @@
     "Alur bengkel Proses Fleetify (pemindai PB dan breakdown) tidak ditonton di skenario ini."
   ],
   "siapkan": [
+    { "siapkan": "spk-manual-gerbang-lepas" },
     {
       "siapkan": "spk-manual-tiket",
       "rusak": false,

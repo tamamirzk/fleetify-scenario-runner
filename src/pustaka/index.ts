@@ -73,6 +73,7 @@ export const PUSTAKA: Record<string, AksiPustaka> = {
   'spk-manual-backlog-status': spkManual.spkManualBacklogStatus,
   'spk-manual-gerbang': spkManual.spkManualGerbang,
   'spk-manual-gerbang-cabut': spkManual.spkManualGerbangCabut,
+  'spk-manual-gerbang-lepas': spkManual.spkManualGerbangLepas,
   'spk-manual-gerbang-setujui': spkManual.spkManualGerbangSetujui,
   'bengkel-hubungkan': bengkel.bengkelHubungkan,
   'bengkel-tiket': bengkel.bengkelTiket,

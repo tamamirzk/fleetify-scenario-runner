@@ -897,6 +897,7 @@ export const spkManualIsiOli = api({
 })
 
 const GERBANG_TIPE = 'MANUAL_SPK_DOCUMENTATION'
+const MAPPING_SKENARIO = (nama: unknown) => String(nama ?? '').endsWith('(skenario)')
 
 /** Titik gerbang Dokumentasi SPK Manual di Manajemen Workflow (satu per tenant). */
 async function titikGerbang(ctx: BaseCtx, rc: ApiTarget) {
@@ -931,7 +932,8 @@ export const spkManualGerbang = api({
     const t = await titikGerbang(ctx, rc)
     if (t.assignment_id) {
       ctx.log(`Gerbang ${GERBANG_TIPE} sudah bermapping (${t.assignment_name})`)
-      return { dibuat: '' }
+      // Sisa run skenario yang terputus: ambil alih supaya `bersihkan` tetap mencabutnya.
+      return { dibuat: MAPPING_SKENARIO(t.assignment_name) ? (t.assignment_id as string) : '' }
     }
     const f = await ctx.kit.findApprovalFlow(rc, a.alur)
     const m = ctx.ok(
@@ -965,6 +967,26 @@ export const spkManualGerbangCabut = api({
     const r = await ctx.api.send(rc, 'DELETE', `/approval/assignments/${a.dibuat}`)
     if (r.status >= 300 && r.status !== 404) throw new Error(`hapus mapping gerbang: ${r.status}`)
     ctx.log('Gerbang dikembalikan tanpa penyetuju')
+  },
+})
+
+export const spkManualGerbangLepas = api({
+  ringkasan:
+    'Pastikan gerbang Dokumentasi SPK Manual TANPA penyetuju (untuk `siapkan` skenario yang mengandalkan dokumentasi langsung Disetujui): bila gerbang masih memakai mapping sisa skenario (nama berakhiran "(skenario)"), lepas dan hapus. Mapping buatan admin tidak disentuh — skenario gagal dengan pesan jelas.',
+  argumen: z.object({ sebagai: persona.default('mbl.superintendent') }).strict(),
+  urai: () => 'Pastikan gerbang Dokumentasi SPK Manual tanpa penyetuju (di belakang layar)',
+  async jalankan(ctx, a) {
+    const rc = await ctx.as(a.sebagai)
+    const t = await titikGerbang(ctx, rc)
+    if (!t.assignment_id) return
+    if (!MAPPING_SKENARIO(t.assignment_name))
+      throw new Error(
+        `Gerbang ${GERBANG_TIPE} memakai mapping "${t.assignment_name}" buatan admin; lepas dulu di Manajemen Workflow`,
+      )
+    await pasangStep(ctx, rc, t, null)
+    const r = await ctx.api.send(rc, 'DELETE', `/approval/assignments/${t.assignment_id}`)
+    if (r.status >= 300 && r.status !== 404) throw new Error(`hapus mapping gerbang: ${r.status}`)
+    ctx.log(`Mapping sisa skenario ${t.assignment_id} dilepas`)
   },
 })
 

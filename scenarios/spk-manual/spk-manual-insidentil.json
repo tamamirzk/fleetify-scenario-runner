@@ -49,6 +49,7 @@
     "Baris gudang penawaran memakai barang oli segar buatan siapkan (5 liter), bukan Oli Mesin 15W-40 katalog, karena stok katalog habis dipakai alur lurus (40 per jalan)."
   ],
   "siapkan": [
+    { "siapkan": "spk-manual-gerbang-lepas" },
     {
       "siapkan": "barang",
       "simpan": "oli",
