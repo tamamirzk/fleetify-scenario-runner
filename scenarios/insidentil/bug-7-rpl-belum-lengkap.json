@@ -307,7 +307,7 @@
       "judul": "Made menyusun RPL dengan satu baris Jasa kosong lalu Submit dan Konfirmasi",
       "deskripsi": "BUG-7: satu baris RPL belum lengkap (Jasa tanpa nama). Setelah Konfirmasi lokasi, pemeriksaan seharusnya terkirim atau memberi pesan yang jelas — bukan diam dengan dialog tetap terbuka.",
       "sebagai": "mbl.mechanic",
-      "harusTerlihat": "Pemeriksaan terkirim, menunggu keputusan",
+      "harusTerlihat": "Submit tertahan dengan pesan baris RPL belum lengkap tanpa dialog lokasi; setelah baris kosong dihapus, pemeriksaan terkirim",
       "aksi": [
         {
           "buka": "/work-orders/mechanic-inspections"
@@ -326,9 +326,65 @@
             "jumlah": 2
           },
           "barisKosong": true
+        },
+        {
+          "tunggu": {
+            "teks": "baris RPL belum lengkap. Lengkapi atau hapus baris yang ditandai"
+          },
+          "batas": 10000
+        },
+        {
+          "tunggu": {
+            "dialog": "Lokasi pelaksanaan aktual"
+          },
+          "hilang": true,
+          "batas": 3000
+        },
+        {
+          "banner": "Submit tertahan sebelum dialog lokasi: baris yang belum lengkap ditandai (BUG-7)",
+          "tahan": 3000
+        },
+        {
+          "klik": {
+            "tombol": "Hapus baris",
+            "ke": "terakhir"
+          },
+          "tahan": 1500
+        },
+        {
+          "klik": {
+            "tombol": "Submit",
+            "persis": true
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Lokasi pelaksanaan aktual"
+          },
+          "batas": 10000
+        },
+        {
+          "klik": {
+            "tombol": "Konfirmasi",
+            "persis": true,
+            "dalam": {
+              "dialog": "Lokasi pelaksanaan aktual"
+            }
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Lokasi pelaksanaan aktual"
+          },
+          "hilang": true,
+          "batas": 20000
+        },
+        {
+          "banner": "Baris kosong dihapus, pemeriksaan {dgn.nomor} terkirim",
+          "tahan": 3000
         }
       ]
     }
   ],
-  "status": "draf"
+  "status": "siap"
 }
