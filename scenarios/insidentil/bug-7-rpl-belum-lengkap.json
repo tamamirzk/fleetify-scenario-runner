@@ -1,0 +1,334 @@
+{
+  "slug": "bug-7-rpl-belum-lengkap",
+  "judul": "BUG-7: Submit pemeriksaan diam bila ada baris RPL belum lengkap",
+  "tujuan": "Mereproduksi BUG-7: dengan satu baris RPL Jasa belum lengkap, Submit lalu Konfirmasi lokasi tidak mengirim pemeriksaan dan tidak memberi pesan.",
+  "modul": "insidentil",
+  "alur": {
+    "jenis": "belok",
+    "dari": "insidentil-lurus",
+    "langkah": 5
+  },
+  "tiket": [
+    "BUG-7"
+  ],
+  "estimasi": "25 menit",
+  "persona": [
+    {
+      "siapa": "mbl.driver",
+      "peran": "melaporkan kerusakan dari ponsel"
+    },
+    {
+      "siapa": "mbl.dispatcher",
+      "peran": "menyetujui tiket di Kotak Masuk"
+    },
+    {
+      "siapa": "mbl.planner",
+      "peran": "membuat Order, menyusun dan mengajukan penawaran"
+    },
+    {
+      "siapa": "mbl.supervisor",
+      "peran": "menugaskan pemeriksaan ke Made, verifikasi akhir tahap 2"
+    },
+    {
+      "siapa": "mbl.storekeeper",
+      "peran": "mengeluarkan material dari stok"
+    },
+    {
+      "siapa": "mbl.foreman",
+      "peran": "membuka dan mengakhiri sesi, memverifikasi sesi, verifikasi akhir tahap 1, menyelesaikan WO"
+    },
+    {
+      "siapa": "mbl.mechanic",
+      "peran": "memeriksa unit, menyusun RPL, mengerjakan item (dari ponsel)"
+    },
+    {
+      "siapa": "mbl.superintendent",
+      "peran": "menyetujui pemeriksaan, menerbitkan Perintah Kerja"
+    }
+  ],
+  "data": [
+    "Satu barang baru \"Uji SR Kampas Rem <stempel>\" dengan saldo awal 10 di WH-ALPHA"
+  ],
+  "setelan": [],
+  "prasyarat": [
+    "Zona waktu perusahaan MBL sudah terkonfirmasi (jalankan skenario siapkan-zona sekali)",
+    "Pemetaan approval tiket (VEHICLE_COMPLAINT) aktif dengan Dedi sebagai approver"
+  ],
+  "catatan": [
+    "Alur lurus grup Perbaikan Insidentil: skenario lain di grup ini menyimpang dari salah satu langkahnya.",
+    "Doni (driver) dan Made (mekanik) bekerja dari ponsel: jendela berganti ke 390×844 saat menjadi mereka.",
+    "Tenant MBL tidak meminta vonis breakdown: tiket langsung siap dijadikan Order setelah disetujui.",
+    "Penawaran saat ini disetujui otomatis di MBL walau alur Approval Anggaran (Bagus) ada; dicatat di docs/TEMUAN.md.",
+    "Perintah Kerja dari penawaran langsung dirilis (MR awal Disetujui), jadi tidak ada langkah Rilis SPK.",
+    "Verifikasi akhir memakai alur dua tahap (Fajar lalu Surya) dari pengaturan bersama, bukan alur khusus insidentil."
+  ],
+  "siapkan": [
+    {
+      "siapkan": "barang",
+      "simpan": "kampas",
+      "gudang": "WH-ALPHA",
+      "kode": "SR-KPS",
+      "nama": "Uji SR Kampas Rem",
+      "jumlah": 10
+    }
+  ],
+  "langkah": [
+    {
+      "id": "lapor",
+      "judul": "Doni melaporkan rem berdecit dari ponsel",
+      "deskripsi": "Driver melihat masalah di lapangan dan melapor lewat ponsel: memilih unit, lokasi, odometer, menuliskan keluhan, dan melampirkan foto. Tiket inilah awal seluruh perjalanan perbaikan.",
+      "sebagai": "mbl.driver",
+      "harusTerlihat": "Tiket terkirim dan menunggu persetujuan",
+      "aksi": [
+        {
+          "buka": "/work-orders/complaints/new"
+        },
+        {
+          "banner": "Doni (driver) merasakan rem DT-014 berdecit saat turun di jalan tambang, lalu melapor dari ponselnya",
+          "tahan": 3500
+        },
+        {
+          "layar": "lapor-tiket",
+          "simpan": "tiket",
+          "unit": "DT-014",
+          "keluhan": "Uji skenario {stempel}: rem DT-014 berdecit",
+          "deskripsi": "Rem terdengar berdecit dan terasa dalam saat dipakai turun di jalan tambang."
+        },
+        {
+          "dokumen": {
+            "label": "Tiket",
+            "nomor": "{tiket.nomor}",
+            "url": "/work-orders/complaints/{tiket.id}"
+          }
+        },
+        {
+          "banner": "Tiket {tiket.nomor} terkirim dan menunggu persetujuan",
+          "tahan": 3000
+        }
+      ]
+    },
+    {
+      "id": "setujui-tiket",
+      "judul": "Dedi menyetujui tiket baru dari Kotak Masuk",
+      "deskripsi": "Tiket harus disetujui dulu sebelum boleh dijadikan pekerjaan; di MBL penyetujunya Dedi (Dispatcher / CCR).",
+      "sebagai": "mbl.dispatcher",
+      "harusTerlihat": "Tiket Disetujui (Terbuka)",
+      "aksi": [
+        {
+          "buka": "/approvals"
+        },
+        {
+          "banner": "Tiket {tiket.nomor} dari Doni masuk Kotak Masuk Dedi",
+          "tahan": 3000
+        },
+        {
+          "tunggu": {
+            "teks": "{tiket.nomor}"
+          },
+          "batas": 20000
+        },
+        {
+          "klik": {
+            "teks": "{tiket.nomor}"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Ringkasan persetujuan"
+          },
+          "batas": 20000
+        },
+        {
+          "banner": "Dedi memeriksa ringkasan tiket lalu menyetujui",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "Setujui",
+            "persis": true,
+            "dalam": {
+              "dialog": "Ringkasan persetujuan"
+            }
+          }
+        },
+        {
+          "tahan": 3500
+        }
+      ]
+    },
+    {
+      "id": "buat-order",
+      "judul": "Putri menjadikan tiket sebuah Order dengan pemeriksaan",
+      "deskripsi": "Order adalah induk pekerjaan: menampung keluhan, pemeriksaan, penawaran, dan Perintah Kerja. Putri memilih bengkel dan membiarkan pemeriksaan tetap diminta.",
+      "sebagai": "mbl.planner",
+      "harusTerlihat": "Order terbit, langkah berikutnya menugaskan pemeriksaan",
+      "aksi": [
+        {
+          "buka": "/work-orders/complaints/{tiket.id}"
+        },
+        {
+          "banner": "Putri membuka tiket {tiket.nomor} dan menekan Buat Order",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "Buat Order"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Tiket yang dijadikan order"
+          },
+          "batas": 10000
+        },
+        {
+          "tahan": 1500
+        },
+        {
+          "pilih": {
+            "combobox": "/^Bengkel/",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          },
+          "opsi": "Workshop Site Alpha"
+        },
+        {
+          "banner": "Penyebab bunyi rem perlu dipastikan mekanik, jadi pemeriksaan tetap diminta",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "Simpan",
+            "dalam": {
+              "dialog": "Tiket yang dijadikan order"
+            }
+          }
+        },
+        {
+          "tungguUrl": "/\\/work-orders\\/orders\\/[0-9a-f-]{36}/",
+          "batas": 20000
+        },
+        {
+          "tahan": 3000
+        },
+        {
+          "simpan": "order_id",
+          "dariUrl": "/orders\\/([0-9a-f-]{36})/"
+        },
+        {
+          "api": "order",
+          "id": "{order_id}",
+          "simpan": "order"
+        },
+        {
+          "dokumen": {
+            "label": "Order",
+            "nomor": "{order.nomor}",
+            "url": "/work-orders/orders/{order.id}"
+          }
+        },
+        {
+          "banner": "{order.nomor} terbit. Langkah berikutnya: tugaskan pemeriksaan",
+          "tahan": 3000
+        }
+      ]
+    },
+    {
+      "id": "tugaskan",
+      "judul": "Surya menugaskan pemeriksaan ke Made",
+      "deskripsi": "Supervisor memilih mekanik yang memeriksa unit. Pemeriksaan (DGN) terbit sebagai dokumen sendiri di bawah Order.",
+      "sebagai": "mbl.supervisor",
+      "harusTerlihat": "Pemeriksaan (DGN) terbit untuk Made",
+      "aksi": [
+        {
+          "buka": "/work-orders/orders/{order.id}"
+        },
+        {
+          "banner": "Surya menugaskan pemeriksaan ke Made",
+          "tahan": 2500
+        },
+        {
+          "klik": {
+            "tombol": "Tugaskan pemeriksaan"
+          }
+        },
+        {
+          "tunggu": {
+            "dialog": "Tugaskan pemeriksaan"
+          },
+          "batas": 10000
+        },
+        {
+          "tahan": 2000
+        },
+        {
+          "layar": "pilih-mekanik",
+          "dalam": {
+            "dialog": "Tugaskan pemeriksaan"
+          }
+        },
+        {
+          "klik": {
+            "tombol": "Tugaskan pemeriksaan",
+            "dalam": {
+              "dialog": "Tugaskan pemeriksaan"
+            },
+            "ke": "terakhir"
+          },
+          "tahan": 2500
+        },
+        {
+          "tunggu": {
+            "dialog": "Tugaskan pemeriksaan"
+          },
+          "hilang": true,
+          "batas": 20000
+        },
+        {
+          "tahan": 3500
+        },
+        {
+          "api": "pemeriksaan-order",
+          "order": "{order.id}",
+          "simpan": "dgn"
+        },
+        {
+          "dokumen": {
+            "label": "Pemeriksaan",
+            "nomor": "{dgn.nomor}",
+            "url": "/work-orders/mechanic-inspections/{dgn.id}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "periksa-kosong",
+      "judul": "Made menyusun RPL dengan satu baris Jasa kosong lalu Submit dan Konfirmasi",
+      "deskripsi": "BUG-7: satu baris RPL belum lengkap (Jasa tanpa nama). Setelah Konfirmasi lokasi, pemeriksaan seharusnya terkirim atau memberi pesan yang jelas — bukan diam dengan dialog tetap terbuka.",
+      "sebagai": "mbl.mechanic",
+      "harusTerlihat": "Pemeriksaan terkirim, menunggu keputusan",
+      "aksi": [
+        {
+          "buka": "/work-orders/mechanic-inspections"
+        },
+        {
+          "banner": "Made menambah RPL lengkap dan satu baris Jasa kosong, lalu Submit",
+          "tahan": 2500
+        },
+        {
+          "layar": "isi-pemeriksaan",
+          "nomor": "{dgn.nomor}",
+          "odometer": "58100",
+          "temuan": "Kampas rem depan tipis 2 mm, perlu diganti",
+          "part": {
+            "barang": "{kampas}",
+            "jumlah": 2
+          },
+          "barisKosong": true
+        }
+      ]
+    }
+  ],
+  "status": "draf"
+}

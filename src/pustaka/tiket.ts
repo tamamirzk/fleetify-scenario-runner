@@ -92,6 +92,10 @@ export const isiPemeriksaan = layar({
         .strict()
         .optional()
         .describe('RPL part dari master barang (hasil siapkan barang); tanpa ini RPL jasa'),
+      barisKosong: z
+        .boolean()
+        .default(false)
+        .describe('tambah satu baris Jasa tanpa nama sebelum Simpan (reproduksi BUG-7)'),
     })
     .strict(),
   urai: (a) => `Isi dan ajukan pemeriksaan ${a.nomor}`,
@@ -165,6 +169,13 @@ export const isiPemeriksaan = layar({
     }
     const qty = m.getByLabel(/^Qty/).filter({ visible: true }).last()
     if (await qty.count()) await k.fill(m, qty, String(a.part?.jumlah ?? 1))
+    if (a.barisKosong) {
+      await k.click(
+        m,
+        m.getByRole('button', { name: 'Tambah Item' }).filter({ visible: true }).first(),
+      )
+      await k.click(m, m.locator('main button[value=JASA]').filter({ visible: true }).last(), 1200)
+    }
     await ctx.shot(`isi-${a.nomor}`)
     await k.click(
       m,
