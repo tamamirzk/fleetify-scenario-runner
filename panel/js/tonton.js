@@ -398,6 +398,15 @@ export function tabDb(l) {
       ? `<div class="tn-tx"><div>${req}</div>${ket}${hasil}</div>`
       : `<details class="tn-tx"><summary>${req}</summary>${ket}${hasil}</details>`
   }
+  // Langkah dipilih/dikunci (atau tontonan jalan selesai): semua perubahan langkah itu.
+  if (l.dbMode !== 'terakhir') {
+    const milik = semua.filter((t) => t.langkah === l.n)
+    const tx = milik.map((t, i) => kartuTx(t, i === 0)).join('')
+    const total = l.db?.perubahan?.length ? tabelPerubahan(l.db.perubahan) : ''
+    if (!tx && !total)
+      return `${pel}<p class="dim">${l.db ? 'Tidak ada baris yang berubah di langkah ini.' : 'Perubahan DB langkah ini belum ada (tampil seketika saat ada transaksi, atau setelah langkah selesai).'}</p>`
+    return `${pel}${tx ? `<div class="tn-db-judul dim">Transaksi langkah ${l.n} (${milik.length})</div>${tx}` : ''}${total ? `<div class="tn-db-judul dim">Ringkasan langkah ${l.n}</div>${total}` : ''}`
+  }
   if (semua.length) {
     const [akhir, ...lalu] = semua
     return `${pel}<div class="tn-db-judul dim">Perubahan terakhir</div>${kartuTx(akhir, true)}${
@@ -446,7 +455,11 @@ export function rincianLangkah(l, tab, chipTiket) {
   const jml = {
     aksi: l.aksi.length,
     api: l.requests.length,
-    db: (l.semuaTransaksi ?? []).length,
+    db:
+      l.dbMode === 'terakhir'
+        ? (l.semuaTransaksi ?? []).length
+        : (l.semuaTransaksi ?? []).filter((t) => t.langkah === l.n).length ||
+          (l.db?.perubahan?.length ?? 0),
     cek: l.cek.length,
     galat: ada.galat,
   }

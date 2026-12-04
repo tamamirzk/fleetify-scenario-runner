@@ -1471,7 +1471,7 @@ function renderRincianLangsung() {
   const info = m.n !== m.aktifN ? `<div class="jl-pin" role="status">Melihat langkah ${m.n}, bukan langkah berjalan <button type="button" class="btn tb" data-ikuti>Ikuti langkah berjalan</button></div>` : ''
   const hint = el.querySelector('.tn-r-isi')
   const gulir = hint?.scrollTop ?? 0
-  if (setHtml(el, info + rincianLangkah(m.l, S.jlTab ?? 'aksi', tiketDiLangkah(m.peta, m.n)))) { const x = el.querySelector('.tn-r-isi'); if (x && gulir) x.scrollTop = gulir }
+  if (setHtml(el, info + rincianLangkah({ ...m.l, dbMode: m.n === m.aktifN ? 'terakhir' : 'langkah' }, S.jlTab ?? 'aksi', tiketDiLangkah(m.peta, m.n)))) { const x = el.querySelector('.tn-r-isi'); if (x && gulir) x.scrollTop = gulir }
 }
 
 /** Info langkah berjalan: Harus terlihat, keterangan, aksi berikutnya, "Berikutnya: …". */
