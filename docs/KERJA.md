@@ -117,6 +117,17 @@ Kerja yang dibuat sesudah fitur ini (kerja.json `format: 2`; tiket Qolab lewat `
 | Yang dilakukan | butir kronologis; `--rencana` berlabel "Rencana"; `--commit sha` tertaut ke tab Kode | `kerja lakukan KEY "teks" [--rencana] [--commit sha] [--koreksi n]` |
 | Hasil | Penyelesaian ("Sejauh ini" bila `--sementara`), Belum dicakup, tabel dilaporkan/sebelum/sesudah/bukti, lalu satu baris status otomatis: kriteria x/y (bisa dibuka) · gerbang CI · push/MR/merge. Tams menyetujuinya di ◆B (`hasil.disetujui`) | `kerja hasil KEY "penyelesaian" [--sementara] [--belum "…"]... [--tabel-berkas f.json]` |
 
+**Data ringkas halaman Kerja** (field baru, semuanya opsional; kerja lama dirender dengan kalimat pertama + "selengkapnya"). AI wajib mengisinya tiap mencatat:
+
+| Data | Field | Perintah |
+|---|---|---|
+| Ringkasan tiket | `ringkas: {masalah, diminta, epik?, pelapor?, terkait?: [{key, judul}]}` | `kerja ringkas KEY --masalah "…" --diminta "…" [--epik "…"] [--pelapor "…"] [--terkait "FMS-262:judul"]...` (bagian yang tak diberikan dipertahankan) |
+| Kriteria | `buktiRingkas` (≤ 60 char), status baru `tidak-dibuat` + `alasan` | `kerja cek KEY lulus\|gagal\|belum\|tidak-dibuat "kriteria" "bukti" [--ringkas "…"] [--alasan "…"]` |
+| Temuan, pertanyaan, keputusan | `judul` (≤ 80 char, satu baris) | `--judul "…"` pada `kerja temuan`, `kerja tanya`, `kerja putuskan` |
+| Keputusan/asumsi yang digantikan | `diganti: <id pengganti>`; butir diganti/terjawab tidak dihitung "menunggu" | `kerja putuskan KEY "…" --mengganti <id>` |
+
+`catat-banyak` menerima field yang sama (`cek`+`ringkas`/`alasan`, `temuan`/`putuskan`/`tanya`+`judul`, `putuskan`+`mengganti`, jenis `ringkas`). `kerja lihat KEY --singkat` memperingatkan kriteria lulus tanpa `buktiRingkas` dan ringkasan tiket kosong.
+
 **Catat sekaligus & status singkat.** `kerja catat-banyak KEY <berkas.json|->` menerima larik `{jenis: lakukan|temuan|putuskan|masalah|cek, ...}` (temuan memakai `tipe` untuk jenis temuannya) dan menerapkannya berurutan dalam satu simpan; masukan atau butir mana pun yang tidak sah = tidak ada yang diterapkan. Setiap perintah tulis (`lakukan`, `temuan`, `putuskan`, `masalah`, `hasil`, `cek`, `catat`, `target`) mencetak dua baris status terbaru (tahap · kriteria n/m · sesi · slot · butir terbuka); `kerja lihat KEY --singkat` mencetak yang sama. `kerja cek` hanya mencatat hasil kriteria: tidak ada mode polling/menunggu.
 
 **Append-only.** Butir tidak diedit atau dihapus. Koreksi = butir baru dengan `--koreksi <nomor>`; butir lama tampil dicoret. Butir yang ditambah < 10 menit terakhir disorot halus. Logika murni ada di `src/core/laporan-kerja.ts` (bukan `laporan.ts`, itu laporan jalan skenario).

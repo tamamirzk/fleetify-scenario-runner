@@ -485,7 +485,9 @@ function pantauKerja(key) {
         S.kjTerm = t
         const badan = $('#kj-tm-badan')
         if (badan && t.ada && t.baris.length) {
-          const bawah = badan.scrollHeight - badan.scrollTop - badan.clientHeight < 40
+          // Isi pertama (masih placeholder) selalu mulai dari ekor transkrip.
+          const awal = !badan.querySelector('[class^="kj-tm-"]:not(.kj-tm-kosong)')
+          const bawah = awal || badan.scrollHeight - badan.scrollTop - badan.clientHeight < 40
           badan.innerHTML = barisTerminalHtml(t.baris)
           if (bawah) badan.scrollTop = badan.scrollHeight
         } else ulang = true

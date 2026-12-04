@@ -70,7 +70,7 @@ describe('statusSingkat', () => {
       { jenis: 'cek', hasil: 'belum', kriteria: 'B' },
     ])
     const s = statusSingkat(bacaKerja('BUG-3'))
-    expect(s.split('\n')).toHaveLength(2)
+    expect(s.split('\n').filter((l) => !l.startsWith('  !'))).toHaveLength(2)
     expect(s).toContain('BUG-3')
     expect(s).toContain('kriteria 1/2')
     expect(s).toContain('sesi -')

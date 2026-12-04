@@ -10934,3 +10934,194 @@ details.tn-tx > summary {
   flex-wrap: wrap;
   padding: 4px 0 14px;
 }
+
+/* ── Halaman Kerja, data ringkas (desain 3.png): kepala satu baris, pil tahap, baris status ─────── */
+.kj-bar-judul b {
+  display: block;
+}
+.kj-bar-meta {
+  font-size: var(--sr-text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 46vw;
+}
+.kj-kepala {
+  gap: 10px;
+  padding: 14px 16px 6px;
+}
+.kj-batang {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 8px;
+}
+.kj-batang li {
+  flex: 0 0 auto;
+}
+.kj-batang button {
+  width: auto;
+  min-height: 32px;
+  gap: 6px;
+  padding: 0 14px;
+  border-radius: var(--sr-radius-pill);
+  white-space: nowrap;
+}
+.kj-batang .kj-nama {
+  overflow: visible;
+}
+.kj-batang .lewat .kj-no {
+  color: var(--sr-text);
+}
+.kj-batang .kini button {
+  border-color: var(--sr-info);
+  background: transparent;
+}
+.kj-statusbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 14px;
+  border-radius: var(--sr-radius-card);
+  border: 1px solid var(--sr-line);
+  background: var(--sr-fill-1);
+  font-size: var(--sr-text-base);
+}
+.kj-statusbar.menunggu {
+  border-color: var(--sr-warning-text);
+  background: var(--sr-warning-bg);
+}
+.kj-statusbar.bekerja {
+  background: var(--sr-info-bg);
+}
+.kj-statusbar.selesai {
+  background: var(--sr-success-bg);
+}
+.kj-statusbar .kj-hitung {
+  color: var(--sr-text-2);
+}
+.kj-statusbar .kj-biaya-kanan {
+  margin-left: auto;
+}
+.kj-statusbar.menunggu .kj-titik {
+  background: var(--sr-warning-text);
+}
+.kj-statusbar.bekerja .kj-titik {
+  background: var(--sr-info-text);
+}
+.kj-statusbar.selesai .kj-titik {
+  background: var(--sr-success-text);
+}
+.kj-biaya-kanan .kj-biaya {
+  font-size: var(--sr-text-xs);
+}
+
+/* Ringkasan tiket */
+.kj-ring-hd {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.kj-lebih {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sr-text-2);
+  font: inherit;
+  font-size: var(--sr-text-sm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Tabel kriteria: status chip, bukti satu baris */
+.kj-bk-st.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: var(--sr-text-xs);
+}
+.kj-bk-chip-lulus {
+  background: var(--sr-success-bg);
+  color: var(--sr-success-text);
+}
+.kj-bk-chip-tiruan {
+  background: var(--sr-warning-bg);
+  color: var(--sr-warning-text);
+}
+.kj-bk-chip-gagal {
+  background: var(--sr-danger-bg, var(--sr-fill-2));
+  color: var(--sr-danger-text, var(--sr-text));
+}
+.kj-bk-penuh {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: var(--sr-radius-control);
+  background: var(--sr-inset);
+  font-size: var(--sr-text-sm);
+  color: var(--sr-text-2);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Daftar satu baris yang dapat dibuka per butir (perlu dijawab, risiko) */
+.kj-lipat-daftar > li {
+  align-items: flex-start;
+}
+.kj-lb-isi {
+  min-width: 0;
+}
+.kj-lb-satu {
+  margin-right: 6px;
+}
+.kj-lb-penuh {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: var(--sr-radius-control);
+  background: var(--sr-inset);
+  color: var(--sr-text-2);
+  font-size: var(--sr-text-sm);
+  overflow-wrap: anywhere;
+}
+.kj-lb-penuh p {
+  margin: 4px 0 0;
+}
+.kj-t-menunggu h2 {
+  color: var(--sr-warning-text);
+}
+
+/* Laporan (Layar/Data/Kode/Catatan) di kolom kiri yang sempit: tumpuk, bukan grid 3 kolom
+   (dulu kartu "Halaman #n" menimpa thumbnail dan min-height 100vh menyisakan ±700px kosong). */
+.kj-kiri .kj-lap-isi,
+.kj-kiri .kj-lap-isi:has(.kj-sisi:empty) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px 0 0;
+}
+.kj-kiri .kj-rel,
+.kj-kiri .kj-sisi {
+  position: static;
+}
+.kj-kiri .kj-rel {
+  padding: 8px 12px;
+}
+.kj-kiri .kj-rel .rel {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+/* Terminal: setinggi layar, menempel di desktop, bergulir di dalam */
+@media (min-width: 1001px) {
+  .kj-badan {
+    align-items: start;
+  }
+  .kj-terminal {
+    top: 12px;
+    height: calc(100vh - 24px);
+    max-height: calc(100vh - 24px);
+  }
+}
