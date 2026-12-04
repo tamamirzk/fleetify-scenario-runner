@@ -14,7 +14,7 @@ import { butuhGabungan, butuhKamu, lajurKerja } from './core/butuh-kamu.ts'
 import { bagianPerhatian, jawabPertanyaan, renderCatatan } from './core/catatan.ts'
 import { config, ROOT } from './core/config.ts'
 import { bacaTemuan, susunDasbor, type TugasRingkas } from './core/dasbor.ts'
-import { bacaGabungan, integrasiAktif } from './core/gabung.ts'
+import { bacaGabungan, integrasiAktif, langkahGabungan } from './core/gabung.ts'
 import { hasilSkenario } from './core/hasil.ts'
 import { jumpSources, lastResult, listRuns, readRun } from './core/history.ts'
 import {
@@ -81,10 +81,12 @@ import {
 } from './core/kerja-aksi.ts'
 import { periksaKesehatan } from './core/kesehatan.ts'
 import { kodeKerja } from './core/kode.ts'
+import { bersihkanAntrean, susunKolomSlot } from './core/kolom-slot.ts'
 import { bacaKomputer } from './core/komputer.ts'
 import { jalanTerkunci, lepasKunci, pemegangLain } from './core/kunci.ts'
 import { susunDataLaporan } from './core/laporan-data.ts'
 import { closeSharedBrowser } from './core/lib.ts'
+import { bacaMonitor, mulaiMonitor } from './core/monitor.ts'
 import { personaName } from './core/personas.ts'
 import { pratinjauTiket } from './core/pratinjau.ts'
 import { modulProject, PROJECTS, statusSkenario } from './core/project.ts'
@@ -149,6 +151,7 @@ import {
   type Tampilan,
 } from './core/tampilan.ts'
 import { bacaHarga, rincianSprint, ringkasBiayaSprint } from './core/transkrip.ts'
+import { terminalTiket } from './core/terminal-slot.ts'
 import { Pemeriksa } from './pemeriksaan/jalankan.ts'
 import { PemeriksaUi } from './pemeriksaan/ui.ts'
 
@@ -740,12 +743,53 @@ async function susunWorkspace() {
     slot.map((x) => [`Slot ${x.n}`, x.worktree]),
     slot.filter((x) => x.diam).map((x) => `slot ${x.n}`),
   )
-  const antre = semua
-    .filter((k) => k.antre && k.antre.slot === undefined && !k.slot && k.tahap !== 'selesai')
-    .sort((a, b) => (a.antre?.at ?? '').localeCompare(b.antre?.at ?? ''))
-    .map((k) => ({ key: k.key, judul: k.judul, at: k.antre?.at }))
+  const gabungan = bacaGabungan()
+  const tergabung = (gabungan?.tiket ?? [])
+    .filter((t) => t.status === 'tergabung')
+    .map((t) => t.key)
+  const { antre, dibuang: antreDibuang } = bersihkanAntrean(semua, tergabung)
+  const kolom = susunKolomSlot({
+    slot: slot.map((x) => ({
+      n: x.n,
+      chat: x.chat,
+      branch: x.branch,
+      portWeb: x.portWeb,
+      api: x.api,
+      web: x.web,
+    })),
+    kerja: semua,
+    integrasiSlot: integrasiAktif()?.diSlot ?? null,
+  }).map((c) => {
+    const k = c.tiket ? semua.find((y) => y.key === c.tiket?.key) : undefined
+    return { ...c, terminal: k ? terminalTiket(k) : null }
+  })
+  const integrasi = gabungan
+    ? {
+        branch: gabungan.branch,
+        base: gabungan.base.slice(0, 8),
+        diSlot: gabungan.diSlot ?? null,
+        merge: !!gabungan.merge,
+        push: !!gabungan.push,
+        ci: gabungan.gerbangCi?.hasil ?? null,
+        langkah: langkahGabungan(gabungan).alasan,
+        tiket: gabungan.tiket.map((t) => ({ key: t.key, status: t.status })),
+        // Tiket yang diarsipkan/dibatalkan tapi masih ada di gabungan: perlu dibangun ulang.
+        diarsipkan: gabungan.tiket
+          .filter((t) => {
+            const st =
+              semua.find((y) => y.key === t.key)?.plane?.status_baru ??
+              semua.find((y) => y.key === t.key)?.plane?.status ??
+              ''
+            return /^(cancel+ed|archiv|batal)/i.test(st)
+          })
+          .map((t) => t.key),
+      }
+    : null
   return {
     slot,
+    kolom,
+    integrasi,
+    antreDibuang,
     layanan: await layananBersama(),
     antre,
     rencana: { usulan: rencanaSlotKerja(), peringatan: PERINGATAN_KLASTER },
@@ -1131,6 +1175,7 @@ const routes: Record<string, Handler> = {
   },
   'GET /api/kerja': async () => ({ kerja: daftarKerja() }),
   'GET /api/workspace': async () => susunWorkspace(),
+  'GET /api/monitor': async () => bacaMonitor(),
   /** Ringkasan slot (hidup/mati server web+API) untuk sidebar; hanya cek port, tanpa git/psql. */
   'GET /api/slot-ringkas': async () => ({
     slot: semuaSlot().map((d) => ({
@@ -1560,6 +1605,8 @@ if (existsSync(config.scenariosDir))
   })
 
 server.listen(config.port, LAN ? '0.0.0.0' : HOST, () => {
+  // Monitor perangkat Workspace: sampel tiap ±3 detik ke buffer cincin (baca-saja lewat /api/monitor).
+  mulaiMonitor(() => semuaSlot().map((d) => [d.n, d.worktree]))
   // Isi cache Tugas saya sejak awal: laporan Kerja dan Dashboard memakai status Qolab terkini.
   if (qolabDikonfigurasi()) tugasSaya().catch(() => {})
   console.log(

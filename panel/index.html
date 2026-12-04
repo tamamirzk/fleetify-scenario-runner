@@ -30,7 +30,7 @@ import { balik, bukaAktif, grupAktif, lipatSemua, muatSidebar, simpanSidebar, te
 import { chipFilter, daftarSkenario, kelompokModul, LABEL_FILTER, labelNilai, metaSkenario, nilaiFilter, papanSkenario, ringkasSlot, saringSkenario, sidebar, sidebarBawah } from '/js/skenario.js'
 import { perluGeser } from '/js/tata-letak.js'
 import { halamanTugas, mingguBerjalan } from '/js/tugas.js'
-import { halamanWorkspace, isiPilihSlot } from '/js/workspace.js'
+import { halamanWorkspace, isiPilihSlot, monitorPerangkat } from '/js/workspace.js'
 
 // ── Utilitas ───────────────────────────────────────────────────────────────
 const $ = (s, r = document) => r.querySelector(s)
@@ -273,130 +273,43 @@ async function renderWorkspace() {
   if (!S.ws) main.innerHTML = halamanWorkspace(null)
   await Promise.all([
     api('/api/workspace').then((r) => { S.ws = r; S.wsGalat = null }).catch((e) => { S.wsGalat = e.message }),
-    muatGabung(),
+    muatMonitor(),
   ])
   if (route()[0] !== 'workspace') return
   gambarWorkspace()
-  pantauGabung()
+  pantauWorkspace()
 }
-/** Keadaan gabungan (K20); selama gerbang CI gabungan berjalan, tarik ulang tiap 5 detik. */
-async function muatGabung() {
-  try { S.gb = await api('/api/gabung'); S.gbGalat = null } catch (e) { S.gbGalat = e.message }
+/** Sampel monitor perangkat (baca-saja); server mengambilnya tiap ±3 detik. */
+async function muatMonitor() {
+  try { S.monitor = await api('/api/monitor') } catch { /* grafik tetap memakai sampel terakhir */ }
 }
-function pantauGabung() {
-  clearTimeout(S.gbT)
-  if (!S.gb?.gerbangBerjalan) return
-  S.gbT = setTimeout(async () => {
-    if (route()[0] !== 'workspace') return
-    const tadi = S.gb?.gerbangBerjalan
-    await muatGabung()
-    if (tadi && !S.gb?.gerbangBerjalan) toast(`Gerbang CI gabungan: ${S.gb?.gabungan?.gerbangCi?.hasil ?? 'selesai'}`)
-    if (!document.activeElement?.closest?.('form')) gambarWorkspace()
-    pantauGabung()
-  }, 5000)
+/** Polling halaman Workspace: monitor tiap 3 detik, kolom slot dan lainnya tiap 15 detik. */
+function pantauWorkspace() {
+  clearInterval(S.wsT)
+  let n = 0
+  S.wsT = setInterval(async () => {
+    if (route()[0] !== 'workspace') return clearInterval(S.wsT)
+    n++
+    if (n % 5 === 0) {
+      try { S.ws = await api('/api/workspace'); S.wsGalat = null } catch (e) { S.wsGalat = e.message }
+      await muatMonitor()
+      if (route()[0] === 'workspace') gambarWorkspace()
+      return
+    }
+    await muatMonitor()
+    const el = $('#ws-monitor')
+    if (el && route()[0] === 'workspace') el.innerHTML = monitorPerangkat(S.monitor)
+  }, 3000)
 }
-/** Aksi gabungan: jalankan, tampilkan hasilnya, lalu gambar ulang kartu. */
-async function aksiGabung(aksi, body, sibuk, pesan) {
-  gambarWorkspace(null, sibuk)
-  try { S.gb = await api(`/api/gabung/${aksi}`, body); S.gbGalat = null; if (pesan) toast(pesan) } catch (e) { toast(e.message, true); await muatGabung() }
-  if (route()[0] !== 'workspace') return
-  gambarWorkspace()
-  pantauGabung()
-}
-function gambarWorkspace(sibuk = null, gabungSibuk = null) {
+/** Gambar ulang halaman; terminal yang sedang di dasar tetap menempel ke dasar, selain itu posisi gulirnya dipertahankan. */
+function gambarWorkspace() {
   const main = appMain('workspace')
-  main.innerHTML = halamanWorkspace(S.ws, { galat: S.wsGalat, sibuk, gabung: S.gb, gabungGalat: S.gbGalat, gabungSibuk })
-  $('#ws-segarkan')?.addEventListener('click', (e) => { e.target.disabled = true; renderWorkspace() })
-  for (const b of main.querySelectorAll('[data-ws-aksi]'))
-    b.addEventListener('click', async () => {
-      const n = b.dataset.wsSlot, a = b.dataset.wsAksi
-      if (a === 'reset' && !(await confirmReset(n))) return
-      gambarWorkspace(`${a === 'nyalakan' ? 'Menyalakan' : a === 'matikan' ? 'Mematikan' : a === 'migrasi' ? 'Migrasi' : 'Reset DB'} slot ${n}`)
-      try {
-        const r = await api(`/api/slot/${n}/${a}`, {})
-        S.ws = r.workspace ?? S.ws
-        if (r.langkah) toast(`Slot ${n}: ${r.langkah.join(' · ')}`)
-      } catch (e) { toast(e.message, true) }
-      renderWorkspace()
-    })
-  // Kartu "Siap digabung" (K20)
-  main.querySelector('[data-gb-buat]')?.addEventListener('submit', (e) => {
-    e.preventDefault()
-    const keys = [...main.querySelectorAll('[data-gb-calon]:checked')].map((c) => c.dataset.gbCalon)
-    if (!keys.length) return toast('Pilih minimal satu tiket', true)
-    aksiGabung('buat', { branch: e.currentTarget.elements.branch.value.trim(), keys }, 'Menggabungkan tiket (git merge di v2-gabung)', 'Gabungan dibuat')
+  const lama = [...main.querySelectorAll('.ws-term')].map((e) => ({ atas: e.scrollTop, dasar: e.scrollHeight - e.clientHeight - e.scrollTop < 24 }))
+  main.innerHTML = halamanWorkspace(S.ws, { galat: S.wsGalat, monitor: S.monitor })
+  main.querySelectorAll('.ws-term').forEach((e, i) => {
+    const l = lama[i]
+    e.scrollTop = !l || l.dasar ? e.scrollHeight : l.atas
   })
-  main.querySelector('[data-gb-lanjut]')?.addEventListener('click', () => aksiGabung('lanjut', {}, 'Melanjutkan penggabungan'))
-  for (const b of main.querySelectorAll('[data-gb-keluarkan]'))
-    b.addEventListener('click', () => aksiGabung('keluarkan', { key: b.dataset.gbKeluarkan }, `Mengeluarkan ${b.dataset.gbKeluarkan}`, `${b.dataset.gbKeluarkan} dikeluarkan dari gabungan`))
-  for (const b of main.querySelectorAll('[data-gb-konflik]'))
-    b.addEventListener('click', () => aksiGabung('konflik', { key: b.dataset.gbKonflik }, `Memulai sesi AI untuk ${b.dataset.gbKonflik}`, `Sesi AI ${b.dataset.gbKonflik} menyelesaikan konflik; setelah selesai tekan Lanjutkan gabung`))
-  main.querySelector('[data-gb-gerbang]')?.addEventListener('click', () => aksiGabung('gerbang', {}, null, 'Gerbang CI gabungan berjalan di latar'))
-  main.querySelector('[data-gb-salin-mr]')?.addEventListener('click', () => salin(S.gb?.mr?.isi ?? '', 'Deskripsi MR gabungan disalin'))
-  main.querySelector('[data-gb-mr]')?.addEventListener('submit', (e) => {
-    e.preventDefault()
-    aksiGabung('mr', { url: e.currentTarget.elements.url.value }, null, 'Link MR disimpan di semua tiket gabungan')
-  })
-  main.querySelector('[data-gb-push]')?.addEventListener('click', async () => {
-    const g = S.gb
-    const html = `<div class="kj-dialog-kepala"><h2>Push ${esc(g.gabungan.branch)}?</h2><span class="chip tim">${IKON_TIM}Terlihat tim</span></div>
-      <p class="dim kj-catatan-kecil">Push biasa (tanpa force) ke <span class="mono">${esc(g.git.remote ?? '')}</span>. Berlaku untuk ${g.gabungan.tiket.filter((t) => t.status === 'tergabung').map((t) => esc(t.key)).join(', ')}. MR-nya kamu buat sendiri di GitLab.</p>
-      <div class="kj-pratinjau"><b>${g.git.akanDipush.length} commit</b><ul>${g.git.akanDipush.map((c) => `<li><span class="mono">${esc(c.sha.slice(0, 8))}</span> ${esc(c.judul)}</li>`).join('')}</ul></div>
-      <div class="kj-dialog-aksi"><button class="btn tb" value="batal" autofocus>Batal</button><button class="btn tb tim-isi" value="ok">Push ${esc(g.gabungan.branch)}</button></div>`
-    if ((await bukaDialogKerja(html, () => {}, 560)) === null) return toast('Tidak ada yang di-push.')
-    aksiGabung('push', { konfirmasi: true }, 'Mendorong branch gabungan', 'Di-push. Buat MR di GitLab lalu tempel link-nya di kartu ini')
-  })
-  main.querySelector('[data-gb-batal]')?.addEventListener('click', async () => {
-    const html = `<div class="kj-dialog-kepala"><span class="kj-dialog-ikon" aria-hidden="true">!</span><h2>Batalkan gabungan ${esc(S.gb.gabungan.branch)}?</h2></div>
-      <p>Branch gabungan di v2-gabung dihapus dan semua tiket kembali menjadi calon. Branch tiket tidak disentuh.</p>
-      <div class="kj-dialog-aksi"><button class="btn tb" value="batal" autofocus>Tidak</button><button class="btn tb bahaya-isi" value="ok">Batalkan gabungan</button></div>`
-    if ((await bukaDialogKerja(html)) === null) return
-    aksiGabung('batal', { konfirmasi: true }, 'Membatalkan gabungan', 'Gabungan dibatalkan')
-  })
-  // Antrean per slot: urutan, pindah slot, keluarkan, mulai (slot kosong tapi antrean belum jalan).
-  const ubahAntrean = async (url, body, pesan) => {
-    try { await api(url, body); if (pesan) toast(pesan) } catch (e) { toast(e.message, true) }
-    renderWorkspace()
-  }
-  for (const b of main.querySelectorAll('[data-ws-urut]'))
-    b.addEventListener('click', () => ubahAntrean(`/api/kerja/${b.dataset.wsUrut}/urut`, { arah: b.dataset.arah }))
-  for (const sel of main.querySelectorAll('[data-ws-pindah]'))
-    sel.addEventListener('change', () => sel.value && ubahAntrean(`/api/kerja/${sel.dataset.wsPindah}/pindah`, { ke: sel.value }, `${sel.dataset.wsPindah} dipindah ke antrean slot ${sel.value}`))
-  for (const b of main.querySelectorAll('[data-ws-keluar]'))
-    b.addEventListener('click', () => ubahAntrean(`/api/kerja/${b.dataset.wsKeluar}/pindah`, { ke: 'global' }, `${b.dataset.wsKeluar} kembali ke antre global`))
-  for (const b of main.querySelectorAll('[data-ws-mulai]'))
-    b.addEventListener('click', () => ubahAntrean(`/api/slot/${b.dataset.wsMulai}/mulai`, {}, `Antrean slot ${b.dataset.wsMulai} dimulai di latar; segarkan sebentar lagi`))
-  // Rencana slot: Tams menerapkan usulan (atau pilihan lain) per tiket.
-  for (const b of main.querySelectorAll('[data-ws-terap]'))
-    b.addEventListener('click', async () => {
-      const key = b.dataset.wsTerap
-      const [jenis, n] = (main.querySelector(`[data-ws-opsi="${key}"]`)?.value ?? '').split(':')
-      b.disabled = true
-      try {
-        if (jenis === 'antre') await tempatkanTiket(key, Number(n) ? `antre:${n}` : 'antre')
-        else {
-          gambarWorkspace(`Menyiapkan slot ${n} untuk ${key}`)
-          await tempatkanTiket(key, n)
-        }
-      } catch (e) { toast(e.message, true) }
-      renderWorkspace()
-    })
-  for (const b of main.querySelectorAll('[data-ws-tempatkan]'))
-    b.addEventListener('click', async () => {
-      const key = b.dataset.wsTempatkan
-      const p = await pilihSlot(key)
-      if (!p || p === 'antre') return
-      gambarWorkspace(`Menyiapkan slot ${p} untuk ${key}`)
-      try { await tempatkanTiket(key, p) } catch (e) { toast(e.message, true) }
-      renderWorkspace()
-    })
-}
-/** Reset DB slot menghapus data uji di slot itu: konfirmasi lewat dialog panel. */
-async function confirmReset(n) {
-  const html = `<div class="kj-dialog-kepala"><span class="kj-dialog-ikon" aria-hidden="true">!</span><h2>Reset DB slot ${n}?</h2></div>
-    <p>Database <span class="mono">fleetify_slot${n}</span> dibuat ulang dari <span class="mono">fleetify_template</span>. Data uji yang dibuat di slot ini <b>hilang</b>.</p>
-    <div class="kj-dialog-aksi"><button class="btn tb" value="batal" autofocus>Batal</button><button class="btn tb bahaya-isi" value="ok">Reset DB slot ${n}</button></div>`
-  return (await bukaDialogKerja(html)) !== null
 }
 
 // ── Dasbor operasional ─────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { halamanWorkspace, isiPilihSlot, stripKomputer } from '../panel/js/workspace.js'
+import { isiPilihSlot } from '../panel/js/workspace.js'
 import { AMBANG, kelompokkan, nilaiKomputer } from '../src/core/komputer.ts'
 import { branchBaru, defSlot, pilihanSlot, SLOT_CHAT, urlSlot } from '../src/core/slot.ts'
 
@@ -113,55 +113,7 @@ describe('komputer (R-7.2, R-7.9)', () => {
   })
 })
 
-describe('Workspace: render', () => {
-  const slot = {
-    n: 1,
-    worktree: '/w/v2-slot1',
-    portApi: 3010,
-    portWeb: 5181,
-    db: 'fleetify_slot1',
-    tmux: 'slot-1',
-    ada: true,
-    head: 'b11b1c8d',
-    branch: 'feat/fms-160',
-    bersih: true,
-    api: true,
-    web: true,
-    dbUkuran: '55 MB',
-    pemakai: [{ key: 'FMS-160', judul: 'J', branch: 'feat/fms-160' }],
-    sesi: { status: 'menunggu', fase: 'kerjakan', at: '2026-11-17T04:00:00Z' },
-    diam: true,
-  }
-  const komputer = {
-    cpu: { beban: 12, core: 8 },
-    memori: { totalGiB: 8, bebasPersen: 36 },
-    disk: { sisaGiB: 14, totalGiB: 228 },
-    kelompok: [{ nama: 'Slot 1', mb: 300, cpu: 1 }],
-    peringatan: [{ teks: 'Disk sisa 14 GiB', saran: 'bersihkan runs/ lama' }],
-  }
-
-  it('strip komputer: status punya teks, bukan hanya warna; peringatan dengan saran', () => {
-    const h = stripKomputer(komputer)
-    expect(h).toContain('beban 12.0 / 8 core')
-    expect(h).toContain('36% bebas dari 8 GiB')
-    expect(h).toContain('Disk sisa 14 GiB')
-    expect(h).toContain('→ bersihkan runs/ lama')
-  })
-
-  it('kartu slot: pemakai, sesi, server hidup, Reset DB nonaktif saat server menyala', () => {
-    const h = halamanWorkspace({
-      slot: [slot],
-      layanan: [{ id: 'postgres', nama: 'Postgres native :5433', ok: true, saran: '' }],
-      antre: [{ key: 'FMS-170', judul: 'K' }],
-      komputer,
-    })
-    expect(h).toContain('href="#/kerja/FMS-160"')
-    expect(h).toContain('◆ Menunggu kamu')
-    expect(h).toContain('<span class="chip">diam</span>')
-    expect(h).toMatch(/data-ws-aksi="reset" disabled/)
-    expect(h).toContain('data-ws-tempatkan="FMS-170"')
-  })
-
+describe('Workspace: dialog Ambil', () => {
   it('dialog Ambil: slot belum siap nonaktif, Antrekan selalu ada', () => {
     const h = isiPilihSlot('FMS-170', [
       { n: 1, keadaan: 'kosong', pemakai: [], keterangan: 'baru' },

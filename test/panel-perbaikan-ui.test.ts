@@ -12,7 +12,6 @@ import {
   kartuTugas,
   laciPratinjau,
 } from '../panel/js/tugas.js'
-import { kartuSlot } from '../panel/js/workspace.js'
 import { butuhKamu } from '../src/core/butuh-kamu.ts'
 import { adalahKerjaLokal, type Kerja } from '../src/core/kerja.ts'
 import { kerjaLokal } from '../src/core/kerja-lokal.ts'
@@ -268,26 +267,6 @@ describe('Dashboard: kerangka, slot chat', () => {
     })
     expect(h).toContain('Slot 3 <span class="dim">chat · kosong · server hidup')
     expect(h).not.toContain('Slot 1 <span class="dim">chat')
-  })
-  it('kartu slot Workspace punya penanda chat', () => {
-    const s = {
-      n: 3,
-      chat: true,
-      pemakai: [],
-      ada: true,
-      bersih: true,
-      branch: 'x',
-      head: 'h',
-      api: false,
-      web: false,
-      portApi: 3030,
-      portWeb: 5183,
-      db: 'd',
-      dbUkuran: null,
-      worktree: '/x',
-    }
-    expect(kartuSlot(s)).toContain('>chat</span>')
-    expect(kartuSlot({ ...s, n: 1, chat: false })).not.toContain('>chat</span>')
   })
 })
 
