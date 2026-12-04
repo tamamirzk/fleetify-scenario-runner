@@ -10578,6 +10578,11 @@ details.kj-tiket > summary h2 {
     max-height: none;
     scroll-snap-align: center;
   }
+  /* Kolom kosong yang diciutkan tetap sempit di ponsel; tidak memakan satu layar penuh. */
+  .tg-kolom.tg-kolom-ciut {
+    flex: 0 0 56px;
+    scroll-snap-align: start;
+  }
   .tg-alat {
     flex-wrap: wrap;
   }
