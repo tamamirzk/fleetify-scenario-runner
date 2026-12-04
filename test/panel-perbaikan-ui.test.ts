@@ -167,7 +167,6 @@ describe('halaman Kerja untuk kerja lokal', () => {
     expect(bar).not.toContain('kj-komentar')
     expect(bar).not.toContain('kj-status')
     expect(bar).not.toContain('Salin perintah AI')
-    expect(bar).toContain('Tanpa tiket Qolab')
     expect(bar).not.toContain('memeriksa')
     expect(bar).not.toContain('target="_blank"')
     expect(view).toContain('Ringkasan tiket')

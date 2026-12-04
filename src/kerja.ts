@@ -8,14 +8,15 @@
 //   bun run kerja gerbang FMS-87 fokus|ci [--dir ~/work/fleetify/v2] [--rinci]   satu baris + log
 //   bun run kerja kesehatan [FMS-87]           layanan v2, Prisma, worktree API, komputer
 //   bun run kerja catatan FMS-87 [brief|akhir] [--render]   gerbang catatan; --render cetak dokumen
-//   bun run kerja tanya FMS-87 "pertanyaan" [--usul "a" --usul "b"]
+//   bun run kerja tanya FMS-87 "pertanyaan" [--usul "a" --usul "b"] [--judul "≤80"]
 //   bun run kerja jawab FMS-87 <no> "jawaban"            jawaban Tams → keputusan
-//   bun run kerja putuskan FMS-87 "keputusan" [--alasan "…"] [--oleh ai|tams]
+//   bun run kerja putuskan FMS-87 "keputusan" [--alasan "…"] [--oleh ai|tams] [--judul "≤80"] [--mengganti <id>]
+//   bun run kerja ringkas KEY --masalah "…" --diminta "…" [--epik "…"] [--pelapor "…"] [--terkait "FMS-262:judul"]...
 //   Laporan format 2 (kerja baru; lima kartu, butir hanya ditambah):
 //   bun run kerja masalah KEY "ringkas" [--penyebab "…"]
-//   bun run kerja temuan KEY "teks" --jenis penyebab|sampingan|risiko|data-uji [--rinci "…" | --rinci-berkas f] [--koreksi n]
+//   bun run kerja temuan KEY "teks" --jenis penyebab|sampingan|risiko|data-uji [--rinci "…" | --rinci-berkas f] [--judul "≤80"] [--koreksi n]
 //   bun run kerja lakukan KEY "teks" [--rencana] [--commit sha] [--koreksi n]
-//   bun run kerja catat-banyak KEY <berkas.json|->   array {jenis: lakukan|temuan|putuskan|masalah|cek, ...}; semua atau tidak sama sekali
+//   bun run kerja catat-banyak KEY <berkas.json|->   array {jenis: lakukan|temuan|putuskan|tanya|ringkas|masalah|cek, ...}; semua atau tidak sama sekali
 //   bun run kerja hasil KEY "penyelesaian" [--sementara] [--belum "…"]... [--tabel-berkas f.json]
 //   bun run kerja minta-ubah FMS-87 A|B "teks"  ·  bun run kerja ubah-selesai FMS-87 <no>
 //   bun run kerja staging FMS-87 tambah "teks" | centang <no> | batal <no>
@@ -27,7 +28,7 @@
 //   bun run kerja panen FMS-87 [--modul fleet] [--tulis]   catatan → docs-site (pratinjau tanpa --tulis)
 //   bun run kerja biaya FMS-87 | --sprint <dari> <sampai>   token & USD per model/tahap (config/harga-model.json)
 //   bun run kerja metrik [FMS-87]            lama per tahap, kerja ulang, token sesi Claude
-//   bun run kerja cek FMS-87 lulus|gagal|belum "kriteria" ["bukti"]
+//   bun run kerja cek FMS-87 lulus|gagal|belum|tidak-dibuat "kriteria" ["bukti"] [--ringkas "≤60 char"] [--alasan "…"]
 //   bun run kerja catat FMS-87 --skenario slug [--branch feat/x --commit abc123 --worktree dir]
 //   bun run kerja qolab FMS-87 komentar ["catatan"] [--ya]   tanpa --ya: pratinjau saja (alias lama: plane)
 //   bun run kerja qolab FMS-87 status "Done" [--ya]
@@ -91,6 +92,7 @@ import {
   pindahAntre,
   potretKerja,
   pushGabungan,
+  ringkasKerja,
   semuaMetrik,
   setTahap,
   setTarget,
@@ -144,16 +146,24 @@ const OPSI_BERNILAI = new Set([
   '--commit',
   '--dir',
   '--belum',
+  '--diminta',
+  '--epik',
   '--jenis',
+  '--judul',
   '--koreksi',
+  '--masalah',
+  '--mengganti',
   '--modul',
   '--oleh',
+  '--pelapor',
   '--pelepas',
   '--penyebab',
   '--rinci-berkas',
+  '--ringkas',
   '--tabel-berkas',
   '--skenario',
   '--slot',
+  '--terkait',
   '--usul',
   '--worktree',
 ])
@@ -180,13 +190,15 @@ function ringkas(k: Kerja) {
   console.log(`${k.key} · ${k.judul}`)
   console.log(`  Tahap      : ${LABEL_TAHAP[k.tahap]} (${k.tahap})`)
   console.log(`  Qolab      : ${k.plane.status} · ${k.url}`)
-  const tanda = { lulus: '✓', gagal: '×', belum: '○' } as const
+  const tanda = { lulus: '✓', gagal: '×', belum: '○', 'tidak-dibuat': '⊘' } as const
   const v = k.verifikasi
   console.log(
-    `  Verifikasi : ${v.length ? `${v.filter((c) => c.hasil === 'lulus').length} lulus, ${v.filter((c) => c.hasil === 'gagal').length} gagal, ${v.filter((c) => c.hasil === 'belum').length} belum` : 'belum ada kriteria'}`,
+    `  Verifikasi : ${v.length ? `${v.filter((c) => c.hasil === 'lulus').length} lulus, ${v.filter((c) => c.hasil === 'gagal').length} gagal, ${v.filter((c) => c.hasil === 'belum').length} belum${v.some((c) => c.hasil === 'tidak-dibuat') ? `, ${v.filter((c) => c.hasil === 'tidak-dibuat').length} tidak dibuat` : ''}` : 'belum ada kriteria'}`,
   )
   for (const c of v)
-    console.log(`               ${tanda[c.hasil]} ${c.kriteria}${c.bukti ? ` — ${c.bukti}` : ''}`)
+    console.log(
+      `               ${tanda[c.hasil]} ${c.kriteria}${c.buktiRingkas || c.bukti ? ` — ${c.buktiRingkas ?? c.bukti}` : ''}`,
+    )
   if (k.branch || k.commit.length)
     console.log(`  Kode v2    : ${k.branch ?? '-'} · commit ${k.commit.join(', ') || '-'}`)
   console.log(`  Target     : ${k.target.layar.length} layar, ${k.target.db.length} query`)
@@ -210,7 +222,7 @@ const status = (k: Kerja | string) =>
   console.log(statusSingkat(typeof k === 'string' ? bacaKerja(k) : k))
 
 const PAKAI =
-  'Pakai: bun run kerja <daftar|ambil|baru|lihat|tahap|target|potret|gerbang|kesehatan|catatan|tanya|jawab|putuskan|minta-ubah|ubah-selesai|staging|tunda|aktifkan|slot|antre|antre-urut|antre-pindah|antre-mulai|lepas|migrasi|integrasi|gabung|workspace|panen|metrik|biaya|cek|catat|catat-banyak|qolab> [KEY] ... (lihat docs/KERJA.md)'
+  'Pakai: bun run kerja <daftar|ambil|baru|lihat|tahap|target|potret|gerbang|kesehatan|catatan|tanya|jawab|putuskan|ringkas|minta-ubah|ubah-selesai|staging|tunda|aktifkan|slot|antre|antre-urut|antre-pindah|antre-mulai|lepas|migrasi|integrasi|gabung|workspace|panen|metrik|biaya|cek|catat|catat-banyak|qolab> [KEY] ... (lihat docs/KERJA.md)'
 
 try {
   switch (perintah) {
@@ -331,7 +343,7 @@ try {
       const jenis = opsi('jenis')[0]
       if (!key || !posisi[0] || !jenis)
         throw new Error(
-          'Pakai: bun run kerja temuan KEY "teks" --jenis penyebab|sampingan|risiko|data-uji [--rinci "…" | --rinci-berkas f] [--koreksi n]',
+          'Pakai: bun run kerja temuan KEY "teks" --jenis penyebab|sampingan|risiko|data-uji [--judul "≤80"] [--rinci "…" | --rinci-berkas f] [--koreksi n]',
         )
       const berkas = opsi('rinci-berkas')[0]
       const rinci = berkas ? readFileSync(berkas, 'utf8') : opsi('rinci')[0]
@@ -340,6 +352,7 @@ try {
           teks: posisi.join(' '),
           jenis,
           rinci,
+          judul: opsi('judul')[0],
           koreksi: opsi('koreksi')[0] ? Number(opsi('koreksi')[0]) : undefined,
         }),
       )
@@ -390,7 +403,9 @@ try {
     case 'tanya': {
       if (!key || !posisi[0])
         throw new Error('Pakai: bun run kerja tanya KEY "pertanyaan" [--usul "a"]')
-      const k = ubahDataCatatan(key, (d) => tambahPertanyaan(d, posisi.join(' '), opsi('usul')))
+      const k = ubahDataCatatan(key, (d) =>
+        tambahPertanyaan(d, posisi.join(' '), opsi('usul'), opsi('judul')[0]),
+      )
       const p = k.pertanyaan.at(-1)
       console.log(
         `○ pertanyaan #${p?.id} dicatat; dijawab Tams di panel atau: bun run kerja jawab ${key} ${p?.id} "…"`,
@@ -409,17 +424,42 @@ try {
       const oleh = opsi('oleh')[0] ?? 'ai'
       if (!key || !posisi[0] || (oleh !== 'ai' && oleh !== 'tams'))
         throw new Error(
-          'Pakai: bun run kerja putuskan KEY "keputusan" [--alasan "…"] [--oleh ai|tams]',
+          'Pakai: bun run kerja putuskan KEY "keputusan" [--alasan "…"] [--oleh ai|tams] [--judul "≤80"] [--mengganti <id>]',
         )
       // Kerja format 2: keputusan AI selalu beralasan (ditinjau Tams di kartu Keputusan).
       if (oleh === 'ai' && formatDua(bacaKerja(key)) && !opsi('alasan')[0]?.trim())
         throw new Error('Keputusan AI wajib --alasan "…" (kenapa memilih ini)')
       const k = ubahDataCatatan(key, (d) =>
-        tambahKeputusan(d, posisi.join(' '), oleh, opsi('alasan')[0]),
+        tambahKeputusan(d, posisi.join(' '), oleh, opsi('alasan')[0], {
+          judul: opsi('judul')[0],
+          mengganti: opsi('mengganti')[0] ? Number(opsi('mengganti')[0]) : undefined,
+        }),
       )
       console.log(
-        `✓ keputusan #${k.keputusan.at(-1)?.id} (${oleh === 'ai' ? 'AI — tampil untuk ditinjau' : 'Tams'})`,
+        `✓ keputusan #${k.keputusan.at(-1)?.id} (${oleh === 'ai' ? 'AI — tampil untuk ditinjau' : 'Tams'})${opsi('mengganti')[0] ? ` · menggantikan #${opsi('mengganti')[0]}` : ''}`,
       )
+      status(k)
+      break
+    }
+    case 'ringkas': {
+      if (!key || !(opsi('masalah')[0] || opsi('diminta')[0] || bacaKerja(key).ringkas))
+        throw new Error(
+          'Pakai: bun run kerja ringkas KEY --masalah "…" --diminta "…" [--epik "…"] [--pelapor "…"] [--terkait "FMS-262:judul"]...',
+        )
+      const terkait = opsi('terkait').map((t) => {
+        const i = t.indexOf(':')
+        return i > 0
+          ? { key: t.slice(0, i).trim(), judul: t.slice(i + 1).trim() }
+          : { key: t.trim(), judul: '' }
+      })
+      const k = ringkasKerja(key, {
+        masalah: opsi('masalah')[0],
+        diminta: opsi('diminta')[0],
+        epik: opsi('epik')[0],
+        pelapor: opsi('pelapor')[0],
+        terkait,
+      })
+      console.log(`✓ ringkasan tiket dicatat (${k.ringkas?.terkait?.length ?? 0} terkait)`)
       status(k)
       break
     }
@@ -750,9 +790,14 @@ try {
       const hasil = posisi[0] as HasilCek
       if (!key || !HASIL_CEK.includes(hasil) || !posisi[1])
         throw new Error(
-          `Pakai: bun run kerja cek KEY <${HASIL_CEK.join('|')}> "kriteria" ["bukti"]`,
+          `Pakai: bun run kerja cek KEY <${HASIL_CEK.join('|')}> "kriteria" ["bukti"] [--ringkas "≤60 char"] [--alasan "…"]`,
         )
-      status(cekKerja(key, posisi[1], hasil, posisi.slice(2).join(' ')))
+      status(
+        cekKerja(key, posisi[1], hasil, posisi.slice(2).join(' '), {
+          ringkas: opsi('ringkas')[0],
+          alasan: opsi('alasan')[0],
+        }),
+      )
       break
     }
     case 'catat-banyak': {

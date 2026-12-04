@@ -3,9 +3,29 @@
 // dikerjakan, Kendala) dan bagian data di kerja.json (keputusan, pertanyaan, minta ubah,
 // verifikasi, cek staging) yang dirender sehingga tidak bisa basi. Berkas ini murni.
 
+/** Batas panjang `buktiRingkas` (cek) dan `judul` (temuan/pertanyaan/keputusan): satu baris di panel. */
+export const MAKS_RINGKAS = 60
+export const MAKS_JUDUL = 80
+
+/** Teks satu baris: spasi dirapikan; melebihi batas = galat (bukan dipotong diam-diam). */
+export function barisPendek(
+  nama: string,
+  teks: string | undefined,
+  maks: number,
+): string | undefined {
+  const t = (teks ?? '').replace(/\s+/g, ' ').trim()
+  if (!t) return undefined
+  if (t.length > maks) throw new Error(`${nama} maks ${maks} karakter (sekarang ${t.length}): ${t}`)
+  return t
+}
+
 export interface Keputusan {
   id: number
   apa: string
+  /** Judul pendek satu baris (≤ 80 char) untuk panel; `apa` tetap isi lengkap. */
+  judul?: string
+  /** Nomor keputusan pengganti: butir ini sudah diganti dan tidak lagi dihitung menunggu. */
+  diganti?: number
   /** tams = diputuskan Tams; ai = diambil AI sendiri, wajib terlihat untuk ditinjau (R-3.3). */
   oleh: 'tams' | 'ai'
   at: string
@@ -17,6 +37,8 @@ export interface Keputusan {
 export interface Pertanyaan {
   id: number
   teks: string
+  /** Judul pendek satu baris (≤ 80 char) untuk panel. */
+  judul?: string
   usulan: string[]
   at: string
   jawaban: string | null
@@ -56,8 +78,14 @@ export const DATA_CATATAN_KOSONG: DataCatatan = {
 const kini = () => new Date().toISOString()
 const idBaru = (xs: { id: number }[]) => xs.reduce((m, x) => Math.max(m, x.id), 0) + 1
 
-export function tambahPertanyaan(d: DataCatatan, teks: string, usulan: string[] = []): DataCatatan {
+export function tambahPertanyaan(
+  d: DataCatatan,
+  teks: string,
+  usulan: string[] = [],
+  judul?: string,
+): DataCatatan {
   if (!teks.trim()) throw new Error('Pertanyaan tidak boleh kosong')
+  const j = barisPendek('--judul', judul, MAKS_JUDUL)
   return {
     ...d,
     pertanyaan: [
@@ -65,6 +93,7 @@ export function tambahPertanyaan(d: DataCatatan, teks: string, usulan: string[] 
       {
         id: idBaru(d.pertanyaan),
         teks: teks.trim(),
+        ...(j ? { judul: j } : {}),
         usulan: usulan.map((u) => u.trim()).filter(Boolean),
         at: kini(),
         jawaban: null,
@@ -104,11 +133,23 @@ export function tambahKeputusan(
   apa: string,
   oleh: Keputusan['oleh'],
   alasan?: string,
+  o: { judul?: string; mengganti?: number } = {},
 ): DataCatatan {
   if (!apa.trim()) throw new Error('Keputusan tidak boleh kosong')
-  const k: Keputusan = { id: idBaru(d.keputusan), apa: apa.trim(), oleh, at: kini() }
+  const id = idBaru(d.keputusan)
+  const k: Keputusan = { id, apa: apa.trim(), oleh, at: kini() }
   if (alasan?.trim()) k.alasan = alasan.trim()
-  return { ...d, keputusan: [...d.keputusan, k] }
+  const j = barisPendek('--judul', o.judul, MAKS_JUDUL)
+  if (j) k.judul = j
+  let lama = d.keputusan
+  if (o.mengganti !== undefined) {
+    const butir = d.keputusan.find((x) => x.id === o.mengganti)
+    if (!butir) throw new Error(`--mengganti: keputusan #${o.mengganti} tidak ada`)
+    if (butir.diganti)
+      throw new Error(`Keputusan #${butir.id} sudah diganti oleh #${butir.diganti}`)
+    lama = d.keputusan.map((x) => (x.id === butir.id ? { ...x, diganti: id } : x))
+  }
+  return { ...d, keputusan: [...lama, k] }
 }
 
 export function tambahMintaUbah(

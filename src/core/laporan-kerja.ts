@@ -3,7 +3,7 @@
 // koreksi = butir baru yang menunjuk butir lama, dan butir lama tampil dicoret. Pengganti catatan.md
 // untuk kerja yang dibuat sesudah fitur ini (kerja.json `format: 2`). Modul ini murni; penyimpanan
 // ada di kerja-aksi.ts. (Bukan laporan.ts: itu laporan gabungan jalan skenario.)
-import type { Keputusan, PeriksaCatatan } from './catatan.ts'
+import { barisPendek, type Keputusan, MAKS_JUDUL, type PeriksaCatatan } from './catatan.ts'
 
 export const JENIS_TEMUAN = ['penyebab', 'sampingan', 'risiko', 'data-uji'] as const
 export type JenisTemuan = (typeof JENIS_TEMUAN)[number]
@@ -18,6 +18,8 @@ export interface Butir {
   koreksi?: number
 }
 export interface Temuan extends Butir {
+  /** Judul pendek satu baris (≤ 80 char) untuk panel; `teks` tetap isi lengkap. */
+  judul?: string
   jenis: JenisTemuan
   /** Teks panjang (tutorial uji / rincian data), hanya untuk data-uji; dibuka-tutup di panel. */
   rinci?: string
@@ -102,7 +104,14 @@ function dasar(
 
 export function tambahTemuan(
   l: LaporanKerja,
-  o: { teks: string; jenis: string; rinci?: string; koreksi?: number; oleh?: Penulis },
+  o: {
+    teks: string
+    jenis: string
+    rinci?: string
+    judul?: string
+    koreksi?: number
+    oleh?: Penulis
+  },
 ): LaporanKerja {
   if (!(JENIS_TEMUAN as readonly string[]).includes(o.jenis))
     throw new Error(`Jenis temuan: ${JENIS_TEMUAN.join(' | ')}`)
@@ -110,6 +119,8 @@ export function tambahTemuan(
     ...dasar(l.temuan, o.teks, o.oleh ?? 'ai', o.koreksi),
     jenis: o.jenis as JenisTemuan,
   }
+  const judul = barisPendek('--judul', o.judul, MAKS_JUDUL)
+  if (judul) t.judul = judul
   if (bersih(o.rinci)) {
     if (t.jenis !== 'data-uji') throw new Error('--rinci hanya untuk temuan jenis data-uji')
     t.rinci = bersih(o.rinci)

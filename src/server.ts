@@ -743,7 +743,17 @@ function biayaKerja(k: Kerja) {
     const token = (p: Pakai) =>
       Object.values(p).reduce((a, v) => a + v.in + v.cacheTulis + v.cacheBaca + v.out, 0)
     const ringkas = (p: Pakai) => ({ token: token(p), usd: biaya(p, harga).usd })
+    // Model dominan = yang paling banyak token (nama apa adanya dari transkrip; panel merapikan).
+    const model = Object.entries(r.total).sort(
+      (a, b) =>
+        b[1].in +
+        b[1].cacheTulis +
+        b[1].cacheBaca +
+        b[1].out -
+        (a[1].in + a[1].cacheTulis + a[1].cacheBaca + a[1].out),
+    )[0]?.[0]
     return {
+      model: model ?? null,
       potong: r.potong,
       catatan: r.catatan ?? null,
       total: ringkas(r.total),

@@ -52,7 +52,7 @@ describe('kriteria → bukti', () => {
   it('tabel HTML memuat simbol dan tautan skenario', () => {
     const d = { kerja: k(ver), bukti: buktiKriteria(k(ver), sumber) }
     const h = tabelBukti(d)
-    for (const x of ['✓ Lulus', '⊘ Tidak dibuat', '— Tidak ada bukti', '✗ Gagal', 'href="#/s1"'])
+    for (const x of ['✓ lulus', '⊘ tidak dibuat', '— tanpa bukti', '✗ gagal', 'href="#/s1"'])
       expect(h).toContain(x)
   })
 })
@@ -98,7 +98,8 @@ describe('bagian baru halaman Kerja', () => {
       ],
       tidakDikenal: [],
     }
-    expect(chipBiaya(b)).toContain('≈ $3.50 · 4,82 jt token')
+    expect(chipBiaya(b)).toContain('4,82 jt token · ≈ $3.50')
+    expect(chipBiaya({ ...b, model: 'claude-opus-5-5' })).toContain('Opus 5.5 · 4,82 jt token')
     expect(chipBiaya({ ada: false })).toContain('Biaya –')
     expect(chipBiaya(null)).toBe('')
     const h = kartuBiayaTahap(b)

@@ -30,6 +30,7 @@ import {
   ringkasPeriksaCatatan,
   tambahKeputusan,
   tambahMintaUbah,
+  tambahPertanyaan,
   templatCatatan,
 } from './catatan.ts'
 import { config, ROOT } from './config.ts'
@@ -66,6 +67,7 @@ import {
   LABEL_TAHAP,
   pindahTahap,
   setCek,
+  setRingkas,
   simpanKerja,
   TAHAP,
   type Tahap,
@@ -332,8 +334,21 @@ export async function gerbangKerja(
 }
 
 /** Catat hasil verifikasi satu kriteria tiket. */
-export function cekKerja(key: string, kriteria: string, hasil: HasilCek, bukti = ''): Kerja {
-  const k = setCek(bacaKerja(key), kriteria, hasil, bukti)
+export function cekKerja(
+  key: string,
+  kriteria: string,
+  hasil: HasilCek,
+  bukti = '',
+  o: { ringkas?: string; alasan?: string } = {},
+): Kerja {
+  const k = setCek(bacaKerja(key), kriteria, hasil, bukti, o)
+  simpanKerja(k)
+  return k
+}
+
+/** Isi/ubah ringkasan tiket (kartu paling atas halaman Kerja). */
+export function ringkasKerja(key: string, o: Parameters<typeof setRingkas>[1]): Kerja {
+  const k = setRingkas(bacaKerja(key), o)
   simpanKerja(k)
   return k
 }
@@ -1469,7 +1484,7 @@ export function statusSingkat(k: Kerja): string {
   const lulus = v.filter((c) => c.hasil === 'lulus').length
   const gagal = v.filter((c) => c.hasil === 'gagal').length
   const terbuka: string[] = []
-  const belum = v.length - lulus
+  const belum = v.filter((c) => c.hasil !== 'lulus' && c.hasil !== 'tidak-dibuat').length
   if (belum) terbuka.push(`${belum} kriteria belum lulus${gagal ? ` (${gagal} gagal)` : ''}`)
   const tanya = k.pertanyaan.filter((p) => !p.jawaban).length
   if (tanya) terbuka.push(`${tanya} pertanyaan`)
@@ -1477,9 +1492,17 @@ export function statusSingkat(k: Kerja): string {
   if (ubah) terbuka.push(`${ubah} minta-ubah`)
   const stg = k.cekStaging.filter((c) => !c.selesai).length
   if (stg) terbuka.push(`${stg} cek staging`)
+  // Panel menampilkan buktiRingkas satu baris; tanpa itu baris tabel kriteria jatuh ke teks panjang.
+  const tanpaRingkas = v.filter((c) => c.hasil === 'lulus' && !c.buktiRingkas).length
+  const peringatan = [
+    tanpaRingkas
+      ? `${tanpaRingkas} kriteria lulus tanpa buktiRingkas (kerja cek KEY lulus "kriteria" "bukti" --ringkas "≤60 char")`
+      : '',
+    k.ringkas ? '' : 'ringkasan tiket belum diisi (kerja ringkas KEY --masalah "…" --diminta "…")',
+  ].filter(Boolean)
   const sesi = k.sesi ? `${k.sesi.fase}/${k.sesi.status}` : '-'
   const kepala = `${k.key} · ${LABEL_TAHAP[k.tahap]} · kriteria ${lulus}/${v.length} · sesi ${sesi} · slot ${k.slot ?? '-'}`
-  return `${kepala}\n  terbuka: ${terbuka.length ? terbuka.join(', ') : '-'}`
+  return `${kepala}\n  terbuka: ${terbuka.length ? terbuka.join(', ') : '-'}${peringatan.map((p) => `\n  ! ${p}`).join('')}`
 }
 
 const teksWajib = z.string().trim().min(1)
@@ -1497,6 +1520,7 @@ export const SkemaCatatan = z.discriminatedUnion('jenis', [
     teks: teksWajib,
     tipe: teksWajib,
     rinci: z.string().optional(),
+    judul: z.string().optional(),
     koreksi: z.number().int().optional(),
   }),
   z.object({
@@ -1504,6 +1528,22 @@ export const SkemaCatatan = z.discriminatedUnion('jenis', [
     teks: teksWajib,
     alasan: z.string().optional(),
     oleh: z.enum(['ai', 'tams']).optional(),
+    judul: z.string().optional(),
+    mengganti: z.number().int().optional(),
+  }),
+  z.object({
+    jenis: z.literal('tanya'),
+    teks: teksWajib,
+    usul: z.array(z.string()).optional(),
+    judul: z.string().optional(),
+  }),
+  z.object({
+    jenis: z.literal('ringkas'),
+    masalah: z.string().optional(),
+    diminta: z.string().optional(),
+    epik: z.string().optional(),
+    pelapor: z.string().optional(),
+    terkait: z.array(z.object({ key: teksWajib, judul: z.string().default('') })).optional(),
   }),
   z.object({ jenis: z.literal('masalah'), teks: teksWajib, penyebab: z.string().optional() }),
   z.object({
@@ -1511,6 +1551,8 @@ export const SkemaCatatan = z.discriminatedUnion('jenis', [
     hasil: z.enum(HASIL_CEK),
     kriteria: teksWajib,
     bukti: z.string().optional(),
+    ringkas: z.string().optional(),
+    alasan: z.string().optional(),
   }),
 ])
 export const SkemaCatatBanyak = z.array(SkemaCatatan).min(1)
@@ -1547,6 +1589,7 @@ export function catatBanyak(key: string, masukan: unknown): { kerja: Kerja; juml
             teks: c.teks,
             jenis: c.tipe,
             rinci: c.rinci,
+            judul: c.judul,
             koreksi: c.koreksi,
           })
           k = { ...k, temuan: l.temuan }
@@ -1561,11 +1604,26 @@ export function catatBanyak(key: string, masukan: unknown): { kerja: Kerja; juml
           const oleh = c.oleh ?? 'ai'
           if (oleh === 'ai' && formatDua(k) && !c.alasan?.trim())
             throw new Error('Keputusan AI wajib "alasan"')
-          k = { ...k, ...tambahKeputusan(dataCatatan(k), c.teks, oleh, c.alasan) }
+          k = {
+            ...k,
+            ...tambahKeputusan(dataCatatan(k), c.teks, oleh, c.alasan, {
+              judul: c.judul,
+              mengganti: c.mengganti,
+            }),
+          }
           break
         }
+        case 'tanya':
+          k = { ...k, ...tambahPertanyaan(dataCatatan(k), c.teks, c.usul, c.judul) }
+          break
+        case 'ringkas':
+          k = setRingkas(k, c)
+          break
         case 'cek':
-          k = setCek(k, c.kriteria, c.hasil, c.bukti ?? '')
+          k = setCek(k, c.kriteria, c.hasil, c.bukti ?? '', {
+            ringkas: c.ringkas,
+            alasan: c.alasan,
+          })
           break
       }
     }

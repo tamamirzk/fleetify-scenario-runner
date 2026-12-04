@@ -59,6 +59,12 @@ Baca `kerja/<KEY>/tiket.md`. Bila tiket sudah pernah diambil, jalankan `bun run 
    bun run kerja cek <KEY> belum "kriteria" "cara membuktikan"
    bun run kerja putuskan <KEY> "keputusan" --alasan "kenapa" --oleh ai   # alasan wajib untuk keputusan AI
    ```
+   **Data ringkas untuk halaman Kerja (WAJIB tiap mencatat; panel menampilkan satu baris per butir):**
+   - Awal fase Pahami: `bun run kerja ringkas <KEY> --masalah "…" --diminta "…" [--epik "…"] [--pelapor "…"] [--terkait "FMS-262:judul"]...` (masalah/diminta 1–2 kalimat).
+   - Tiap `kerja cek`: tambah `--ringkas "≤60 char"` (mis. "Layar 1 · Query 2 = 0 · API 400"); bukti panjang tetap boleh di argumen bukti. Fitur/bukti yang memang tidak dibuat: `kerja cek <KEY> tidak-dibuat "kriteria" "alasan"`.
+   - Tiap `kerja temuan`, `kerja tanya`, `kerja putuskan`: tambah `--judul "≤80 char satu baris"`; teks panjang tetap isi lengkap.
+   - Mengoreksi keputusan/asumsi lama: `kerja putuskan <KEY> "…" --mengganti <id lama>` (butir lama tidak lagi dihitung menunggu).
+   `kerja lihat <KEY> --singkat` memperingatkan bila kriteria lulus tanpa buktiRingkas atau ringkasan tiket belum diisi. Di `catat-banyak`: `cek` + `ringkas`/`alasan`, `temuan`/`putuskan`/`tanya` + `judul`, `putuskan` + `mengganti`, jenis `tanya` (teks, usul?, judul?) dan `ringkas` (masalah, diminta, epik?, pelapor?, terkait?).
    **Beberapa catatan sekaligus: pakai `catat-banyak`** (satu pemanggilan, semua atau tidak sama sekali; hemat token). Berkas JSON atau stdin (`-`):
    ```bash
    bun run kerja catat-banyak <KEY> - <<'EOF'
@@ -112,7 +118,7 @@ Untuk kerja lama, di akhir Kerjakan isi bagian **Yang dikerjakan**, **Perlu dipe
 Cek tiap kriteria di v2 lokal, lewat UI, data, atau kode. Catat hasilnya per kriteria:
 
 ```bash
-bun run kerja cek <KEY> lulus "kriteria" "bukti singkat"
+bun run kerja cek <KEY> lulus "kriteria" "bukti" --ringkas "≤60 char"
 bun run kerja cek <KEY> gagal "kriteria" "apa yang terjadi"
 bun run kerja tahap <KEY> diverifikasi "n lulus, m gagal"
 ```

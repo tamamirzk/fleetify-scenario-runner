@@ -26,6 +26,10 @@ export interface BarisBukti {
   /** Hasil verifikasi kerja.json. */
   hasil: string
   bukti: string
+  /** Bukti satu baris (≤ 60 char) dari `kerja cek --ringkas`; kosong = panel memotong `bukti`. */
+  ringkas: string
+  /** Alasan bila status `tidak-dibuat`. */
+  alasan: string
   skenario: BuktiLangkah[]
 }
 
@@ -75,7 +79,7 @@ export function buktiKriteria(
     const bukti = v.bukti ?? ''
     let status: StatusKriteria
     if (v.hasil === 'gagal' || skenario.some((x) => x.status === 'gagal')) status = 'gagal'
-    else if (TIDAK_DIBUAT.test(bukti)) status = 'tidak-dibuat'
+    else if (v.hasil === 'tidak-dibuat' || TIDAK_DIBUAT.test(bukti)) status = 'tidak-dibuat'
     else if (
       skenario.some((x) => x.status === 'tiruan') &&
       !skenario.some((x) => x.status === 'lulus')
@@ -85,6 +89,15 @@ export function buktiKriteria(
       status = 'lulus'
     else if (!skenario.length && !bukti.trim()) status = 'tanpa-bukti'
     else status = 'belum'
-    return { no, kriteria: v.kriteria, status, hasil: v.hasil, bukti, skenario }
+    return {
+      no,
+      kriteria: v.kriteria,
+      status,
+      hasil: v.hasil,
+      bukti,
+      ringkas: v.buktiRingkas ?? '',
+      alasan: v.alasan ?? '',
+      skenario,
+    }
   })
 }

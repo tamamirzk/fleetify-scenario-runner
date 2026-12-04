@@ -493,7 +493,7 @@ describe('halaman Kerja', () => {
     const k = kerjaContoh()
     const d = { kerja: k, tiket: '# t', catatan: null, db: [], komentar: '' }
     const { bar, view } = laporanKerja(d)
-    expect(bar).toContain('Kerja</em> · ')
+    expect(bar).toContain('Kerja</em> ')
     // Hanya memantau: tidak ada tombol aksi di bar.
     for (const a of ['kj-komentar', 'kj-status"', 'Salin perintah AI']) expect(bar).not.toContain(a)
     // Ringkasan tiket di panel kiri, Detail dilipat (tab lama di dalamnya), terminal di kanan.
@@ -536,13 +536,11 @@ describe('halaman Kerja', () => {
       komentar: '',
       plane: { dicek: '2026-11-16T09:34:00Z', segar: false },
     }
-    expect(laporanKerja(d, { cekPlane: 'memeriksa' }).bar).toMatch(
-      /<i>Qolab: .*\?<\/i> · cache .*memeriksa…/,
-    )
-    expect(laporanKerja(d, { cekPlane: 'gagal' }).bar).toContain('gagal dicek')
-    expect(laporanKerja(d, { cekPlane: 'gagal' }).bar).toContain('data-kj-cek-plane')
-    const segar = laporanKerja({ ...d, plane: { ...d.plane, segar: true } }).bar
-    expect(segar).toContain('· dicek ')
+    expect(laporanKerja(d, { cekPlane: 'memeriksa' }).view).toMatch(/Qolab: .*\?.*memeriksa…/s)
+    expect(laporanKerja(d, { cekPlane: 'gagal' }).view).toContain('gagal dicek')
+    expect(laporanKerja(d, { cekPlane: 'gagal' }).view).toContain('data-kj-cek-plane')
+    const segar = laporanKerja({ ...d, plane: { ...d.plane, segar: true } }).view
+    expect(segar).toContain('dicek ')
     expect(segar).not.toContain('?</i>')
   })
 
@@ -617,7 +615,8 @@ describe('halaman Kerja', () => {
       plane: { dicek: '2026-11-16T11:09:00Z', segar: true },
     }
     const { bar, view } = laporanKerja(d, { buka: new Set(['kriteria']) })
-    expect(bar).toContain('dicek ')
+    expect(bar).toContain('FMS-87')
+    expect(view).toContain('dicek ')
     expect(view).toContain('aria-current="step"')
     expect(view).toContain('data-kj-ke="layar"')
     expect(view).toContain('src="/kerja/FMS-87/verifikasi/1-a.png"')

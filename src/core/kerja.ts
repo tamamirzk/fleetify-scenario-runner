@@ -5,7 +5,15 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
-import type { CekStaging, DataCatatan, Keputusan, MintaUbah, Pertanyaan } from './catatan.ts'
+import {
+  barisPendek,
+  type CekStaging,
+  type DataCatatan,
+  type Keputusan,
+  MAKS_RINGKAS,
+  type MintaUbah,
+  type Pertanyaan,
+} from './catatan.ts'
 import { ROOT } from './config.ts'
 import type { HasilGerbang } from './gerbang.ts'
 import type { Dilakukan, Hasil, Masalah, Temuan } from './laporan-kerja.ts'
@@ -39,14 +47,27 @@ const TAHAP_LAMA: Record<string, Tahap> = {
 }
 const tahapBaru = (t: string): Tahap => TAHAP_LAMA[t] ?? (t as Tahap)
 
-export const HASIL_CEK = ['lulus', 'gagal', 'belum'] as const
+export const HASIL_CEK = ['lulus', 'gagal', 'belum', 'tidak-dibuat'] as const
 export type HasilCek = (typeof HASIL_CEK)[number]
 /** Satu kriteria tiket dan hasil pengecekannya. */
 export interface Cek {
   kriteria: string
   hasil: HasilCek
+  /** Bukti lengkap (boleh panjang); dibuka per baris di panel. */
   bukti?: string
+  /** Bukti satu baris (≤ 60 char), mis. "Layar 1 · Query 2 = 0 · API 400"; tampil di tabel panel. */
+  buktiRingkas?: string
+  /** Alasan bila hasil `tidak-dibuat` (fitur/menu/bukti memang tidak dibuat). */
+  alasan?: string
   at: string
+}
+/** Ringkasan tiket (kartu paling atas halaman Kerja); diisi AI lewat `kerja ringkas`. */
+export interface RingkasTiket {
+  masalah: string
+  diminta: string
+  epik?: string
+  pelapor?: string
+  terkait?: { key: string; judul: string }[]
 }
 export const FASE = ['sebelum', 'sesudah'] as const
 export type Fase = (typeof FASE)[number]
@@ -175,6 +196,8 @@ export interface Kerja {
   hasil?: Hasil
   /** Modul docs-site V2 tempat catatan dipanen (slug process_key, mis. fleet). */
   modul?: string
+  /** Ringkasan tiket untuk kartu paling atas panel; kosong = panel memotong teks tiket.md. */
+  ringkas?: RingkasTiket
 }
 
 export const dirKerja = (key: string) => {
@@ -222,17 +245,56 @@ export const dataCatatan = (k: Kerja): DataCatatan => ({
 })
 
 /** Catat hasil satu kriteria (kriteria yang sama ditimpa, tidak peka huruf besar). */
-export function setCek(k: Kerja, kriteria: string, hasil: HasilCek, bukti = ''): Kerja {
+export function setCek(
+  k: Kerja,
+  kriteria: string,
+  hasil: HasilCek,
+  bukti = '',
+  o: { ringkas?: string; alasan?: string } = {},
+): Kerja {
   const nama = kriteria.trim()
   if (!nama) throw new Error('Kriteria tidak boleh kosong')
   if (!HASIL_CEK.includes(hasil)) throw new Error(`Hasil cek: ${HASIL_CEK.join(' | ')}`)
   const cek: Cek = { kriteria: nama, hasil, at: new Date().toISOString() }
   if (bukti.trim()) cek.bukti = bukti.trim()
+  const ringkas = barisPendek('--ringkas', o.ringkas, MAKS_RINGKAS)
+  if (ringkas) cek.buktiRingkas = ringkas
+  if (hasil === 'tidak-dibuat') {
+    const alasan = (o.alasan ?? bukti).trim()
+    if (!alasan) throw new Error('tidak-dibuat wajib beralasan: tulis di bukti atau --alasan')
+    cek.alasan = alasan
+  }
   const i = k.verifikasi.findIndex((c) => c.kriteria.toLowerCase() === nama.toLowerCase())
   const verifikasi = [...k.verifikasi]
   if (i >= 0) verifikasi[i] = cek
   else verifikasi.push(cek)
   return { ...k, verifikasi }
+}
+
+/** Isi/ubah ringkasan tiket. Bagian yang tidak diberikan dipertahankan; pertama kali wajib masalah + diminta. */
+export function setRingkas(
+  k: Kerja,
+  o: {
+    masalah?: string
+    diminta?: string
+    epik?: string
+    pelapor?: string
+    terkait?: { key: string; judul: string }[]
+  },
+): Kerja {
+  const lama = k.ringkas
+  const bersih = (x: string | undefined) => (x ?? '').replace(/\s+/g, ' ').trim()
+  const masalah = bersih(o.masalah) || lama?.masalah || ''
+  const diminta = bersih(o.diminta) || lama?.diminta || ''
+  if (!masalah || !diminta) throw new Error('ringkas: --masalah dan --diminta wajib diisi (sekali)')
+  const r: RingkasTiket = { masalah, diminta }
+  const epik = bersih(o.epik) || lama?.epik
+  const pelapor = bersih(o.pelapor) || lama?.pelapor
+  if (epik) r.epik = epik
+  if (pelapor) r.pelapor = pelapor
+  const terkait = o.terkait?.length ? o.terkait : lama?.terkait
+  if (terkait?.length) r.terkait = terkait
+  return { ...k, ringkas: r }
 }
 
 /** Jumlah kriteria per hasil. */
@@ -477,7 +539,7 @@ export function komentarHtml(k: Kerja, catatan = ''): string {
   // Rujukan berkas lokal (mis. "(verifikasi/1-x.png)") tak bisa dibuka tim; dibuang dari komentar.
   const tanpaBerkasLokal = (s: string) => s.replace(/\s*\([^)]*\.(png|json)[^)]*\)/g, '')
   const r = ringkasCek(k.verifikasi)
-  const tanda = { lulus: '✓', gagal: '×', belum: '○' } as const
+  const tanda = { lulus: '✓', gagal: '×', belum: '○', 'tidak-dibuat': '⊘' } as const
   return [
     `<p><strong>Verifikasi Scenario Runner · ${escHtml(k.key)}</strong></p>`,
     catatan ? `<p>${escHtml(catatan)}</p>` : '',
