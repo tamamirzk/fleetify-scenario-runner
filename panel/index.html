@@ -19,7 +19,7 @@
 
 <script type="module">
 import { halamanDasbor, halamanStatistik } from '/js/dasbor.js'
-import { laporanKerja } from '/js/kerja.js'
+import { barisTerminalHtml, laporanKerja } from '/js/kerja.js'
 import { aksiKini, chipJalan, chipTiketDaftar, cincinTarget, durasiPanjang, esc, jamDetik, kartuLangkah, kerangkaRunner, langkahKini, lunakGagal, petaLangkah, relLangkah } from '/js/komponen.js'
 import { cekTerpilih, chipTabel, kartuCek, kartuLangkahHasil, kartuRingkasan, kartuRingkasanDb, kartuTransaksi, kerangkaLaporanDb, kerangkaLaporanUi, kotakMerah, LEBAR_PANEL_DB, langkahAwal, REL_HASIL, relHasil, saringTransaksi, subJudul, tabelTransaksi } from '/js/laporan.js'
 import { menuKecepatan, muatPilihan, rasioLaptop, simpanPilihan, teksKecepatan, teksSkala } from '/js/pilihan.js'
@@ -474,21 +474,34 @@ function bingkaiLaporan() {
   win?.classList.add('lapor')
 }
 function gambarKerja(key) {
-  const [r, k, tab = 'layar', sel] = route()
+  const [r, k, tab, sel] = route()
   if (r !== 'kerja' || k !== key) return
   bingkaiLaporan()
   const view = $('#view')
   // Buka-tutup diff per berkas bertahan saat digambar ulang.
   const terbuka = new Set([...view.querySelectorAll('details.kj-berkas[open]')].map((x) => x.dataset.k))
-  const { bar, view: isi } = laporanKerja(S.kj, { tab, pilih: Number(sel) || 1, mode: S.kjMode, galat: S.kjGalat, sibuk: S.kjSibuk, kode: S.kjKode, kodeGalat: S.kjKodeGalat, kembali: svg('back', 16), buka: S.kjBuka, sinkron: S.kjSinkron, kunci: key, cekPlane: S.kjCekPlane, kabar: S.kjKabar, sesi: S.kjSesi, modeSesi: S.kjModeSesi ?? 'terminal', serah: S.kjSerah })
+  // Posisi gulir terminal: tetap di bawah bila pengguna memang di bawah (mengikuti sesi yang berjalan).
+  const tm = $('#kj-tm-badan')
+  const diBawah = !tm || tm.scrollHeight - tm.scrollTop - tm.clientHeight < 40
+  const gulirTm = tm?.scrollTop ?? 0
+  const gulirKiri = $('.kj-kiri')?.scrollTop ?? 0
+  const { bar, view: isi } = laporanKerja(S.kj, { tab, lihat: S.kjLihat?.key === key ? S.kjLihat.tahap : undefined, pilih: Number(sel) || 1, mode: S.kjMode, galat: S.kjGalat, sibuk: S.kjSibuk, kode: S.kjKode, kodeGalat: S.kjKodeGalat, kembali: svg('back', 16), buka: S.kjBuka, sinkron: S.kjSinkron, kunci: key, cekPlane: S.kjCekPlane, biaya: S.kjBiaya, terminal: S.kjTerm, detailBuka: S.kjDetailBuka })
   $('#bar').innerHTML = bar
   view.innerHTML = isi
   for (const x of view.querySelectorAll('details.kj-berkas')) if (terbuka.has(x.dataset.k)) x.open = true
   for (const b of document.querySelectorAll('#view [data-kj-salin]')) b.onclick = () => salin(b.dataset.kjSalin, b.dataset.kjSalinPesan ?? 'Perintah disalin')
   $('#view [data-kj-ulang]')?.addEventListener('click', () => { S.kj = null; renderKerja(key, true) })
   if (!S.kj) return
+  const tm2 = $('#kj-tm-badan')
+  if (tm2) tm2.scrollTop = diBawah ? tm2.scrollHeight : gulirTm
+  if ($('.kj-kiri') && gulirKiri) $('.kj-kiri').scrollTop = gulirKiri
   for (const b of document.querySelectorAll('[data-kj-cek-plane]')) b.onclick = () => cekPlane(key)
-  // Kepala Laporan: konteks + "↑ Ringkasan" hanya saat menempel (sentinel tepat di atasnya).
+  // Pilih tahap yang dilihat di panel kiri (hanya tampilan; tidak mengubah tahap kerja).
+  for (const b of document.querySelectorAll('#view [data-kj-lihat]'))
+    b.onclick = () => { S.kjLihat = { key, tahap: b.dataset.kjLihat }; gambarKerja(key) }
+  // Detail dilipat: buka-tutup bertahan saat digambar ulang.
+  $('#kj-detail')?.addEventListener('toggle', (e) => { S.kjDetailBuka = e.currentTarget.open })
+  // Kepala Laporan (di dalam Detail): konteks + "↑ Ringkasan" hanya saat menempel (sentinel tepat di atasnya).
   S.kjIO?.disconnect()
   const hd = $('#kj-lap-hd'), sentinel = $('#kj-sentinel')
   if (hd && sentinel && 'IntersectionObserver' in window) {
@@ -501,9 +514,10 @@ function gambarKerja(key) {
     b.onclick = () => { const id = b.dataset.kjBuka; S.kjBuka.has(id) ? S.kjBuka.delete(id) : S.kjBuka.add(id); gambarKerja(key) }
   for (const a of document.querySelectorAll('#view [data-kj-ke]'))
     a.onclick = (e) => {
-      // Baris Bukti / "Semua ›": buka tab itu lalu gulir ke Laporan (juga bila tab itu sudah terbuka).
+      // Baris Bukti / "Semua ›": buka tab itu di Detail lalu gulir ke Laporan (juga bila tab itu sudah terbuka).
       e.preventDefault()
       S.kjGulir = true
+      S.kjDetailBuka = true
       const tujuan = `#/kerja/${key}/${a.dataset.kjKe}`
       if (location.hash === tujuan) gambarKerja(key)
       else location.hash = tujuan
@@ -519,114 +533,48 @@ function gambarKerja(key) {
     e.currentTarget.textContent = buka ? 'Tutup semua' : 'Buka semua'
   })
   pasangPeta()
-  const aksi = async (label, fn) => {
-    S.kjSibuk = label; S.kjGalat = null; S.kjKabar = null; gambarKerja(key)
-    let ok = true
-    try { S.kj = await fn() } catch (e) { S.kjGalat = e.message; ok = false }
-    S.kjSibuk = null; gambarKerja(key)
-    return ok
-  }
-  const ke = (n) => { location.hash = `#/kerja/${key}/${tab}/${n}` }
+  const ke = (n) => { location.hash = `#/kerja/${key}/${tab ?? 'layar'}/${n}` }
   for (const b of document.querySelectorAll('#view [data-kj-pilih]')) {
     b.onclick = () => ke(b.dataset.kjPilih)
     b.onkeydown = (e) => { if (e.key === 'Enter') ke(b.dataset.kjPilih) }
   }
   for (const b of document.querySelectorAll('#view [data-kj-mode]')) b.onclick = () => { S.kjMode = b.dataset.kjMode; gambarKerja(key) }
   for (const b of document.querySelectorAll('#view [data-kj-loncat]')) b.onclick = () => $(b.dataset.kjLoncat === '2' ? '#kj-tiket' : '#kj-catatan')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  $('#kj-salin')?.addEventListener('click', () => salin(`/kerjakan ${key}`, `Perintah disalin: /kerjakan ${key}`))
-  for (const f of ['sebelum', 'sesudah'])
-    $(`#kj-potret-${f}`)?.addEventListener('click', async () => {
-      // Potret ulang menimpa bukti yang ada — terutama "sebelum", yang tak bisa diambil lagi setelah kode berubah.
-      if (S.kj.kerja.potret[f] && !(await dialogTimpa(key, f))) return kabarKerja(key, `Potret ${f} tidak diubah.`)
-      aksi(`Memotret ${f}`, () => api(`/api/kerja/${key}/potret`, { fase: f }))
-    })
-  // Sesi AI (R-6.2–R-6.4): jalankan fase, buka terminal, hentikan; cuplikan diperbarui berkala.
-  for (const b of document.querySelectorAll('#view [data-kj-fase]'))
-    b.onclick = () => aksi(`Menjalankan fase ${b.dataset.kjFase}`, () => api(`/api/kerja/${key}/fase`, { fase: b.dataset.kjFase, mode: S.kjModeSesi ?? 'terminal' })).then(() => pantauSesi(key, true))
-  for (const b of document.querySelectorAll('#view [data-kj-mode-sesi]')) b.onclick = () => { S.kjModeSesi = b.dataset.kjModeSesi; gambarKerja(key) }
-  for (const b of document.querySelectorAll('#view [data-kj-terminal]'))
-    b.onclick = () => api(`/api/kerja/${key}/terminal`, {}).catch((e) => toast(e.message, true))
-  $('#view [data-kj-hentikan]')?.addEventListener('click', () => aksi('Menghentikan sesi', () => api(`/api/kerja/${key}/hentikan`, {})).then(() => pantauSesi(key, true)))
-  $('#view [data-kj-lanjut]')?.addEventListener('submit', (e) => {
-    e.preventDefault()
-    const teks = e.currentTarget.elements.teks.value.trim()
-    if (teks) aksi('Mengirim arahan', () => api(`/api/kerja/${key}/fase`, { fase: 'lanjut', mode: S.kjModeSesi ?? 'terminal', teks })).then(() => pantauSesi(key, true))
-  })
-  // Serahkan (R-4.1, R-4.2, R-2.3, R-8.4)
-  $('#view [data-kj-gerbang-ci]')?.addEventListener('click', async () => {
-    try { S.kjSerah = await api(`/api/kerja/${key}/gerbang`, {}); gambarKerja(key); pantauSerah(key) } catch (e) { toast(e.message, true) }
-  })
-  $('#view [data-kj-push]')?.addEventListener('click', async () => {
-    const s = S.kjSerah
-    const html = `<div class="kj-dialog-kepala"><h2>Push ke ${esc(s.git.branch)}?</h2><span class="chip tim">${IKON_TIM}Terlihat tim</span></div>
-      <p class="dim kj-catatan-kecil">Push biasa (tanpa force) ke <span class="mono">${esc(s.git.remote ?? '')}</span>. MR-nya kamu buat sendiri di GitLab.</p>
-      <div class="kj-pratinjau"><b>${s.git.akanDipush.length} commit</b><ul>${s.git.akanDipush.map((c) => `<li><span class="mono">${esc(c.sha.slice(0, 8))}</span> ${esc(c.judul)}</li>`).join('')}</ul></div>
-      <div class="kj-dialog-aksi"><button class="btn tb" value="batal" autofocus>Batal</button><button class="btn tb tim-isi" value="ok">Push ke ${esc(s.git.branch)}</button></div>`
-    if ((await bukaDialogKerja(html, () => {}, 560)) === null) return kabarKerja(key, 'Tidak ada yang di-push.')
-    try {
-      S.kjSerah = await api(`/api/kerja/${key}/push`, { konfirmasi: true })
-      S.kj = await api(`/api/kerja/${encodeURIComponent(key)}`)
-      kabarKerja(key, `<span class="ok-t">✓</span> Di-push ke ${esc(S.kjSerah.push?.branch ?? '')}. Buat MR-nya di GitLab, lalu tempel link-nya di kartu Serahkan.`, 8000)
-    } catch (e) { toast(e.message, true); gambarKerja(key) }
-  })
-  $('#view [data-kj-panen]')?.addEventListener('click', async (e) => {
-    e.currentTarget.disabled = true
-    try {
-      const h = await api(`/api/kerja/${key}/panen`, { tulis: true })
-      toast(`${h.cek?.ok ? '✓' : '×'} Dipanen ke fleetify-ops/${h.rel} · check-v2 ${h.cek?.ok ? 'lulus' : 'GAGAL'}`, !h.cek?.ok)
-      S.kj = await api(`/api/kerja/${encodeURIComponent(key)}`)
-    } catch (err) { toast(err.message, true) }
-    gambarKerja(key)
-  })
-  $('#view [data-kj-salin-mr]')?.addEventListener('click', () => salin(S.kjSerah?.mr?.isi ?? '', 'Deskripsi MR disalin'))
-  $('#view [data-kj-mr]')?.addEventListener('submit', async (e) => {
-    e.preventDefault()
-    try { S.kjSerah = await api(`/api/kerja/${key}/mr`, { url: e.currentTarget.elements.url.value }); gambarKerja(key); toast('Link MR disimpan') } catch (err) { toast(err.message, true) }
-  })
-  // Review ◆B (R-9.2): Setuju & Serahkan, atau Minta ubah (keduanya menjalankan fase berikut).
-  $('#view [data-kj-review="setuju"]')?.addEventListener('click', () =>
-    aksi('Mencatat persetujuan dan menjalankan Serahkan', () => api(`/api/kerja/${key}/review`, { setuju: true })).then(() => pantauSesi(key, true)))
-  $('#view [data-kj-review-ubah]')?.addEventListener('submit', (e) => {
-    e.preventDefault()
-    const teks = e.currentTarget.elements.teks.value.trim()
-    if (teks) aksi('Mencatat permintaan ubah dan menjalankan Kerjakan', () => api(`/api/kerja/${key}/review`, { setuju: false, teks })).then(() => pantauSesi(key, true))
-  })
-  $('#view [data-kj-tunda]')?.addEventListener('click', (e) => {
-    const tunda = e.currentTarget.dataset.kjTunda === '1'
-    aksi(tunda ? 'Menunda tiket' : 'Mengaktifkan tiket', () => api(`/api/kerja/${key}/tunda`, { tunda }))
-  })
-  $('#view [data-kj-tandai-selesai]')?.addEventListener('click', (e) =>
-    aksi('Menandai selesai', () => api(`/api/kerja/${key}/tahap`, { tahap: e.currentTarget.dataset.kjTandaiSelesai, catatan: 'MR sudah di-merge ke development: ditandai selesai dari panel' })))
-  $('#view [data-kj-ke-keputusan]')?.addEventListener('click', () => ($('#view .kj-keputusan') ?? $('#kj-laporan'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-  pantauSesi(key)
-  // Jawab pertanyaan AI: satu klik pada usulan, atau isian sendiri (R-5.1).
-  const jawab = (id, jawaban) => jawaban.trim() && aksi('Menyimpan jawaban', () => api(`/api/kerja/${key}/jawab`, { id: Number(id), jawaban }))
-  for (const b of document.querySelectorAll('#view [data-kj-jawab]')) b.onclick = () => jawab(b.dataset.kjJawab, b.dataset.nilai)
-  for (const f of document.querySelectorAll('#view [data-kj-jawab-form]'))
-    f.onsubmit = (e) => { e.preventDefault(); jawab(f.dataset.kjJawabForm, f.elements.jawaban.value) }
-  for (const b of document.querySelectorAll('#view [data-kj-tahap]'))
-    b.onclick = () => aksi('Memindah tahap', () => api(`/api/kerja/${key}/tahap`, { tahap: b.dataset.kjTahap, catatan: 'Dipindah dari panel' }))
-  $('#kj-komentar')?.addEventListener('click', async () => {
-    const v = await dialogKomentar(key)
-    if (v === null) return kabarKerja(key, 'Tidak ada yang dikirim ke Qolab.')
-    if (await aksi('Mengirim komentar ke Qolab', () => api(`/api/kerja/${key}/plane`, { jenis: 'komentar', catatan: v, konfirmasi: true })))
-      kabarKerja(key, `<span class="ok-t">✓</span> Komentar terkirim ke ${esc(key)}<a class="btn tb kj-kecil" href="${esc(S.kj.kerja.url)}" target="_blank" rel="noopener">Buka di Qolab ↗</a>`, 8000)
-  })
-  $('#kj-status')?.addEventListener('click', async () => {
-    const v = await dialogStatus(key)
-    if (!v) return kabarKerja(key, 'Status Qolab tidak diubah.')
-    if (await aksi('Memindah status di Qolab', () => api(`/api/kerja/${key}/plane`, { jenis: 'status', status: v, konfirmasi: true }))) {
-      kabarKerja(key, `<span class="ok-t">✓</span> Status ${esc(key)} di Qolab: ${esc(v)}`, 6000)
-      cekPlane(key, true)
-    }
-  })
 }
-/** Pil kabar sesaat di bawah bar (HTML tepercaya; teks dari pengguna harus di-esc pemanggil). */
-function kabarKerja(key, html, lama = 4000) {
-  S.kjKabar = html
-  clearTimeout(S.kjKabarT)
-  S.kjKabarT = setTimeout(() => { S.kjKabar = null; gambarKerja(key) }, lama)
-  gambarKerja(key)
+/**
+ * Pantau halaman Kerja yang terbuka: terminal sesi (tiap 3 dtk selama AI bekerja, jarang bila tidak),
+ * lalu data kerja + biaya bila sesi berjalan. Hanya mengganti bagian terminal bila hanya itu yang
+ * berubah, supaya panel kiri tidak berkedip.
+ */
+function pantauKerja(key) {
+  clearTimeout(S.kjPantauT)
+  const hidup = () => S.kj?.kerja?.sesi?.status === 'bekerja'
+  const tarik = async () => {
+    if (route()[0] !== 'kerja' || route()[1] !== key) return
+    let ulang = false
+    try {
+      const t = await api(`/api/kerja/${encodeURIComponent(key)}/terminal`)
+      if (JSON.stringify(t) !== JSON.stringify(S.kjTerm)) {
+        S.kjTerm = t
+        const badan = $('#kj-tm-badan')
+        if (badan && t.ada && t.baris.length) {
+          const bawah = badan.scrollHeight - badan.scrollTop - badan.clientHeight < 40
+          badan.innerHTML = barisTerminalHtml(t.baris)
+          if (bawah) badan.scrollTop = badan.scrollHeight
+        } else ulang = true
+      }
+      if (hidup() || (S.kjPantauN = (S.kjPantauN ?? 0) + 1) % 4 === 0) {
+        const d = await api(`/api/kerja/${encodeURIComponent(key)}`)
+        if (JSON.stringify(d.kerja) !== JSON.stringify(S.kj?.kerja) || JSON.stringify(d.bukti) !== JSON.stringify(S.kj?.bukti)) { S.kj = d; ulang = true }
+        S.kjBiaya = await api(`/api/kerja/${encodeURIComponent(key)}/biaya`)
+        if (hidup()) ulang = true
+      }
+    } catch {}
+    // Jangan menggambar ulang saat teks sedang dipilih atau Detail sedang dibaca.
+    if (ulang && !String(getSelection()).length) gambarKerja(key)
+    S.kjPantauT = setTimeout(tarik, hidup() ? 3000 : 6000)
+  }
+  S.kjPantauT = setTimeout(tarik, 3000)
 }
 /**
  * Periksa ulang status Qolab (melewati cache), lalu muat ulang data kerja. Selama memeriksa,
@@ -661,157 +609,6 @@ function bukaDialogKerja(html, pasang = () => {}, lebar = 560) {
 }
 const IKON_TIM = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path></svg>'
 const jamKerja = (iso) => (iso ? new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '')
-/** §5.1 Timpa potret: gambar mini potret lama, jumlahnya, dan peringatan bila sudah ada commit. */
-function dialogTimpa(key, f) {
-  const lama = S.kj.kerja.potret[f]
-  const layar = lama.layar.filter((l) => l.file)
-  const mini = layar.slice(0, 3).map((l) => `<span class="kj-mini"><img src="/kerja/${encodeURIComponent(key)}/${f}/${encodeURIComponent(l.file)}" alt=""></span>`).join('')
-  const waktu = new Date(lama.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-  // Commit sesudah potret sebelum: potret baru akan merekam kode yang sudah berubah.
-  const commits = (S.kjKode?.commits ?? []).filter((c) => !c.galat && c.tanggal && new Date(c.tanggal) > new Date(lama.at))
-  const adaCommit = f === 'sebelum' && (commits.length || (!S.kjKode && S.kj.kerja.commit.length))
-  const c = commits[0]
-  const peringatan = adaCommit
-    ? `<div class="kj-peringatan"><span class="warn-t" aria-hidden="true"><b>!</b></span><span>Sudah ada commit tercatat${c ? ` (<span class="mono">${esc(c.sha.slice(0, 8))}</span>, ${esc(jamKerja(c.tanggal))})` : ''}. Potret baru akan merekam keadaan <b>sesudah</b> perubahan, dan keadaan sebelum tidak bisa dipotret lagi.</span></div>`
-    : ''
-  const html = `<div class="kj-dialog-kepala"><span class="kj-dialog-ikon" aria-hidden="true">!</span><h2>Timpa potret ${f}?</h2></div>
-    <p>Potret ${f} yang ada akan <b>diganti</b>.${f === 'sebelum' ? ' Potret ini adalah bukti keadaan sebelum kode diubah.' : ''}</p>
-    <div class="kartu-box kj-timpa-kotak">${mini ? `<span class="kj-mini-baris" aria-hidden="true">${mini}</span>` : ''}<span class="kj-catatan-kecil"><b>${esc(waktu)}</b><br><span class="dim">${layar.length} layar · ${lama.db.filter((x) => x.file).length} query</span></span></div>
-    ${peringatan}
-    <div class="kj-dialog-aksi"><button class="btn tb" value="batal" autofocus>Batal</button><button class="btn tb ${f === 'sebelum' ? 'bahaya-isi' : 'utama-tb'}" value="ok">Timpa potret ${f}</button></div>`
-  return bukaDialogKerja(html).then((v) => v !== null)
-}
-/** §5.2 Komentar Qolab: chip Terlihat tim, status terkini, pratinjau Seperti di Qolab / sumber HTML. */
-function dialogKomentar(key) {
-  const d0 = S.kj
-  const status = d0.plane?.segar ? `${esc(d0.kerja.plane.status)} · dicek ${esc(jamKerja(d0.plane.dicek))}` : `<i>${esc(d0.kerja.plane.status)}?</i> · belum dicek ulang`
-  // Catatan tambahan masuk tepat sesudah judul, sama seperti komentarHtml di server.
-  const dengan = (catatan) => catatan.trim() ? d0.komentar.replace('</p>', `</p><p>${esc(catatan.trim())}</p>`) : d0.komentar
-  const html = `<div class="kj-dialog-kepala"><h2>Kirim komentar ke ${esc(key)}?</h2><span class="chip tim">${IKON_TIM}Terlihat tim</span></div>
-    <p class="dim kj-catatan-kecil">Komentar muncul di tiket Qolab dan terlihat oleh seluruh tim. Status tiket: ${status}.</p>
-    <div class="kj-pratinjau-hd"><span class="db-eyebrow">Pratinjau</span><div class="pill" role="group" aria-label="Bentuk pratinjau"><button type="button" data-p="tampil" aria-pressed="true">Ringkas</button><button type="button" data-p="sumber" aria-pressed="false">Teks dikirim</button></div></div>
-    <div class="kj-pratinjau" id="kj-prat"></div>
-    <label class="kj-field"><span>Catatan tambahan <span class="dim">(opsional)</span></span><textarea id="kj-nilai" rows="3" placeholder="Misalnya keputusan yang masih terbuka"></textarea></label>
-    <div class="kj-dialog-aksi"><span class="dim kj-dialog-catatan">Tidak bisa ditarik kembali dari sini.</span><button class="btn tb" value="batal">Batal</button><button class="btn tb tim-isi" value="ok">Kirim ke Qolab</button></div>`
-  return bukaDialogKerja(html, (d, hasil) => {
-    let bentuk = 'tampil'
-    const ta = d.querySelector('#kj-nilai'), prat = d.querySelector('#kj-prat')
-    const gambar = () => {
-      const h = dengan(ta.value)
-      prat.innerHTML = bentuk === 'tampil' ? h : `<pre class="kj-pratinjau-sumber">${esc(htmlKeMarkdown(h))}</pre>`
-      hasil.nilai = ta.value
-    }
-    for (const b of d.querySelectorAll('[data-p]'))
-      b.onclick = () => { bentuk = b.dataset.p; for (const x of d.querySelectorAll('[data-p]')) x.setAttribute('aria-pressed', String(x === b)); gambar() }
-    ta.addEventListener('input', gambar)
-    gambar()
-  }, 600)
-}
-/** Sama dengan htmlKeMarkdown di src/core/kerja.ts: komentar dikirim ke Qolab sebagai Markdown. */
-function htmlKeMarkdown(html) {
-  const ent = { '&nbsp;': ' ', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' }
-  return html
-    .replace(/<\s*(strong|b)\s*>|<\/\s*(strong|b)\s*>/gi, '**')
-    .replace(/<\s*code\s*>|<\/\s*code\s*>/gi, '`')
-    .replace(/<\s*ul\s*>/gi, '\n')
-    .replace(/<\/\s*p\s*>\s*<\s*p\s*>/gi, '</p>\n<p>')
-    .replace(/<\s*br\s*\/?>/gi, '\n')
-    .replace(/<\s*li[^>]*>/gi, '\n- ')
-    .replace(/<\/\s*(p|div|h[1-6]|li|ul|ol|blockquote|pre)\s*>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&(nbsp|lt|gt|quot|#39|amp);/g, (m) => ent[m])
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-const KET_GRUP = { backlog: 'Backlog', unstarted: 'Belum dimulai', started: 'Sedang berjalan', completed: 'Selesai', cancelled: 'Dibatalkan', triage: 'Triage' }
-/** §5.3 Status Qolab: status dicek ulang saat dialog dibuka; tombol kirim aktif setelah ada jawaban. */
-function dialogStatus(key) {
-  const html = `<div class="kj-dialog-kepala"><h2>Ubah status Qolab ${esc(key)}?</h2><span class="chip tim">${IKON_TIM}Terlihat tim</span></div>
-    <div class="kj-catatan-kecil" id="kj-st-kini" role="status"><span class="putar kecil" aria-hidden="true"></span>Memeriksa status terkini di Qolab…</div>
-    <fieldset id="kj-st-opsi"><legend class="db-eyebrow">Status baru</legend></fieldset>
-    <div class="kj-pratinjau kj-perubahan-status" id="kj-st-ubah" hidden></div>
-    <div class="kj-dialog-aksi"><button class="btn tb" value="batal">Batal</button><button class="btn tb tim-isi" value="ok" id="kj-st-ok" disabled>Ubah status</button></div>`
-  return bukaDialogKerja(html, (d, hasil) => {
-    const kini = d.querySelector('#kj-st-kini'), opsi = d.querySelector('#kj-st-opsi'), ubah = d.querySelector('#kj-st-ubah'), ok = d.querySelector('#kj-st-ok')
-    const periksa = async () => {
-      ok.disabled = true
-      kini.innerHTML = '<span class="putar kecil" aria-hidden="true"></span>Memeriksa status terkini di Qolab…'
-      try {
-        const t = await api('/api/tugas?segarkan=1')
-        S.tugas = t
-        const tg = t.tugas.find((x) => x.key === key)
-        const sekarang = tg?.status ?? S.kj.kerja.plane.status
-        kini.innerHTML = tg
-          ? `<span class="ok-t">✓</span> Status terkini dicek ${esc(jamKerja(new Date().toISOString()))}: <b>${esc(sekarang)}</b>`
-          : `<span class="warn-t">!</span> ${esc(key)} tidak ada di Tugas saya; status tersimpan: <b>${esc(sekarang)}</b>`
-        const daftar = t.status ?? []
-        const iKini = daftar.findIndex((s) => s.nama === sekarang)
-        // Batas tugas Tams = MR di-merge ke development → Code Complete (K19); bila tidak ada, status berikutnya.
-        const cc = daftar.find((s) => /^code complete$/i.test(s.nama) && s.nama !== sekarang)
-        const awal = cc ?? (daftar[iKini + 1] && !daftar[iKini + 1].selesai ? daftar[iKini + 1] : daftar.find((s) => s.nama !== sekarang))
-        opsi.innerHTML = `<legend class="db-eyebrow">Status baru</legend>${daftar
-          .map((s) => {
-            const ini = s.nama === sekarang
-            return `<label class="kj-pilihan"><input type="radio" name="kj-st" value="${esc(s.nama)}"${ini ? ' disabled' : ''}${s === awal ? ' checked' : ''}><span><b>${esc(s.nama)}</b><span class="kj-ket">${ini ? 'Status sekarang' : esc(KET_GRUP[s.grup] ?? s.grup)}</span></span></label>`
-          })
-          .join('')}<p class="dim kj-catatan-kecil">Daftar diambil dari kolom board di Qolab.</p>`
-        const pilih = () => {
-          const v = opsi.querySelector('input:checked')?.value
-          hasil.nilai = v ?? null
-          ok.disabled = !v
-          ok.textContent = v ? `Ubah ke ${v}` : 'Ubah status'
-          ubah.hidden = !v
-          ubah.innerHTML = v ? `<span class="db-eyebrow">Perubahan</span><span>${esc(sekarang)}</span><span class="dim">→</span><b>${esc(v)}</b>` : ''
-        }
-        for (const r of opsi.querySelectorAll('input')) r.onchange = pilih
-        pilih()
-      } catch (e) {
-        kini.innerHTML = `<span class="chip warn">! Status tidak bisa dicek</span> <span class="dim mono">${esc(e.message)}</span> <button type="button" class="btn tb kj-kecil" id="kj-st-ulang">Cek ulang</button>`
-        d.querySelector('#kj-st-ulang').onclick = periksa
-      }
-    }
-    periksa()
-  }, 520)
-}
-/** Muat keadaan Serahkan; selama gerbang CI berjalan, tarik ulang tiap 5 detik. */
-function pantauSerah(key) {
-  clearTimeout(S.kjSerahT)
-  const tarik = async () => {
-    if (route()[0] !== 'kerja' || route()[1] !== key) return
-    try {
-      const s = await api(`/api/kerja/${encodeURIComponent(key)}/serah`)
-      const selesai = S.kjSerah?.gerbangBerjalan && !s.gerbangBerjalan
-      S.kjSerah = s
-      if (!document.activeElement?.closest?.('form')) gambarKerja(key)
-      if (selesai) toast(`Gerbang CI ${key}: ${s.gerbangCi?.hasil ?? 'selesai'}`)
-      if (s.gerbangBerjalan) S.kjSerahT = setTimeout(tarik, 5000)
-    } catch {}
-  }
-  S.kjSerahT = setTimeout(tarik, S.kjSerah?.gerbangBerjalan ? 5000 : 0)
-}
-/**
- * Pantau sesi Claude tiket yang sedang dibuka: GET /sesi tiap 4 detik selama halaman Kerja tiket
- * itu terbuka dan ada sesi tmux; gambar ulang hanya bila status/cuplikan berubah.
- */
-function pantauSesi(key, segera = false) {
-  clearTimeout(S.kjSesiT)
-  const tarik = async () => {
-    if (route()[0] !== 'kerja' || route()[1] !== key) return
-    try {
-      const s = await api(`/api/kerja/${encodeURIComponent(key)}/sesi`)
-      const beda = JSON.stringify(s) !== JSON.stringify(S.kjSesi)
-      S.kjSesi = s
-      if (beda && !document.activeElement?.closest?.('form')) {
-        // Status berubah (mis. hook Stop): muat ulang data kerja supaya "Butuh kamu" ikut segar.
-        if (s.sesi?.status !== S.kj?.kerja?.sesi?.status) S.kj = await api(`/api/kerja/${encodeURIComponent(key)}`)
-        gambarKerja(key)
-      }
-      if (s.tmux?.ada) S.kjSesiT = setTimeout(tarik, 4000)
-    } catch {}
-  }
-  S.kjSesiT = setTimeout(tarik, segera ? 300 : S.kjSesi ? 4000 : 0)
-}
 /** Peta mini (kotak = bagian yang terlihat; klik/seret untuk loncat) dan gulir bersama Berdampingan. */
 function pasangPeta() {
   const gulir = (f) => document.querySelector(`#view [data-kj-gulir="${f}"]`)
@@ -859,21 +656,26 @@ function layarPenuh(url) {
 async function renderKerja(key, ulang = false) {
   bingkaiLaporan()
   if (S.kj?.kerja?.key !== key || ulang) {
-    S.kj = null; S.kjGalat = null; S.kjKode = null; S.kjKodeGalat = null; S.kjBuka = new Set(); S.kjCekPlane = null; S.kjKabar = null
+    S.kj = null; S.kjGalat = null; S.kjKode = null; S.kjKodeGalat = null; S.kjBuka = new Set(); S.kjCekPlane = null
+    S.kjBiaya = null; S.kjTerm = null; S.kjLihat = null; S.kjDetailBuka = false
     gambarKerja(key)
     try { S.kj = await api(`/api/kerja/${encodeURIComponent(key)}`); S.kjGalat = null } catch (e) { S.kj = null; S.kjGalat = e.message }
-    // Perubahan kode dibaca dari repo v2 terpisah, supaya laporan tidak menunggu git.
+    // Perubahan kode, biaya, dan terminal dibaca terpisah, supaya halaman tidak menunggu git/transkrip.
+    const susul = (jalur, simpan) => api(`/api/kerja/${encodeURIComponent(key)}/${jalur}`).then(simpan).catch(() => {}).finally(() => gambarKerja(key))
     if (S.kj?.kerja?.commit?.length || S.kj?.kerja?.branch)
       api(`/api/kerja/${encodeURIComponent(key)}/kode`)
         .then((k) => { S.kjKode = k; S.kjKodeGalat = null })
         .catch((e) => { S.kjKodeGalat = e.message })
         .finally(() => gambarKerja(key))
-    S.kjSerah = null
-    if (S.kj?.kerja?.commit?.length || S.kj?.kerja?.branch) pantauSerah(key)
+    if (S.kj) {
+      susul('biaya', (b) => { S.kjBiaya = b })
+      susul('terminal', (t) => { S.kjTerm = t })
+    }
     // Status Qolab dari cache lama (Qolab lambat): tandai belum segar lalu periksa ulang (§6.1).
     if (S.kj && !S.kj.plane?.segar && !S.kj.plane?.lokal) cekPlane(key)
   }
   gambarKerja(key)
+  pantauKerja(key)
 }
 
 // ── Tugas saya (Qolab) ─────────────────────────────────────────────────────

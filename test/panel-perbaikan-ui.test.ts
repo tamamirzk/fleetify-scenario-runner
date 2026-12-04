@@ -167,16 +167,15 @@ describe('halaman Kerja untuk kerja lokal', () => {
     const { bar, view } = laporanKerja(d)
     expect(bar).not.toContain('kj-komentar')
     expect(bar).not.toContain('kj-status')
-    expect(bar).toContain('Salin perintah AI')
+    expect(bar).not.toContain('Salin perintah AI')
     expect(bar).toContain('Tanpa tiket Qolab')
     expect(bar).not.toContain('memeriksa')
     expect(bar).not.toContain('target="_blank"')
-    expect(view).toContain('Tugas (tanpa Qolab)')
+    expect(view).toContain('Ringkasan tiket')
     expect(view).not.toContain('Buka di Qolab')
-    expect(view).not.toContain('Tugas di Qolab')
     expect(view).toContain('Tanpa tiket Qolab')
   })
-  it('tombol ◆D lokal = Tandai selesai', () => {
+  it('status menunggu kamu ditampilkan, tanpa tombol aksi apa pun', () => {
     const butuh = {
       key: 'BUG-1',
       judul: 'x',
@@ -184,23 +183,25 @@ describe('halaman Kerja untuk kerja lokal', () => {
       alasan: 'MR sudah di-merge ke development: tandai selesai',
       aksi: { jenis: 'tahap', label: 'Tandai selesai', tahap: 'selesai' },
     }
-    const { view } = laporanKerja({ ...d, butuh }, { sesi: null })
-    expect(view).toContain('data-kj-tandai-selesai="selesai"')
-    expect(view).toContain('Tandai selesai')
+    const { view } = laporanKerja({ ...d, butuh })
+    expect(view).toContain('Menunggu kamu')
+    expect(view).toContain('MR sudah di-merge ke development')
+    for (const a of ['data-kj-tandai-selesai', 'data-kj-fase', 'data-kj-push', 'data-kj-review'])
+      expect(view).not.toContain(a)
   })
-  it('tiket Qolab biasa tetap punya tombol Qolab', () => {
+  it('tiket Qolab biasa: tautan Qolab di ringkasan tiket, bukan tombol aksi di bar', () => {
     const biasa = {
       ...d,
       plane: { dicek: null, segar: false },
       kerja: { ...k, url: 'https://p/FMS-9', plane: { ...k.plane, status: 'Todo' } },
     }
     const { bar, view } = laporanKerja(biasa)
-    expect(bar).toContain('kj-komentar')
-    expect(view).toContain('Tugas di Qolab')
+    expect(bar).not.toContain('kj-komentar')
+    expect(view).toContain('Buka di Qolab')
   })
   it('bar memuat untuk kunci lokal tanpa tombol Qolab', () => {
     expect(laporanKerja(null, { kunci: 'REQ-1' }).bar).not.toContain('kj-komentar')
-    expect(laporanKerja(null, { kunci: 'FMS-1' }).bar).toContain('kj-komentar')
+    expect(laporanKerja(null, { kunci: 'FMS-1' }).bar).not.toContain('kj-komentar')
   })
 })
 

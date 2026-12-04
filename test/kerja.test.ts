@@ -494,14 +494,20 @@ describe('halaman Kerja', () => {
     const d = { kerja: k, tiket: '# t', catatan: null, db: [], komentar: '' }
     const { bar, view } = laporanKerja(d)
     expect(bar).toContain('Kerja</em> · ')
-    expect(bar).toContain('id="kj-komentar"')
-    expect(bar).toContain('Salin perintah AI')
-    // Ringkasan di atas, lalu laporan bertab di bawahnya.
-    expect(view.indexOf('kj-ringkas')).toBeLessThan(view.indexOf('kj-laporan'))
+    // Hanya memantau: tidak ada tombol aksi di bar.
+    for (const a of ['kj-komentar', 'kj-status"', 'Salin perintah AI']) expect(bar).not.toContain(a)
+    // Ringkasan tiket di panel kiri, Detail dilipat (tab lama di dalamnya), terminal di kanan.
+    expect(view.indexOf('kj-rt')).toBeLessThan(view.indexOf('kj-detail'))
+    expect(view.indexOf('kj-detail')).toBeLessThan(view.indexOf('kj-terminal'))
+    expect(view).not.toMatch(/<details[^>]*data-kj-detail[^>]* open/)
+    expect(laporanKerja(d, { tab: 'data' }).view).toMatch(/<details[^>]*data-kj-detail[^>]* open/)
     expect(view).toContain('aria-selected="true">Layar')
     expect(view).toContain('Belum ada halaman untuk dipotret')
     expect(view).toContain('Belum ada kriteria yang dicek')
     expect(view).toContain('Riwayat terbaru')
+    // Tahap kini = isi panel kiri; tahap lain bisa dipilih lewat batang tahap.
+    expect(view).toContain('data-kj-lihat="selesai"')
+    expect(laporanKerja(d, { lihat: 'diverifikasi' }).view).toContain('Kriteria → bukti')
     expect(laporanKerja(d, { tab: 'catatan' }).view).toContain('Belum ada catatan')
     // Tanpa commit/branch: kotak kosong + perintah catat, panel "Tanpa kode" (bukan memuat selamanya).
     const kosong = laporanKerja(d, { tab: 'kode' }).view
@@ -516,7 +522,6 @@ describe('halaman Kerja', () => {
     const memuat = laporanKerja(null, { kunci: 'FMS-1' })
     expect(memuat.bar).toContain('FMS-1')
     expect(memuat.bar).toContain('Memuat kerja…')
-    expect(memuat.bar).toContain('disabled')
     expect(memuat.view).toContain('class="skel"')
     const gagal = laporanKerja(null, { kunci: 'FMS-1', galat: 'putus' })
     expect(gagal.view).toContain('putus')

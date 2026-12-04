@@ -5,7 +5,7 @@
 //   HEADLESS=1 bun run panel   → tanpa jendela browser (tampilan langsung tetap jalan)
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
@@ -15,7 +15,7 @@ import { bagianPerhatian, jawabPertanyaan, renderCatatan } from './core/catatan.
 import { config, ROOT } from './core/config.ts'
 import { bacaTemuan, susunDasbor, type TugasRingkas } from './core/dasbor.ts'
 import { bacaGabungan, integrasiAktif } from './core/gabung.ts'
-import { hasilSkenario } from './core/hasil.ts'
+import { hasilSkenario, jalanPutusan } from './core/hasil.ts'
 import { jumpSources, lastResult, listRuns, readRun } from './core/history.ts'
 import {
   adaKerja,
@@ -79,6 +79,7 @@ import {
   tundaKerja,
   ubahDataCatatan,
 } from './core/kerja-aksi.ts'
+import { buktiKriteria, type SumberSkenario } from './core/kerja-bukti.ts'
 import { periksaKesehatan } from './core/kesehatan.ts'
 import { kodeKerja } from './core/kode.ts'
 import { bacaKomputer } from './core/komputer.ts'
@@ -142,6 +143,15 @@ import {
   TAMPILAN_BAWAAN,
   type Tampilan,
 } from './core/tampilan.ts'
+import {
+  bacaHarga,
+  barisTerminal,
+  biaya,
+  lokasiTranskrip,
+  type Pakai,
+  rincianTiket,
+  semuaBerkas,
+} from './core/transkrip.ts'
 import { Pemeriksa } from './pemeriksaan/jalankan.ts'
 import { PemeriksaUi } from './pemeriksaan/ui.ts'
 
@@ -615,6 +625,80 @@ async function detailKerja(key: string) {
       : { dicek: waktuTugasSaya(), segar: segar && status.has(key) },
     db,
     komentar: komentarHtml(k),
+    bukti: buktiKerja(k),
+  }
+}
+
+/** Tabel kriteria → bukti: skenario yang menautkan tiket ini + status langkah dari jalan terakhirnya. */
+function buktiKerja(k: Kerja) {
+  const sumber: SumberSkenario[] = []
+  for (const b of bacaSemua()) {
+    if (!b.skenario?.tiket.includes(k.key)) continue
+    const j = jalanPutusan(b.slug)
+    sumber.push({
+      slug: b.slug,
+      skenario: b.skenario,
+      langkah: j ? b.skenario.langkah.map((_, i) => j.steps[i]?.status) : null,
+    })
+  }
+  return buktiKriteria(k, sumber)
+}
+
+/** Cache hasil berat per tiket, dikunci ukuran+mtime berkas transkrip (tidak diurai ulang bila sama). */
+const cacheTranskrip = new Map<string, { sidik: string; nilai: unknown }>()
+function dariTranskrip<T>(
+  key: string,
+  jenis: string,
+  id: string | undefined,
+  hitung: () => T,
+): T | null {
+  const l = lokasiTranskrip(id)
+  if (!l) return null
+  const sidik = semuaBerkas(l)
+    .map((f) => {
+      const st = statSync(f)
+      return `${st.size}:${st.mtimeMs}`
+    })
+    .join('|')
+  const kunci = `${jenis}:${key}`
+  const c = cacheTranskrip.get(kunci)
+  if (c && c.sidik === sidik) return c.nilai as T
+  const nilai = hitung()
+  cacheTranskrip.set(kunci, { sidik, nilai })
+  return nilai
+}
+
+/** Biaya token sesi Claude tiket (total + per tahap); ada=false bila belum ada sesi/transkrip. */
+function biayaKerja(k: Kerja) {
+  const hasil = dariTranskrip(k.key, 'biaya', k.sesi?.id, () => {
+    const r = rincianTiket(k, (t) => t)
+    if (!r) return null
+    const harga = bacaHarga()
+    const token = (p: Pakai) =>
+      Object.values(p).reduce((a, v) => a + v.in + v.cacheTulis + v.cacheBaca + v.out, 0)
+    const ringkas = (p: Pakai) => ({ token: token(p), usd: biaya(p, harga).usd })
+    return {
+      potong: r.potong,
+      catatan: r.catatan ?? null,
+      total: ringkas(r.total),
+      bagian: r.bagian.map((b) => ({ label: b.label, ...ringkas(b.pakai) })),
+      tidakDikenal: biaya(r.total, harga).tidakDikenal,
+    }
+  })
+  return hasil ? { ada: true, ...hasil } : { ada: false }
+}
+
+/** Baris terminal sesi Claude tiket (baca-saja), dari transkrip utama `.jsonl`. */
+function terminalKerja(k: Kerja) {
+  const baris = dariTranskrip(k.key, 'terminal', k.sesi?.id, () => {
+    const l = lokasiTranskrip(k.sesi?.id)
+    return l ? barisTerminal(l.utama, { batas: 400 }) : []
+  })
+  return {
+    ada: baris !== null,
+    hidup: k.sesi?.status === 'bekerja',
+    status: k.sesi?.status ?? null,
+    baris: baris ?? [],
   }
 }
 
@@ -791,6 +875,14 @@ async function rutekerja(req: IncomingMessage, key: string, aksi: string | null)
   if (req.method === 'GET' && !aksi) {
     if (!adaKerja(key)) throw new HttpError(404, `${key} belum diambil`)
     return detailKerja(key)
+  }
+  if (req.method === 'GET' && aksi === 'biaya') {
+    if (!adaKerja(key)) throw new HttpError(404, `${key} belum diambil`)
+    return biayaKerja(bacaKerja(key))
+  }
+  if (req.method === 'GET' && aksi === 'terminal') {
+    if (!adaKerja(key)) throw new HttpError(404, `${key} belum diambil`)
+    return terminalKerja(bacaKerja(key))
   }
   if (req.method === 'GET' && aksi === 'serah') return keadaanSerah(key, gerbangBerjalan.has(key))
   if (req.method === 'GET' && aksi === 'kesehatan') {
