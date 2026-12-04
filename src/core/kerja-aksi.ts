@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import path from 'node:path'
+import { z } from 'zod'
 import {
   antreanLengkap,
   cekBasi,
@@ -56,6 +57,7 @@ import {
   dirKerja,
   type Fase,
   formatDua,
+  HASIL_CEK,
   type HasilCek,
   htmlKeMarkdown,
   type Kerja,
@@ -74,7 +76,10 @@ import {
   type LaporanKerja,
   type LaporanLengkap,
   periksaLaporan,
+  setMasalah,
   setujuiHasil,
+  tambahDilakukan,
+  tambahTemuan,
 } from './laporan-kerja.ts'
 import { metrikKerja, tokenSesi } from './metrik.ts'
 import { MODUL_V2, panen, tebakModul } from './panen.ts'
@@ -1456,4 +1461,117 @@ export function integrasiOtomatis(key: string): ReturnType<typeof integrasikan> 
   if (!periksaCatatanKerja(key, 'akhir').ok) return null
   if (keadaanGit(defSlot(k.slot as NomorSlot).worktree).bersih === false) return null
   return integrasikan(key)
+}
+
+/** Satu-dua baris status kerja: tahap, kriteria n/m, sesi, slot, butir terbuka. Dicetak di akhir perintah tulis. */
+export function statusSingkat(k: Kerja): string {
+  const v = k.verifikasi
+  const lulus = v.filter((c) => c.hasil === 'lulus').length
+  const gagal = v.filter((c) => c.hasil === 'gagal').length
+  const terbuka: string[] = []
+  const belum = v.length - lulus
+  if (belum) terbuka.push(`${belum} kriteria belum lulus${gagal ? ` (${gagal} gagal)` : ''}`)
+  const tanya = k.pertanyaan.filter((p) => !p.jawaban).length
+  if (tanya) terbuka.push(`${tanya} pertanyaan`)
+  const ubah = k.mintaUbah.filter((m) => !m.selesai).length
+  if (ubah) terbuka.push(`${ubah} minta-ubah`)
+  const stg = k.cekStaging.filter((c) => !c.selesai).length
+  if (stg) terbuka.push(`${stg} cek staging`)
+  const sesi = k.sesi ? `${k.sesi.fase}/${k.sesi.status}` : '-'
+  const kepala = `${k.key} · ${LABEL_TAHAP[k.tahap]} · kriteria ${lulus}/${v.length} · sesi ${sesi} · slot ${k.slot ?? '-'}`
+  return `${kepala}\n  terbuka: ${terbuka.length ? terbuka.join(', ') : '-'}`
+}
+
+const teksWajib = z.string().trim().min(1)
+/** Satu catatan di `kerja catat-banyak`. `tipe` (bukan `jenis`) = jenis temuan. */
+export const SkemaCatatan = z.discriminatedUnion('jenis', [
+  z.object({
+    jenis: z.literal('lakukan'),
+    teks: teksWajib,
+    rencana: z.boolean().optional(),
+    commit: z.string().optional(),
+    koreksi: z.number().int().optional(),
+  }),
+  z.object({
+    jenis: z.literal('temuan'),
+    teks: teksWajib,
+    tipe: teksWajib,
+    rinci: z.string().optional(),
+    koreksi: z.number().int().optional(),
+  }),
+  z.object({
+    jenis: z.literal('putuskan'),
+    teks: teksWajib,
+    alasan: z.string().optional(),
+    oleh: z.enum(['ai', 'tams']).optional(),
+  }),
+  z.object({ jenis: z.literal('masalah'), teks: teksWajib, penyebab: z.string().optional() }),
+  z.object({
+    jenis: z.literal('cek'),
+    hasil: z.enum(HASIL_CEK),
+    kriteria: teksWajib,
+    bukti: z.string().optional(),
+  }),
+])
+export const SkemaCatatBanyak = z.array(SkemaCatatan).min(1)
+export type Catatan = z.infer<typeof SkemaCatatan>
+
+/**
+ * Terapkan beberapa catatan berurutan dalam satu simpan. Semua divalidasi (zod + aturan tiap
+ * jenis) lebih dulu di memori: satu gagal = tidak ada yang tersimpan.
+ */
+export function catatBanyak(key: string, masukan: unknown): { kerja: Kerja; jumlah: number } {
+  const hasil = SkemaCatatBanyak.safeParse(masukan)
+  if (!hasil.success) {
+    const i = hasil.error.issues[0]
+    throw new Error(
+      `catat-banyak: masukan tidak sah di [${i?.path.join('.')}]: ${i?.message}. Tidak ada yang diterapkan.`,
+    )
+  }
+  let k = bacaKerja(key)
+  const butuhFormatDua = hasil.data.some((c) => ['lakukan', 'temuan', 'masalah'].includes(c.jenis))
+  if (butuhFormatDua && !formatDua(k))
+    throw new Error(
+      `${key} memakai format laporan lama; lakukan/temuan/masalah hanya untuk format 2`,
+    )
+  try {
+    for (const c of hasil.data) {
+      switch (c.jenis) {
+        case 'lakukan': {
+          const l = tambahDilakukan(laporanDari(k), c)
+          k = { ...k, dilakukan: l.dilakukan }
+          break
+        }
+        case 'temuan': {
+          const l = tambahTemuan(laporanDari(k), {
+            teks: c.teks,
+            jenis: c.tipe,
+            rinci: c.rinci,
+            koreksi: c.koreksi,
+          })
+          k = { ...k, temuan: l.temuan }
+          break
+        }
+        case 'masalah': {
+          const l = setMasalah(laporanDari(k), c.teks, c.penyebab).laporan
+          k = { ...k, masalah: l.masalah }
+          break
+        }
+        case 'putuskan': {
+          const oleh = c.oleh ?? 'ai'
+          if (oleh === 'ai' && formatDua(k) && !c.alasan?.trim())
+            throw new Error('Keputusan AI wajib "alasan"')
+          k = { ...k, ...tambahKeputusan(dataCatatan(k), c.teks, oleh, c.alasan) }
+          break
+        }
+        case 'cek':
+          k = setCek(k, c.kriteria, c.hasil, c.bukti ?? '')
+          break
+      }
+    }
+  } catch (e) {
+    throw new Error(`catat-banyak: ${(e as Error).message}. Tidak ada yang diterapkan.`)
+  }
+  simpanKerja(k)
+  return { kerja: bacaKerja(key), jumlah: hasil.data.length }
 }

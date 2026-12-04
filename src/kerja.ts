@@ -1,7 +1,7 @@
 // bun run kerja — monitoring dan dokumentasi tugas Qolab (docs/KERJA.md). Dipakai di sesi Claude Code dan langsung.
 //   bun run kerja daftar
 //   bun run kerja ambil FMS-87                  salin tiket dari Qolab ke kerja/FMS-87/
-//   bun run kerja lihat FMS-87                  ringkasan keadaan
+//   bun run kerja lihat FMS-87 [--singkat]      ringkasan keadaan (--singkat: dua baris)
 //   bun run kerja tahap FMS-87 dipelajari "catatan"
 //   bun run kerja target FMS-87 target.json     sasaran potret (halaman + query DB)
 //   bun run kerja potret FMS-87 sebelum|sesudah [--rinci]
@@ -15,6 +15,7 @@
 //   bun run kerja masalah KEY "ringkas" [--penyebab "…"]
 //   bun run kerja temuan KEY "teks" --jenis penyebab|sampingan|risiko|data-uji [--rinci "…" | --rinci-berkas f] [--koreksi n]
 //   bun run kerja lakukan KEY "teks" [--rencana] [--commit sha] [--koreksi n]
+//   bun run kerja catat-banyak KEY <berkas.json|->   array {jenis: lakukan|temuan|putuskan|masalah|cek, ...}; semua atau tidak sama sekali
 //   bun run kerja hasil KEY "penyelesaian" [--sementara] [--belum "…"]... [--tabel-berkas f.json]
 //   bun run kerja minta-ubah FMS-87 A|B "teks"  ·  bun run kerja ubah-selesai FMS-87 <no>
 //   bun run kerja staging FMS-87 tambah "teks" | centang <no> | batal <no>
@@ -69,6 +70,7 @@ import {
   batalkanGabungan,
   buatGabungan,
   calonGabungKerja,
+  catatBanyak,
   catatKerja,
   cekKerja,
   gerbangGabungan,
@@ -95,6 +97,7 @@ import {
   simpanLinkMrGabungan,
   slotKerja,
   statusKePlane,
+  statusSingkat,
   tahanIntegrasi,
   tempatkanDiSlot,
   tundaKerja,
@@ -202,8 +205,12 @@ function ringkas(k: Kerja) {
   console.log(`  Komentar   : ${k.plane.komentar_at ?? '-'}`)
 }
 
+/** Satu baris status terbaru di akhir perintah tulis, supaya AI tak perlu memanggil `lihat` lagi. */
+const status = (k: Kerja | string) =>
+  console.log(statusSingkat(typeof k === 'string' ? bacaKerja(k) : k))
+
 const PAKAI =
-  'Pakai: bun run kerja <daftar|ambil|baru|lihat|tahap|target|potret|gerbang|kesehatan|catatan|tanya|jawab|putuskan|minta-ubah|ubah-selesai|staging|tunda|aktifkan|slot|antre|antre-urut|antre-pindah|antre-mulai|lepas|migrasi|integrasi|gabung|workspace|panen|metrik|biaya|cek|catat|qolab> [KEY] ... (lihat docs/KERJA.md)'
+  'Pakai: bun run kerja <daftar|ambil|baru|lihat|tahap|target|potret|gerbang|kesehatan|catatan|tanya|jawab|putuskan|minta-ubah|ubah-selesai|staging|tunda|aktifkan|slot|antre|antre-urut|antre-pindah|antre-mulai|lepas|migrasi|integrasi|gabung|workspace|panen|metrik|biaya|cek|catat|catat-banyak|qolab> [KEY] ... (lihat docs/KERJA.md)'
 
 try {
   switch (perintah) {
@@ -222,7 +229,8 @@ try {
     }
     case 'lihat': {
       if (!key) throw new Error(PAKAI)
-      ringkas(bacaKerja(key))
+      if (sisa.includes('--singkat')) status(key)
+      else ringkas(bacaKerja(key))
       break
     }
     case 'tahap': {
@@ -236,6 +244,7 @@ try {
       if (!key || !posisi[0]) throw new Error('Pakai: bun run kerja target KEY <berkas.json>')
       const k = setTarget(key, posisi[0])
       console.log(`Target ${key}: ${k.target.layar.length} layar, ${k.target.db.length} query`)
+      status(k)
       break
     }
     case 'potret': {
@@ -315,6 +324,7 @@ try {
         },
       )
       console.log(`✓ masalah dicatat${k.masalah?.penyebab ? ' (dengan penyebab)' : ''}`)
+      status(k)
       break
     }
     case 'temuan': {
@@ -334,6 +344,7 @@ try {
         }),
       )
       console.log(`✓ temuan #${k.temuan?.at(-1)?.id} (${jenis})`)
+      status(k)
       break
     }
     case 'lakukan': {
@@ -352,6 +363,7 @@ try {
       console.log(
         `✓ dilakukan #${k.dilakukan?.at(-1)?.id}${sisa.includes('--rencana') ? ' (rencana)' : ''}`,
       )
+      status(k)
       break
     }
     case 'hasil': {
@@ -372,6 +384,7 @@ try {
         (l) => `Hasil ${l.hasil?.sementara ? 'sementara' : 'akhir'} ditulis`,
       )
       console.log(`✓ hasil ${k.hasil?.sementara ? '(sejauh ini)' : '(penyelesaian)'} dicatat`)
+      status(k)
       break
     }
     case 'tanya': {
@@ -407,6 +420,7 @@ try {
       console.log(
         `✓ keputusan #${k.keputusan.at(-1)?.id} (${oleh === 'ai' ? 'AI — tampil untuk ditinjau' : 'Tams'})`,
       )
+      status(k)
       break
     }
     case 'minta-ubah': {
@@ -738,13 +752,32 @@ try {
         throw new Error(
           `Pakai: bun run kerja cek KEY <${HASIL_CEK.join('|')}> "kriteria" ["bukti"]`,
         )
-      ringkas(cekKerja(key, posisi[1], hasil, posisi.slice(2).join(' ')))
+      status(cekKerja(key, posisi[1], hasil, posisi.slice(2).join(' ')))
+      break
+    }
+    case 'catat-banyak': {
+      // Satu pemanggilan = beberapa catatan berurutan; berkas JSON atau `-` (stdin). Gagal = tidak ada yang diterapkan.
+      const sumber = posisi[0]
+      if (!key || !sumber)
+        throw new Error(
+          'Pakai: bun run kerja catat-banyak KEY <berkas.json|-> (array {jenis: lakukan|temuan|putuskan|masalah|cek, ...})',
+        )
+      const mentah = sumber === '-' ? await Bun.stdin.text() : readFileSync(sumber, 'utf8')
+      let json: unknown
+      try {
+        json = JSON.parse(mentah)
+      } catch (e) {
+        throw new Error(`catat-banyak: JSON tidak sah (${(e as Error).message})`)
+      }
+      const r = catatBanyak(key, json)
+      console.log(`✓ ${r.jumlah} catatan diterapkan`)
+      status(r.kerja)
       break
     }
     case 'catat': {
       if (!key)
         throw new Error('Pakai: bun run kerja catat KEY [--skenario s] [--branch b] [--commit c]')
-      ringkas(
+      status(
         catatKerja(key, {
           branch: opsi('branch')[0],
           commit: opsi('commit'),

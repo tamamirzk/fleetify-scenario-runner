@@ -238,7 +238,9 @@ describe('render halaman Kerja', () => {
     keputusan: lengkap().keputusan,
     verifikasi: lengkap().verifikasi,
   })
-  const kini = new Date('2026-11-19T12:00:00Z').getTime()
+  // `lengkap()` membuat butir dengan jam sungguhan; kini tetap harus SESUDAH itu (satu jam), bukan
+  // tanggal beku: dengan tanggal beku tes ini gagal begitu jam nyata melewatinya (butir tampak "baru").
+  const kini = Date.now() + 3_600_000
   it('format 2: lima kartu, tanpa tab Catatan, tanpa kartu Bukti/Dilakukan lama', () => {
     const html = laporanKerja(data(f2()) as never, { kini }) as { view: string }
     for (const a of [
