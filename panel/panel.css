@@ -8981,6 +8981,7 @@ details.kj-tiket > summary h2 {
 }
 .tg-sprint-galat {
   color: var(--sr-bad, #c0392b);
+}
 /* ── Skenario: galeri, tonton, alur modul (pola YouTube; hanya memantau) ─────────────────── */
 :root {
   --sr-basi: #bf5af2;
@@ -9886,6 +9887,7 @@ details.kj-tiket > summary h2 {
 }
 .am-kr-bukti {
   flex: 0 1 auto;
+}
 /* ── Halaman Kerja v3: bar atas · isi tahap · terminal (hanya memantau) ───────────── */
 .kj-v3 {
   padding: 0 0 24px;
