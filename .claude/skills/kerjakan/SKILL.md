@@ -59,6 +59,17 @@ Baca `kerja/<KEY>/tiket.md`. Bila tiket sudah pernah diambil, jalankan `bun run 
    bun run kerja cek <KEY> belum "kriteria" "cara membuktikan"
    bun run kerja putuskan <KEY> "keputusan" --alasan "kenapa" --oleh ai   # alasan wajib untuk keputusan AI
    ```
+   **Beberapa catatan sekaligus: pakai `catat-banyak`** (satu pemanggilan, semua atau tidak sama sekali; hemat token). Berkas JSON atau stdin (`-`):
+   ```bash
+   bun run kerja catat-banyak <KEY> - <<'EOF'
+   [{"jenis":"masalah","teks":"…","penyebab":"…"},
+    {"jenis":"temuan","tipe":"penyebab","teks":"…"},
+    {"jenis":"lakukan","teks":"rencana …","rencana":true},
+    {"jenis":"putuskan","teks":"…","alasan":"…"},
+    {"jenis":"cek","hasil":"belum","kriteria":"…","bukti":"cara membuktikan"}]
+   EOF
+   ```
+   Jenis `lakukan` (teks, rencana?, commit?, koreksi?), `temuan` (teks, **tipe** = penyebab|sampingan|risiko|data-uji, rinci?, koreksi?), `putuskan` (teks, alasan, oleh?), `masalah` (teks, penyebab?), `cek` (hasil, kriteria, bukti?). Tiap perintah tulis mencetak baris status terbaru; tak perlu `kerja lihat` lagi (`kerja lihat <KEY> --singkat` bila perlu).
    `bun run kerja catatan <KEY> brief` harus `✓`. Salah tulis? Tambah butir baru dengan `--koreksi <nomor>`; jangan menghapus.
 3. **Tentukan target potret.**
    - Halaman yang memperlihatkan fiturnya, dibuka sebagai persona yang relevan.
