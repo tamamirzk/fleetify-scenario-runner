@@ -36,6 +36,23 @@ export interface StepResult extends StepInfo {
   requests?: RequestTulis[]
   /** Hasil pemeriksaan UI terstruktur langkah ini. */
   cek?: HasilCek[]
+  /** Galat dari aplikasi v2 selama langkah ini (API >= 400, console.error, exception halaman). */
+  galat?: GalatV2[]
+}
+
+/** Galat dari APLIKASI v2 (bukan galat runner); isi dipotong maks 4 KB. */
+export interface GalatV2 {
+  sumber: 'api' | 'console' | 'pageerror'
+  /** ISO. */
+  waktu: string
+  /** Satu baris: `POST /x/{id} → 400` atau baris pertama pesan. */
+  judul: string
+  /** Isi respons API atau pesan/stack. */
+  isi: string
+  method?: string
+  /** Path API tanpa /api/v1, UUID → `{id}`. */
+  path?: string
+  status?: number
 }
 
 // ── Pemeriksaan UI terstruktur ─────────────────────────────────────────
@@ -317,6 +334,8 @@ export interface RunResult {
   findings: Finding[]
   pemeriksaan?: HasilPemeriksaan
   pemeriksaanUi?: HasilPemeriksaanUi
+  /** Galat v2 di luar langkah (siapkan/capai/bersihkan). */
+  galat?: GalatV2[]
   /** Laporan gabungan Markdown di folder jalan (laporan.md), ditulis di akhir jalan. */
   laporan?: string
 }

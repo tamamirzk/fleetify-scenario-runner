@@ -92,7 +92,14 @@ export async function closeSharedBrowser() {
 
 // ── API ─────────────────────────────────────────────────────────────────────
 /** Pendengar request API (dipasang Run untuk mencatat request tulis per langkah). */
-type PendengarApi = (x: { method: string; url: string; status: number; durasiMs: number }) => void
+type PendengarApi = (x: {
+  method: string
+  url: string
+  status: number
+  durasiMs: number
+  /** Isi respons (sudah di-parse); null bila bukan JSON. */
+  body?: unknown
+}) => void
 let pendengarApi: PendengarApi | null = null
 export const setApiListener = (p: PendengarApi | null) => {
   pendengarApi = p
@@ -103,13 +110,14 @@ async function api(target: ApiTarget, method: string, url: string, data?: unknow
   const t0 = Date.now()
   const full = `${config.apiUrl}${url}`
   const res = await req.fetch(full, { method, data })
-  pendengarApi?.({ method, url: full, status: res.status(), durasiMs: Date.now() - t0 })
+  const durasiMs = Date.now() - t0
   let body: Body = null
   try {
     body = await res.json()
   } catch {
     body = null
   }
+  pendengarApi?.({ method, url: full, status: res.status(), durasiMs, body })
   return { status: res.status(), body } satisfies ApiResult
 }
 export const apiGet = (target: ApiTarget, url: string) => api(target, 'GET', url)
