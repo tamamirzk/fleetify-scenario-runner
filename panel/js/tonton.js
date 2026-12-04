@@ -2,7 +2,7 @@
 // langkah, rincian langkah bertab (Aksi / API / Database / Pemeriksaan / Galat v2), peta jalur tiket,
 // dialog ringkasan tiket. Data: GET /api/tonton/<slug>[?run=] (lihat dataTonton di src/server.ts).
 import { IKON_HASIL, LABEL_HASIL, ringkasAlasan } from './galeri.js'
-import { esc } from './komponen.js'
+import { esc, langkahKini } from './komponen.js'
 
 export const TAB = [
   ['aksi', 'Aksi'],
@@ -67,6 +67,46 @@ export function gabungLangkah(data) {
 /** Langkah awal yang ditonton: langkah gagal pertama, kalau tidak ada langkah 1. */
 export function langkahAwal(langkah) {
   return langkah.find((l) => l.status === 'gagal')?.n ?? 1
+}
+
+const STATUS_LANGSUNG = {
+  lulus: 'lulus',
+  gagal: 'gagal',
+  berjalan: 'berjalan',
+  dihentikan: 'dihentikan',
+}
+
+/**
+ * Gabung jalan yang sedang berlangsung (S.run) dengan kerangka dari /api/tonton (boleh null): satu objek
+ * per langkah, bentuknya sama dengan gabungLangkah supaya dipakai pemutar/rincian/peta yang sama.
+ * Status = status langkah langsung (berjalan | lulus | gagal | dihentikan | belum).
+ */
+export function gabungLangsung(run, kerangka) {
+  const ringkas = kerangka?.ringkas?.langkah ?? []
+  const dasar = run?.steps?.length ? run.steps : (kerangka?.langkah ?? [])
+  return dasar.map((l, i) => {
+    const s = run?.steps?.find((x) => x.n === l.n) ?? {}
+    return {
+      ...l,
+      membuktikan: l.membuktikan ?? [],
+      status: STATUS_LANGSUNG[s.status] ?? 'belum',
+      tiruan: !!ringkas[i]?.tiruan,
+      shot: s.shot ?? null,
+      ms: s.ms ?? null,
+      error: s.error ?? null,
+      aksi: s.aksi ?? [],
+      requests: s.requests ?? [],
+      cek: s.cek ?? [],
+      db: s.db ?? null,
+      galat: s.galat ?? [],
+    }
+  })
+}
+
+/** Nomor langkah (1-based) yang sedang jalan; bila belum mulai, langkah awal yang dipakai. */
+export function langkahAktifN(run) {
+  if (!run) return 1
+  return run.current_step != null ? run.current_step + 1 : (langkahKini(run)?.n ?? 1)
 }
 
 /** `FMS-266#3` → { key, no }; format lain → null. */
@@ -166,13 +206,12 @@ export function kepalaTonton(data) {
       : ''
   return `<header class="tn-hd"><a class="tn-balik" href="#/">‹ Galeri</a>
       <h1>${esc(data.judul)}</h1>${badgeHasil(st)}
-      <span class="tn-meta dim">${esc(meta.join(' · '))} · <span class="mono">${esc(data.slug)}</span></span>${pilih}<button type="button" class="btn tn-putar" data-tn-putar="${esc(data.slug)}">▶ Putar</button></header>${alasan}`
+      <span class="tn-meta dim">${esc(meta.join(' · '))} · <span class="mono">${esc(data.slug)}</span></span>${pilih}${run?.started_at ? `<a class="btn tb tn-lap" href="#/laporan/${esc(run.run_id)}">Laporan</a>` : ''}<button type="button" class="btn tn-putar" data-tn-putar="${esc(data.slug)}">▶ Putar</button></header>${alasan}`
 }
 
 /** Pemutar slideshow: screenshot langkah, banner tiruan, kontrol ⏮ ⏭. */
 export function pemutar(data, langkah, n) {
   const l = langkah.find((x) => x.n === n)
-  const total = langkah.length
   const runId = data.run?.run_id
   const gambar =
     l?.shot && runId
@@ -181,18 +220,38 @@ export function pemutar(data, langkah, n) {
   const tiruan = l?.tiruan
     ? '<div class="tn-tiruan" role="note">◆ TIRUAN — fitur belum ada di v2; langkah ini memakai pengganti (aksi pengecualian DB)</div>'
     : ''
-  // Bilah chapters (pola YouTube): satu potong per langkah, warna = hasil langkah, klik = pindah.
-  const warnaBab = (x) => (x.tiruan ? 'tiruan' : x.status === 'lulus' ? 'lulus' : x.status === 'gagal' ? 'gagal' : 'belum')
-  const bab = `<div class="tn-bab" role="group" aria-label="Chapters">${langkah
+  return `<div class="tn-main" role="group" aria-label="Pemutar langkah">${gambar}${tiruan}${bilahBab(langkah, n)}
+    ${kontrolLangkah(langkah, n)}</div>`
+}
+
+const warnaBab = (x) =>
+  x.tiruan
+    ? 'tiruan'
+    : x.status === 'lulus'
+      ? 'lulus'
+      : x.status === 'gagal' || x.status === 'dihentikan'
+        ? 'gagal'
+        : x.status === 'berjalan'
+          ? 'jalan'
+          : 'belum'
+
+/** Bilah chapters (pola YouTube): satu potong per langkah, warna = hasil langkah, klik = pindah. */
+export function bilahBab(langkah, n) {
+  return `<div class="tn-bab" role="group" aria-label="Chapters">${langkah
     .map(
       (x) =>
         `<button type="button" class="tn-bab-p ${warnaBab(x)}${x.n === n ? ' kini' : ''}${x.n < n ? ' lewat' : ''}" data-ke="${x.n}" aria-label="Langkah ${x.n}: ${esc(x.title)}" title="${x.n}. ${esc(x.title)}"></button>`,
     )
     .join('')}</div>`
-  return `<div class="tn-main" role="group" aria-label="Pemutar langkah">${gambar}${tiruan}${bab}
-    <div class="tn-ctl"><button type="button" class="tn-btn" data-geser="-1" aria-label="Langkah sebelumnya"${n <= 1 ? ' disabled' : ''}>⏮</button>
+}
+
+/** Kontrol ⏮ ⏭ + nomor dan judul langkah. */
+export function kontrolLangkah(langkah, n) {
+  const l = langkah.find((x) => x.n === n)
+  const total = langkah.length
+  return `<div class="tn-ctl"><button type="button" class="tn-btn" data-geser="-1" aria-label="Langkah sebelumnya"${n <= 1 ? ' disabled' : ''}>⏮</button>
       <button type="button" class="tn-btn" data-geser="1" aria-label="Langkah berikutnya"${n >= total ? ' disabled' : ''}>⏭</button>
-      <span class="mono tn-no">${n} / ${total}</span><span class="tn-judul-l">· ${esc(l?.title ?? '')}</span></div></div>`
+      <span class="mono tn-no">${n} / ${total}</span><span class="tn-judul-l">· ${esc(l?.title ?? '')}</span></div>`
 }
 
 const ST_AKSI = { selesai: ['ok-t', '✓'], gagal: ['bad-t', '×'], dihentikan: ['warn-t', '■'] }

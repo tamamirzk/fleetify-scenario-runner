@@ -336,29 +336,39 @@ export function cincinTarget(target) {
 // ── Kerangka runner ────────────────────────────────────────────────────────
 const JENIS_TEMUAN = { bug: 'Bug aplikasi', skenario: 'Skenario salah', catatan: 'Catatan' }
 
-/** Kerangka DOM layar runner (diisi bagian demi bagian oleh panel; dipakai juga uji tata letak). */
-export function kerangkaRunner() {
-  return `<div class="rn" id="rn">
-    <div class="rn-stage">
-      <div class="rn-area" id="rn-area">
-        <div class="rn-shot" id="rn-shot">
-          <img id="live-img" alt="Layar aplikasi dari jendela skenario" hidden>
-          <div class="rn-wait" id="rn-wait"></div>
-          <div class="rn-ring" id="rn-ring" hidden aria-hidden="true"></div>
-          <div class="rn-pill glass" id="rn-pill" hidden></div>
+/**
+ * Kerangka DOM mode langsung di halaman tonton (dibangun sekali; bagiannya diisi ulang oleh panel).
+ * Tata letak sama dengan tonton: kepala · pemutar + rincian · info langkah · catat temuan · peta jalur.
+ */
+export function kerangkaLangsung() {
+  return `<div class="jl" id="jl">
+    <header class="tn-hd jl-hd" id="jl-kepala"></header>
+    <div class="tn-atas">
+      <div class="jl-pemutar">
+        <div class="tn-main jl-main" id="jl-main" role="group" aria-label="Layar langsung">
+          <img class="tn-img" id="jl-arsip" alt="Screenshot langkah" hidden>
+          <div class="rn-shot" id="rn-shot">
+            <img id="live-img" alt="Layar aplikasi dari jendela skenario" hidden>
+            <div class="rn-wait" id="rn-wait"></div>
+            <div class="rn-ring" id="rn-ring" hidden aria-hidden="true"></div>
+            <div class="rn-pill glass" id="rn-pill" hidden></div>
+          </div>
+          <div class="tn-tiruan" id="jl-tiruan" hidden role="note">◆ TIRUAN — fitur belum ada di v2; langkah ini memakai pengganti (aksi pengecualian DB)</div>
         </div>
-        <div class="rn-note" id="rn-note">
-          <label for="temuan">Catat temuan · T</label>
-          <input id="temuan" class="field" type="text" autocomplete="off" placeholder="Apa yang terlihat dan apa yang seharusnya…  (screenshot ikut tersimpan)">
-          <select id="temuan-jenis" aria-label="Jenis temuan">${Object.entries(JENIS_TEMUAN)
-            .map(([k, l]) => `<option value="${k}">${l}</option>`)
-            .join('')}</select>
-          <span class="info" id="temuan-info"></span>
-        </div>
+        <div id="jl-bab"></div>
+        <div id="jl-ctl"></div>
       </div>
+      <div class="jl-rincian" id="jl-rincian"></div>
     </div>
-    <aside class="rn-rel glass" id="rn-rel" aria-label="Rel langkah"></aside>
-    <aside class="rn-peta glass" id="rn-peta" aria-label="Peta langkah" hidden></aside>
-    <section class="rn-side" id="rn-side" aria-label="Deskripsi langkah"></section>
+    <div class="jl-note" id="rn-note">
+      <label for="temuan">Catat temuan · T</label>
+      <input id="temuan" class="field" type="text" autocomplete="off" placeholder="Apa yang terlihat dan apa yang seharusnya…  (screenshot ikut tersimpan)">
+      <select id="temuan-jenis" aria-label="Jenis temuan">${Object.entries(JENIS_TEMUAN)
+        .map(([k, l]) => `<option value="${k}">${l}</option>`)
+        .join('')}</select>
+      <span class="info" id="temuan-info"></span>
+    </div>
+    <div class="jl-info" id="jl-info"></div>
+    <div id="jl-peta"></div>
   </div>`
 }
