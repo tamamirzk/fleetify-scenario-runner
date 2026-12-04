@@ -3,11 +3,14 @@ import {
   halamanWorkspace,
   kelasBaris,
   kolomSlot,
+  labelSlot,
   monitorPerangkat,
   pathGaris,
   pitaKesehatan,
+  slotPonsel,
   stripAntrean,
   stripIntegrasi,
+  tabSlot,
   titikGrafik,
 } from '../panel/js/workspace.js'
 import type { Kerja } from '../src/core/kerja.ts'
@@ -269,5 +272,29 @@ describe('Workspace: render', () => {
     for (const k of ['ws-pita', 'ws-monitor', 'ws-kolom', 'ws-integrasi', 'ws-antrean'])
       expect(h).toContain(k)
     expect(h).not.toContain('<button')
+  })
+})
+
+describe('tab slot ponsel', () => {
+  const kolom = [
+    { n: 1, status: 'idle', tiket: null },
+    {
+      n: 2,
+      status: 'bekerja',
+      tiket: { key: 'FMS-1', judul: 'x', tahapKe: 2, kriteria: { lulus: 0, total: 0 } },
+    },
+    { n: 3, chat: true, status: 'idle', tiket: null },
+  ]
+  it('bawaan: kolom pertama yang berisi tiket; dipilih yang valid dipakai', () => {
+    expect(slotPonsel(kolom)).toBe(1)
+    expect(slotPonsel(kolom, 2)).toBe(2)
+    expect(slotPonsel(kolom, 9)).toBe(1)
+    expect(slotPonsel([{ n: 1 }, { n: 2 }])).toBe(0)
+  })
+  it('label tab: Slot N dan Chat; tab aktif ditandai', () => {
+    expect(kolom.map(labelSlot)).toEqual(['Slot 1', 'Slot 2', 'Chat'])
+    const h = tabSlot(kolom, 1)
+    expect(h).toContain('data-ws-tab="1" aria-selected="true"')
+    expect(h).toContain('data-ws-tab="0" aria-selected="false"')
   })
 })

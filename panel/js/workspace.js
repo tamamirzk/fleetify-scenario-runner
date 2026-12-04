@@ -218,7 +218,7 @@ function batangTahap(ke, status) {
 }
 
 /** Satu kolom slot: kepala (tiket, tahap, status, pertanyaan, token) + terminal yang mengisi sisa tinggi. */
-export function kolomSlot(c) {
+export function kolomSlot(c, aktif = true) {
   const t = c.tiket
   const nada = STATUS_KOLOM[c.status] ?? 'idle'
   const judul = c.chat ? 'Slot chat' : c.integrasi ? 'Slot integrasi' : `Slot ${c.n}`
@@ -243,7 +243,7 @@ export function kolomSlot(c) {
   const baris = term?.baris?.length
     ? term.baris.map((b) => `<div class="${kelasBaris(b)}">${esc(b)}</div>`).join('')
     : `<div class="tm-lain dim">${t ? 'Belum ada transkrip sesi untuk tiket ini.' : 'Tidak ada sesi tiket di slot ini.'}</div>`
-  return `<article class="db-panel ws-kolom ${c.status}${c.janggal ? ' janggal' : ''}" aria-label="${esc(judul)}">
+  return `<article class="db-panel ws-kolom ${c.status}${c.janggal ? ' janggal' : ''}${aktif ? ' ws-aktif' : ''}" aria-label="${esc(judul)}">
     <div class="ws-kolom-kepala">
       <div class="ws-kolom-judul"><b>${esc(judul)}</b><span class="mono dim">:${c.portWeb}</span>${chip}</div>
       ${tiket}${klaster}
@@ -293,19 +293,46 @@ export function stripAntrean(antre, dibuang = 0) {
   return `<section class="db-panel ws-antrean" aria-label="Antrean"><h2 class="db-lajur-h">Antrean <span class="dim">${antre.length}</span></h2>${isi}${dibuang ? `<p class="dim ws-catatan">${dibuang} tiket basi disembunyikan (sudah tergabung/diarsipkan/selesai)</p>` : ''}</section>`
 }
 
+/** Label pendek tab slot (ponsel): "Slot 1", "Slot 2", "Chat". */
+export const labelSlot = (c) => (c.chat ? 'Chat' : c.integrasi ? 'Integrasi' : `Slot ${c.n}`)
+
+/**
+ * Indeks kolom yang tampil di ponsel. `dipilih` (boleh null) dipakai bila masih valid; selain itu
+ * kolom pertama yang berisi tiket, atau 0.
+ * @param {any[]} kolom @param {number | null} [dipilih]
+ */
+export function slotPonsel(kolom, dipilih = null) {
+  if (Number.isInteger(dipilih) && dipilih >= 0 && dipilih < kolom.length) return dipilih
+  const i = kolom.findIndex((c) => c.tiket)
+  return i < 0 ? 0 : i
+}
+
+/** Tab segmen pemilih slot (hanya tampil di ponsel; CSS menyembunyikannya di desktop). */
+export function tabSlot(kolom, aktif) {
+  return `<div class="ws-tab-slot" role="tablist" aria-label="Pilih slot">${kolom
+    .map(
+      (c, i) =>
+        `<button type="button" role="tab" class="ws-tab" data-ws-tab="${i}" aria-selected="${i === aktif}">${esc(labelSlot(c))}${c.tiket ? '' : ' <span class="dim">kosong</span>'}</button>`,
+    )
+    .join('')}</div>`
+}
+
 /**
  * Halaman penuh. `monitor` = GET /api/monitor (boleh null).
  * @param {any} w
- * @param {{ galat?: string | null, monitor?: any }} [opsi]
+ * @param {{ galat?: string | null, monitor?: any, slotAktif?: number | null }} [opsi]
  */
-export function halamanWorkspace(w, { galat = null, monitor = null } = {}) {
+export function halamanWorkspace(w, { galat = null, monitor = null, slotAktif = null } = {}) {
   const kepala = `<div class="titlerow db-kepala"><div class="titlebox"><div class="ctx">Scenario Runner · kerja paralel</div><h1>Workspace</h1></div><span class="dim ws-pantau">Hanya memantau · diperbarui otomatis</span></div>`
   if (galat)
     return `${kepala}<div class="errbox" role="alert"><b>Workspace gagal dimuat</b><div class="mono">${esc(galat)}</div></div>`
   if (!w) return `${kepala}<div class="empty">Memuat workspace…</div>`
+  const kolom = w.kolom ?? []
+  const aktif = slotPonsel(kolom, slotAktif)
   return `<div class="db ws">${kepala}<div id="ws-pita">${pitaKesehatan(w)}</div>
     <section class="ws-monitor" id="ws-monitor" aria-label="Monitor perangkat">${monitorPerangkat(monitor)}</section>
-    <div class="ws-kolom-baris" id="ws-kolom">${(w.kolom ?? []).map(kolomSlot).join('')}</div>
+    ${tabSlot(kolom, aktif)}
+    <div class="ws-kolom-baris" id="ws-kolom">${kolom.map((c, i) => kolomSlot(c, i === aktif)).join('')}</div>
     <div class="ws-bawah">${stripIntegrasi(w.integrasi)}${stripAntrean(w.antre ?? [], w.antreDibuang)}</div></div>`
 }
 
