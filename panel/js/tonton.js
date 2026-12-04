@@ -41,7 +41,26 @@ const tglJam = (iso) =>
  * Gabung kerangka skenario (selalu lengkap) dengan hasil langkah jalan: satu objek per langkah.
  * `data` = respons /api/tonton: `langkah` (StepInfo), `ringkas.langkah` (status/tiruan), `run.steps`.
  */
+
+/** Semua transaksi DB satu jalan, terbaru dulu; dipasang ke tiap langkah untuk tab Database. */
+export function pasangTransaksiRun(langkah) {
+  const semua = langkah
+    .flatMap((l) => (l.transaksi ?? []).map((t) => ({ ...t, langkah: l.n, langkahJudul: l.title })))
+    .sort((a, b) => String(b.waktu).localeCompare(String(a.waktu)))
+  const akhirLangkah = [...langkah].reverse().find((l) => l.db?.perubahan?.length)
+  for (const l of langkah) {
+    l.semuaTransaksi = semua
+    l.perubahanAkhir = akhirLangkah
+      ? { n: akhirLangkah.n, title: akhirLangkah.title, perubahan: akhirLangkah.db.perubahan }
+      : null
+  }
+  return langkah
+}
+
 export function gabungLangkah(data) {
+  return pasangTransaksiRun(gabungLangkahMentah(data))
+}
+function gabungLangkahMentah(data) {
   const ringkas = data?.ringkas?.langkah ?? []
   const steps = data?.run?.steps ?? []
   return (data?.langkah ?? []).map((l, i) => {
@@ -82,7 +101,10 @@ const STATUS_LANGSUNG = {
  * per langkah, bentuknya sama dengan gabungLangkah supaya dipakai pemutar/rincian/peta yang sama.
  * Status = status langkah langsung (berjalan | lulus | gagal | dihentikan | belum).
  */
-export function gabungLangsung(run, kerangka) {
+export function gabungLangsung(...a) {
+  return pasangTransaksiRun(gabungLangsungMentah(...a))
+}
+function gabungLangsungMentah(run, kerangka) {
   const ringkas = kerangka?.ringkas?.langkah ?? []
   const dasar = run?.steps?.length ? run.steps : (kerangka?.langkah ?? [])
   return dasar.map((l, i) => {
@@ -285,7 +307,6 @@ export function tabApi(l) {
     .join('')
 }
 
-const JENIS_DB = { dibuat: 'INSERT', berubah: 'UPDATE', dihapus: 'DELETE' }
 const nilai = (v) =>
   v === null || v === undefined ? '∅' : typeof v === 'object' ? JSON.stringify(v) : String(v)
 
@@ -352,37 +373,43 @@ export function bagianTransaksi(l) {
 }
 
 export function tabDb(l) {
-  const d = l.db
-  // Snapshot DB diambil SETELAH langkah selesai; saat langkah masih jalan belum ada datanya.
-  const belumSelesai = ['berjalan', 'jalan', 'menunggu', 'jeda', 'belum', 'siap'].includes(l.status)
-  const tx = bagianTransaksi(l)
-  if (!d && tx) return tx
-  if (!d)
-    return belumSelesai
-      ? '<p class="dim">Perubahan DB tampil setelah langkah ini selesai (snapshot diambil di akhir langkah, ±1 detik) — atau seketika bila ada transaksi (request tulis).</p>'
-      : '<p class="dim">Pemeriksaan DB tidak dikonfigurasi atau tidak jalan di langkah ini.</p>'
-  if (d.status === 'memeriksa')
-    return `${tx}<p class="dim"><span class="putar kecil" aria-hidden="true"></span> Memeriksa perubahan DB langkah ini…</p>`
-  const dok = (d.dokumen ?? [])
-    .map(
-      (
-        x,
-      ) => `<div class="tn-db"><div class="tn-db-hd mono"><span class="warn-t">${esc(JENIS_DB[x.jenis] ?? x.jenis)}</span><b>${esc(x.tabel)}</b><span class="dim">${esc(x.label ?? '')}</span></div>
-      ${
-        x.perubahan?.length
-          ? `<table class="tn-db-tb mono"><tbody>${x.perubahan.map((p) => `<tr><td class="dim">${esc(p.kolom)}</td><td class="bad-t">${esc(nilai(p.dari))}</td><td class="ok-t">${esc(nilai(p.ke))}</td></tr>`).join('')}</tbody></table>`
-          : '<div class="dim tn-db-nol">Tidak ada kolom berubah.</div>'
-      }</div>`,
-    )
-    .join('')
-  const pel = (d.pelanggaran ?? []).length
-    ? `<div class="tn-pre bad">${d.pelanggaran.map((p) => esc(typeof p === 'string' ? p : (p.pesan ?? JSON.stringify(p)))).join('<br>')}</div>`
+  // Perubahan TERAKHIR di seluruh jalan (bukan per langkah): transaksi terbaru dibuka, sisanya dilipat.
+  const semua = l.semuaTransaksi ?? []
+  const pel = (l.db?.pelanggaran ?? []).length
+    ? `<div class="tn-pre bad">${l.db.pelanggaran.map((p) => esc(typeof p === 'string' ? p : (p.pesan ?? JSON.stringify(p)))).join('<br>')}</div>`
     : ''
-  const tabel = tabelPerubahan(d.perubahan)
-  const judul = (x) => `<div class="tn-db-judul dim">${x}</div>`
-  if (!dok && !tabel && !pel && !tx)
-    return '<p class="dim">Tidak ada baris yang berubah di langkah ini.</p>'
-  return `${tx}${pel}${dok ? judul('Dokumen dipantau') + dok : ''}${tabel ? judul('Semua perubahan baris') + tabel : ''}`
+  const kartuTx = (t, buka) => {
+    const req = (t.requests ?? [])
+      .map(
+        (r) =>
+          `<span class="mono"><b>${esc(r.method)}</b> ${esc(r.path)} <span class="dim">${esc(r.status)}</span></span>`,
+      )
+      .join('<br>')
+    const hasil =
+      t.db === undefined
+        ? '<div class="dim"><span class="putar kecil" aria-hidden="true"></span> Memeriksa…</div>'
+        : !t.db
+          ? '<div class="dim tn-db-nol">Jejak baris tidak tersedia.</div>'
+          : t.db.length
+            ? tabelPerubahan(t.db)
+            : '<div class="dim tn-db-nol">Tidak ada baris yang berubah.</div>'
+    const ket = `<div class="dim tn-db-nol">${esc(jam(t.waktu))} · langkah ${t.langkah}${t.aksiTeks ? ` · ${esc(t.aksiTeks)}` : ''}</div>`
+    return buka
+      ? `<div class="tn-tx"><div>${req}</div>${ket}${hasil}</div>`
+      : `<details class="tn-tx"><summary>${req}</summary>${ket}${hasil}</details>`
+  }
+  if (semua.length) {
+    const [akhir, ...lalu] = semua
+    return `${pel}<div class="tn-db-judul dim">Perubahan terakhir</div>${kartuTx(akhir, true)}${
+      lalu.length
+        ? `<details class="tn-db-lalu"><summary class="dim">Sebelumnya (${lalu.length})</summary>${lalu.map((t) => kartuTx(t, false)).join('')}</details>`
+        : ''
+    }`
+  }
+  const pa = l.perubahanAkhir
+  if (pa)
+    return `${pel}<div class="tn-db-judul dim">Perubahan terakhir · langkah ${pa.n}</div>${tabelPerubahan(pa.perubahan)}`
+  return `${pel}<p class="dim">Belum ada perubahan DB di jalan ini. Begitu ada transaksi (request tulis), perubahannya langsung tampil di sini.</p>`
 }
 
 export function tabCek(l) {
@@ -419,10 +446,7 @@ export function rincianLangkah(l, tab, chipTiket) {
   const jml = {
     aksi: l.aksi.length,
     api: l.requests.length,
-    db:
-      (l.db?.dokumen?.length ?? 0) +
-      (l.db?.perubahan?.length ?? 0) +
-      (l.db?.perubahan?.length ? 0 : (l.transaksi ?? []).length),
+    db: (l.semuaTransaksi ?? []).length,
     cek: l.cek.length,
     galat: ada.galat,
   }
