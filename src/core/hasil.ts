@@ -30,19 +30,20 @@ export function alasanGagal(r: Pick<RunResult, 'error' | 'steps'>): string | nul
   return l.error ? `Langkah ${l.n} (${l.id}): ${l.error}` : `Langkah ${l.n} (${l.id}) gagal`
 }
 
-/** Jumlah langkah yang memuat aksi pustaka bertanda `pengecualianDb` (di capai atau aksi). */
-export function hitungTiruan(s: Skenario | null | undefined): number {
-  if (!s) return 0
-  let n = 0
-  for (const l of s.langkah) {
-    const pakai = [...(l.capai ?? []), ...l.aksi].some((a) => {
+/** Per langkah: true bila memuat aksi pustaka bertanda `pengecualianDb` (di capai atau aksi). */
+export function langkahTiruan(s: Skenario | null | undefined): boolean[] {
+  if (!s) return []
+  return s.langkah.map((l) =>
+    [...(l.capai ?? []), ...l.aksi].some((a) => {
       const j = jenisAksi(a)
       return !!PUSTAKA[String((a as Record<string, unknown>)[j])]?.pengecualianDb
-    })
-    if (pakai) n++
-  }
-  return n
+    }),
+  )
 }
+
+/** Jumlah langkah yang memuat aksi pustaka bertanda `pengecualianDb`. */
+export const hitungTiruan = (s: Skenario | null | undefined): number =>
+  langkahTiruan(s).filter(Boolean).length
 
 /** Susun hasil dari jalan terakhir. `commitBaru` null = tak diketahui (repo v2 tak ada) → tetap lulus. */
 export function susunHasil(
