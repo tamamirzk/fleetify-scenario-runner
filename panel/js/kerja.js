@@ -5,6 +5,7 @@
 // Kode | Catatan) ada di bagian "Detail" yang dilipat. Fungsi murni → HTML (diuji Vitest).
 import { chipStatus, esc } from './komponen.js'
 import { diffHtml } from './laporan.js'
+import { barisTerminalHtml as terminalHtml } from './terminal.js'
 
 export const TAHAP = [
   ['diambil', 'Diambil'],
@@ -1712,22 +1713,8 @@ function bagianDetail(
 
 /** Terminal sesi Claude Code (baca-saja): baris dari GET /api/kerja/<KEY>/terminal. */
 export function barisTerminalHtml(baris) {
-  return baris
-    .map((b) => {
-      let kelas = 'kj-tm-lanjut'
-      let isi = esc(b)
-      if (b.startsWith('> ')) kelas = 'kj-tm-user'
-      else if (b.startsWith('⏺ ')) {
-        // Pemanggilan alat: "⏺ Bash(perintah)", "⏺ Read(berkas)"; selain itu teks Claude.
-        const m = /^⏺ ([A-Z][A-Za-z_]*)(\(.*)$/.exec(b)
-        if (m) {
-          kelas = 'kj-tm-alat'
-          isi = `⏺ <b>${esc(m[1])}</b>${esc(m[2])}`
-        } else kelas = 'kj-tm-teks'
-      } else if (/^\s*⎿/.test(b)) kelas = 'kj-tm-hasil'
-      return `<div class="${kelas}">${isi || '&nbsp;'}</div>`
-    })
-    .join('')
+  // Satu penampil terminal untuk Kerja dan Workspace (gaya per jenis baris, markdown sudah dibersihkan server).
+  return terminalHtml(baris)
 }
 
 /** Panel terminal: kepala (titik status + judul) + badan yang diisi `barisTerminalHtml`. */

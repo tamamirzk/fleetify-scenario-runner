@@ -66,10 +66,12 @@ describe('bagian baru halaman Kerja', () => {
       '⏺ Selesai <b>',
       '  lanjutan',
     ])
-    expect(h).toContain('class="kj-tm-user"')
-    expect(h).toContain('class="kj-tm-alat">⏺ <b>Bash</b>(ls)')
-    expect(h).toContain('class="kj-tm-hasil"')
-    expect(h).toContain('class="kj-tm-teks">⏺ Selesai &lt;b&gt;')
+    // Halaman Kerja memakai penampil terminal bersama (panel/js/terminal.js, kelas tm-*).
+    expect(h).toContain('tm-pengguna')
+    expect(h).toContain('tm-alat')
+    expect(h).toContain('Bash')
+    expect(h).toContain('tm-hasil')
+    expect(h).toContain('⏺ Selesai &lt;b&gt;')
   })
   it('bagian tiket.md diambil per judul tebal', () => {
     const md = '**Problem Statement / Background:**\nA\n\n**Objective:**\nB\n\n**Scope:**\nC'
