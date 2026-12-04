@@ -176,3 +176,37 @@ export function nilaiPernyataan(
     lulus: nilai.every((v) => cocokNilaiDb(v, diharapkan)),
   }
 }
+
+/**
+ * Dua penunjuk jejak untuk diff berurutan: `total` (snapshot akhir langkah terakhir, pembanding
+ * perubahan per langkah) dan `aksi` (snapshot terakhir apa pun, pembanding perubahan per aksi).
+ * Snapshot langkah menggeser keduanya; snapshot aksi hanya menggeser `aksi`, jadi total langkah utuh.
+ * Dipanggil dalam urutan antrean snapshot.
+ */
+export class PenunjukJejak {
+  private total: SnapshotJejak | null = null
+  private aksi: SnapshotJejak | null = null
+
+  awal(j: SnapshotJejak | null) {
+    this.total = j
+    this.aksi = j
+  }
+
+  /** Snapshot akhir langkah: diff terhadap snapshot langkah sebelumnya (undefined bila tak bisa dibanding). */
+  langkah(j: SnapshotJejak | undefined): PerubahanTabel[] | undefined {
+    const r = j && this.total ? diffJejak(this.total, j) : undefined
+    if (j) {
+      this.total = j
+      this.aksi = j
+    }
+    return r
+  }
+
+  /** Snapshot ringan setelah satu aksi: diff terhadap snapshot sebelumnya (aksi atau langkah). */
+  perAksi(j: SnapshotJejak | undefined): PerubahanTabel[] | null {
+    if (!j || !this.aksi) return null
+    const r = diffJejak(this.aksi, j)
+    this.aksi = j
+    return r
+  }
+}

@@ -59,6 +59,7 @@ export function gabungLangkah(data) {
       requests: s.requests ?? [],
       cek: s.cek ?? [],
       db: s.db ?? null,
+      transaksi: s.transaksi ?? [],
       galat: s.galat ?? [],
     }
   })
@@ -98,6 +99,7 @@ export function gabungLangsung(run, kerangka) {
       requests: s.requests ?? [],
       cek: s.cek ?? [],
       db: s.db ?? null,
+      transaksi: s.transaksi ?? [],
       galat: s.galat ?? [],
     }
   })
@@ -259,9 +261,15 @@ const ST_AKSI = { selesai: ['ok-t', '✓'], gagal: ['bad-t', '×'], dihentikan: 
 export function tabAksi(l) {
   if (!l.aksi.length) return '<p class="dim">Belum ada aksi tercatat untuk langkah ini.</p>'
   return `<ol class="tn-aksi mono">${l.aksi
-    .map((a) => {
+    .map((a, idx) => {
       const [k, t] = ST_AKSI[a.status] ?? ['dim', '○']
-      return `<li><span class="${k}" aria-label="${esc(a.status)}">${t}</span><span class="tn-ak-teks">${esc(a.teks)}</span><span class="dim">${esc(dtk(a.ms))}</span></li>`
+      const baris = (l.transaksi ?? [])
+        .filter((x) => x.aksi === idx && Array.isArray(x.db))
+        .reduce((n, x) => n + x.db.reduce((m, tb) => m + tb.insert + tb.update + tb.delete, 0), 0)
+      const dbTanda = baris
+        ? ` <span class="dim" title="Baris DB yang berubah akibat transaksi di aksi ini">DB +${baris}</span>`
+        : ''
+      return `<li><span class="${k}" aria-label="${esc(a.status)}">${t}</span><span class="tn-ak-teks">${esc(a.teks)}${dbTanda}</span><span class="dim">${esc(dtk(a.ms))}</span></li>`
     })
     .join('')}</ol>${l.error ? `<pre class="tn-pre bad">${esc(l.error)}</pre>` : ''}`
 }
@@ -281,34 +289,9 @@ const JENIS_DB = { dibuat: 'INSERT', berubah: 'UPDATE', dihapus: 'DELETE' }
 const nilai = (v) =>
   v === null || v === undefined ? '∅' : typeof v === 'object' ? JSON.stringify(v) : String(v)
 
-export function tabDb(l) {
-  const d = l.db
-  // Snapshot DB diambil SETELAH langkah selesai; saat langkah masih jalan belum ada datanya.
-  const belumSelesai = ['berjalan', 'jalan', 'menunggu', 'jeda', 'belum', 'siap'].includes(l.status)
-  if (!d)
-    return belumSelesai
-      ? '<p class="dim">Perubahan DB tampil setelah langkah ini selesai (snapshot diambil di akhir langkah, ±1 detik).</p>'
-      : '<p class="dim">Pemeriksaan DB tidak dikonfigurasi atau tidak jalan di langkah ini.</p>'
-  if (d.status === 'memeriksa')
-    return '<p class="dim"><span class="putar kecil" aria-hidden="true"></span> Memeriksa perubahan DB langkah ini…</p>'
-  const dok = (d.dokumen ?? [])
-    .map(
-      (
-        x,
-      ) => `<div class="tn-db"><div class="tn-db-hd mono"><span class="warn-t">${esc(JENIS_DB[x.jenis] ?? x.jenis)}</span><b>${esc(x.tabel)}</b><span class="dim">${esc(x.label ?? '')}</span></div>
-      ${
-        x.perubahan?.length
-          ? `<table class="tn-db-tb mono"><tbody>${x.perubahan.map((p) => `<tr><td class="dim">${esc(p.kolom)}</td><td class="bad-t">${esc(nilai(p.dari))}</td><td class="ok-t">${esc(nilai(p.ke))}</td></tr>`).join('')}</tbody></table>`
-          : '<div class="dim tn-db-nol">Tidak ada kolom berubah.</div>'
-      }</div>`,
-    )
-    .join('')
-  const pel = (d.pelanggaran ?? []).length
-    ? `<div class="tn-pre bad">${d.pelanggaran.map((p) => esc(typeof p === 'string' ? p : (p.pesan ?? JSON.stringify(p)))).join('<br>')}</div>`
-    : ''
-  // Semua perubahan baris per tabel (jejak transaksi), bukan hanya dokumen yang dipantau.
-  const OP = { INSERT: ['ok-t', '+'], UPDATE: ['warn-t', '~'], DELETE: ['bad-t', '−'] }
-  const tabel = (d.perubahan ?? [])
+const OP = { INSERT: ['ok-t', '+'], UPDATE: ['warn-t', '~'], DELETE: ['bad-t', '−'] }
+export function tabelPerubahan(daftar) {
+  return (daftar ?? [])
     .map((t) => {
       const ringkas = [
         t.insert && `+${t.insert}`,
@@ -337,10 +320,69 @@ export function tabDb(l) {
       return `<div class="tn-db"><div class="tn-db-hd mono"><b>${esc(t.tabel)}</b><span class="dim">${esc(ringkas)}</span></div>${baris}${lebih}</div>`
     })
     .join('')
+}
+
+/** "Per transaksi": perubahan baris tepat setelah request tulis, terisi realtime selama langkah berjalan. */
+export function bagianTransaksi(l) {
+  const daftar = l.transaksi ?? []
+  if (!daftar.length) return ''
+  const isi = daftar
+    .map((t) => {
+      const req = t.requests
+        .map(
+          (r) =>
+            `<span class="mono"><b>${esc(r.method)}</b> ${esc(r.path)} <span class="dim">${esc(r.status)}</span></span>`,
+        )
+        .join('<br>')
+      const aksi = t.aksiTeks
+        ? `<div class="dim tn-db-nol">saat aksi: ${esc(t.aksiTeks)}</div>`
+        : ''
+      const hasil =
+        t.db === undefined
+          ? '<div class="dim"><span class="putar kecil" aria-hidden="true"></span> Memeriksa…</div>'
+          : !t.db
+            ? '<div class="dim tn-db-nol">Jejak baris tidak tersedia.</div>'
+            : t.db.length
+              ? tabelPerubahan(t.db)
+              : '<div class="dim tn-db-nol">Tidak ada baris yang berubah.</div>'
+      return `<div class="tn-tx"><div>${req}</div>${aksi}${hasil}</div>`
+    })
+    .join('')
+  return `<div class="tn-db-judul dim">Per transaksi</div>${isi}`
+}
+
+export function tabDb(l) {
+  const d = l.db
+  // Snapshot DB diambil SETELAH langkah selesai; saat langkah masih jalan belum ada datanya.
+  const belumSelesai = ['berjalan', 'jalan', 'menunggu', 'jeda', 'belum', 'siap'].includes(l.status)
+  const tx = bagianTransaksi(l)
+  if (!d && tx) return tx
+  if (!d)
+    return belumSelesai
+      ? '<p class="dim">Perubahan DB tampil setelah langkah ini selesai (snapshot diambil di akhir langkah, ±1 detik) — atau seketika bila ada transaksi (request tulis).</p>'
+      : '<p class="dim">Pemeriksaan DB tidak dikonfigurasi atau tidak jalan di langkah ini.</p>'
+  if (d.status === 'memeriksa')
+    return `${tx}<p class="dim"><span class="putar kecil" aria-hidden="true"></span> Memeriksa perubahan DB langkah ini…</p>`
+  const dok = (d.dokumen ?? [])
+    .map(
+      (
+        x,
+      ) => `<div class="tn-db"><div class="tn-db-hd mono"><span class="warn-t">${esc(JENIS_DB[x.jenis] ?? x.jenis)}</span><b>${esc(x.tabel)}</b><span class="dim">${esc(x.label ?? '')}</span></div>
+      ${
+        x.perubahan?.length
+          ? `<table class="tn-db-tb mono"><tbody>${x.perubahan.map((p) => `<tr><td class="dim">${esc(p.kolom)}</td><td class="bad-t">${esc(nilai(p.dari))}</td><td class="ok-t">${esc(nilai(p.ke))}</td></tr>`).join('')}</tbody></table>`
+          : '<div class="dim tn-db-nol">Tidak ada kolom berubah.</div>'
+      }</div>`,
+    )
+    .join('')
+  const pel = (d.pelanggaran ?? []).length
+    ? `<div class="tn-pre bad">${d.pelanggaran.map((p) => esc(typeof p === 'string' ? p : (p.pesan ?? JSON.stringify(p)))).join('<br>')}</div>`
+    : ''
+  const tabel = tabelPerubahan(d.perubahan)
   const judul = (x) => `<div class="tn-db-judul dim">${x}</div>`
-  if (!dok && !tabel && !pel)
+  if (!dok && !tabel && !pel && !tx)
     return '<p class="dim">Tidak ada baris yang berubah di langkah ini.</p>'
-  return `${pel}${dok ? judul('Dokumen dipantau') + dok : ''}${tabel ? judul('Semua perubahan baris') + tabel : ''}`
+  return `${tx}${pel}${dok ? judul('Dokumen dipantau') + dok : ''}${tabel ? judul('Semua perubahan baris') + tabel : ''}`
 }
 
 export function tabCek(l) {
@@ -377,7 +419,10 @@ export function rincianLangkah(l, tab, chipTiket) {
   const jml = {
     aksi: l.aksi.length,
     api: l.requests.length,
-    db: (l.db?.dokumen?.length ?? 0) + (l.db?.perubahan?.length ?? 0),
+    db:
+      (l.db?.dokumen?.length ?? 0) +
+      (l.db?.perubahan?.length ?? 0) +
+      (l.db?.perubahan?.length ? 0 : (l.transaksi ?? []).length),
     cek: l.cek.length,
     galat: ada.galat,
   }

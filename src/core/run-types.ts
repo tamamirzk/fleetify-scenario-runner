@@ -21,6 +21,17 @@ export interface AksiResult {
   ms: number | null
 }
 
+/** Satu transaksi (atau beberapa request beruntun, debounce ±300 ms) dan perubahan baris DB akibatnya. */
+export interface TransaksiDb {
+  requests: { method: string; path: string; status: number; waktu: string }[]
+  /** Indeks aksi yang sedang berjalan saat request tiba (null = di luar aksi). */
+  aksi: number | null
+  aksiTeks: string | null
+  waktu: string
+  /** undefined = snapshot sedang jalan; null = jejak tak tersedia. */
+  db?: PerubahanTabel[] | null
+}
+
 export interface StepResult extends StepInfo {
   status: StepStatus
   ms: number | null
@@ -28,6 +39,8 @@ export interface StepResult extends StepInfo {
   shot: string | null
   notes?: string[]
   aksi: AksiResult[]
+  /** Perubahan DB per transaksi, realtime selama langkah berjalan. */
+  transaksi?: TransaksiDb[]
   /** Pemeriksaan DB setelah langkah ini (docs/PEMERIKSAAN.md). */
   db?: DbLangkah
   /** Pemeriksaan UI setelah langkah ini (docs/PEMERIKSAAN.md, bagian UI). */
