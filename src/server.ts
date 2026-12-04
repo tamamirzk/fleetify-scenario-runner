@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } f
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
+import { aksesBacaSaja } from './core/akses.ts'
 import { antreanSlot, antreanTertahan, PERINGATAN_KLASTER } from './core/antrean.ts'
 import { butuhGabungan, butuhKamu, lajurKerja } from './core/butuh-kamu.ts'
 import { bagianPerhatian, jawabPertanyaan, renderCatatan } from './core/catatan.ts'
@@ -173,12 +174,19 @@ const HOST = '127.0.0.1'
 // `bun run panel -- --lan`: panel juga bisa dibuka dari HP di Wi-Fi yang sama. Akses dari luar
 // laptop wajib token (dicetak saat start, disimpan di cookie setelah tautan dibuka sekali), dan
 // aksi berdampak (push, Qolab, reset/migrasi/nyalakan slot) tetap hanya dari laptop.
-const LAN = process.argv.includes('--lan')
+// `bun run panel -- --tunnel`: untuk Cloudflare Tunnel (cloudflared → http://127.0.0.1:<port>). Sama
+// seperti --lan (akses dari luar wajib kunci) tetapi hanya mendengar di 127.0.0.1, jadi tidak terbuka
+// ke Wi-Fi. Pasang juga Cloudflare Access di depan tunnel sebagai pagar pertama.
+const TUNNEL = process.argv.includes('--tunnel')
+const LAN = TUNNEL || process.argv.includes('--lan')
 // `--tanpa-kunci`: akses dari luar tanpa kunci (atas permintaan Tams); aksi berdampak tetap diblok.
 const TANPA_KUNCI = LAN && process.argv.includes('--tanpa-kunci')
-const KUNCI_LAN = LAN ? crypto.randomUUID().replace(/-/g, '') : ''
-const AKSI_HANYA_LAPTOP =
-  /push|qolab|plane|\/reset|\/migrasi|\/nyalakan|\/matikan|\/hentikan|\/terminal/
+// Kunci tetap antar-restart bila PANEL_KUNCI diisi di .env (hex), supaya cookie di HP tidak basi.
+const KUNCI_LAN = LAN
+  ? /^[a-f0-9]{16,}$/.test(process.env.PANEL_KUNCI ?? '')
+    ? (process.env.PANEL_KUNCI as string)
+    : crypto.randomUUID().replace(/-/g, '')
+  : ''
 // Permintaan lewat tunnel/proxy (Cloudflare dll.) masuk dari 127.0.0.1 tetapi membawa header
 // penerus: diperlakukan sebagai dari luar, jadi tetap wajib kunci dan aksi berdampak tetap diblok.
 const dariLaptop = (req: IncomingMessage) =>
@@ -1618,8 +1626,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
     if (!TANPA_KUNCI && kunciCookie(req) !== KUNCI_LAN)
       return send(res, 401, { error: 'Buka tautan berkunci dari laptop' })
-    if (req.method !== 'GET' && AKSI_HANYA_LAPTOP.test(url.pathname))
-      return send(res, 403, { error: 'Aksi ini hanya dari laptop' })
+    // Dari luar laptop panel BACA-SAJA: semua selain GET/HEAD ditolak, bukan hanya daftar aksi
+    // berdampak (daftar mudah tertinggal saat endpoint tulis baru ditambah).
+    if (!aksesBacaSaja(req.method, url.pathname))
+      return send(res, 403, { error: 'Panel baca-saja dari luar laptop' })
   }
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html'))
     return send(res, 200, readFileSync(PANEL, 'utf8'), 'text/html; charset=utf-8')
@@ -1754,7 +1764,7 @@ if (existsSync(config.scenariosDir))
     watchTimer = setTimeout(() => broadcast('scenarios', Date.now()), 300)
   })
 
-server.listen(config.port, LAN ? '0.0.0.0' : HOST, () => {
+server.listen(config.port, LAN && !TUNNEL ? '0.0.0.0' : HOST, () => {
   // Monitor perangkat Workspace: sampel tiap ±3 detik ke buffer cincin (baca-saja lewat /api/monitor).
   mulaiMonitor(() => semuaSlot().map((d) => [d.n, d.worktree]))
   // Isi cache Tugas saya sejak awal: laporan Kerja dan Dashboard memakai status Qolab terkini.
@@ -1762,7 +1772,11 @@ server.listen(config.port, LAN ? '0.0.0.0' : HOST, () => {
   console.log(
     `Scenario Runner Fleetify: http://127.0.0.1:${config.port} (${headed ? 'headed' : 'headless'}) · ${config.webUrl} · tenant ${config.tenantSlug}`,
   )
-  if (LAN)
+  if (TUNNEL)
+    console.log(
+      `Tunnel (baca-saja): arahkan cloudflared ke http://127.0.0.1:${config.port}, lalu buka sekali dari HP: https://<host-tunnel>/?kunci=${KUNCI_LAN}`,
+    )
+  else if (LAN)
     for (const a of Object.values(networkInterfaces()).flat())
       if (a && a.family === 'IPv4' && !a.internal)
         console.log(`HP (Wi-Fi sama): http://${a.address}:${config.port}/?kunci=${KUNCI_LAN}`)
