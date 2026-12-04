@@ -10866,3 +10866,14 @@ details.kj-tiket > summary h2 {
     width: 100%;
   }
 }
+.tn-db-judul {
+  margin: 10px 0 6px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.tn-db-baris summary {
+  cursor: pointer;
+  padding: 4px 0;
+  font-size: 12px;
+}

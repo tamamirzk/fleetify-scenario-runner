@@ -300,7 +300,41 @@ export function tabDb(l) {
   const pel = (d.pelanggaran ?? []).length
     ? `<div class="tn-pre bad">${d.pelanggaran.map((p) => esc(typeof p === 'string' ? p : (p.pesan ?? JSON.stringify(p)))).join('<br>')}</div>`
     : ''
-  return `${dok || '<p class="dim">Tidak ada baris dokumen yang dipantau berubah.</p>'}${pel}`
+  // Semua perubahan baris per tabel (jejak transaksi), bukan hanya dokumen yang dipantau.
+  const OP = { INSERT: ['ok-t', '+'], UPDATE: ['warn-t', '~'], DELETE: ['bad-t', '−'] }
+  const tabel = (d.perubahan ?? [])
+    .map((t) => {
+      const ringkas = [
+        t.insert && `+${t.insert}`,
+        t.update && `~${t.update}`,
+        t.delete && `−${t.delete}`,
+      ]
+        .filter(Boolean)
+        .join(' ')
+      const baris = (t.baris ?? [])
+        .slice(0, 20)
+        .map((b) => {
+          const [k, tanda] = OP[b.operasi] ?? ['dim', '·']
+          const kolom = (b.kolom ?? [])
+            .map(
+              (c) =>
+                `<tr><td class="dim">${esc(c.kolom)}</td><td class="bad-t">${b.operasi === 'INSERT' ? '' : esc(nilai(c.dari))}</td><td class="ok-t">${b.operasi === 'DELETE' ? '' : esc(nilai(c.ke))}</td></tr>`,
+            )
+            .join('')
+          return `<details class="tn-db-baris"><summary class="mono"><span class="${k}">${tanda} ${esc(b.operasi)}</span> <span class="dim">${esc(String(b.kunci ?? '').slice(0, 12))}</span></summary><table class="tn-db-tb mono"><tbody>${kolom}</tbody></table></details>`
+        })
+        .join('')
+      const lebih =
+        (t.baris?.length ?? 0) > 20
+          ? `<div class="dim tn-db-nol">… ${t.baris.length - 20} baris lagi</div>`
+          : ''
+      return `<div class="tn-db"><div class="tn-db-hd mono"><b>${esc(t.tabel)}</b><span class="dim">${esc(ringkas)}</span></div>${baris}${lebih}</div>`
+    })
+    .join('')
+  const judul = (x) => `<div class="tn-db-judul dim">${x}</div>`
+  if (!dok && !tabel && !pel)
+    return '<p class="dim">Tidak ada baris yang berubah di langkah ini.</p>'
+  return `${pel}${dok ? judul('Dokumen dipantau') + dok : ''}${tabel ? judul('Semua perubahan baris') + tabel : ''}`
 }
 
 export function tabCek(l) {
@@ -337,7 +371,7 @@ export function rincianLangkah(l, tab, chipTiket) {
   const jml = {
     aksi: l.aksi.length,
     api: l.requests.length,
-    db: l.db?.dokumen?.length ?? 0,
+    db: (l.db?.dokumen?.length ?? 0) + (l.db?.perubahan?.length ?? 0),
     cek: l.cek.length,
     galat: ada.galat,
   }
