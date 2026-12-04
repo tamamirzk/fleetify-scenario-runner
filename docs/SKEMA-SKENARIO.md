@@ -113,6 +113,7 @@ Persona yang dikenal: `mbl.superintendent` (Bagus), `mbl.plant-superintendent` (
 | `deskripsi` | | Paragraf penjelasan untuk kartu deskripsi runner dan Ringkasan: apa yang dilakukan dan dibuktikan |
 | `harusTerlihat` | ya | Yang harus terlihat di layar setelah langkah (tampil besar di panel). Ini teks untuk penonton; pemeriksaan otomatisnya ditulis sebagai aksi `pastikanTerlihat` |
 | `sebagai` | | Persona jendela untuk langkah ini. Bila berbeda dari langkah sebelumnya, runner berganti akun di jendela yang sama (banner "Ganti akun") |
+| `membuktikan` | | Kriteria tiket yang dibuktikan langkah ini: `["FMS-266#3", "FMS-262#1"]`, format `<KEY>#<nomor>`, nomor = urutan kriteria (mulai 1) di `verifikasi` pada `kerja/<KEY>/kerja.json`. `check:scenarios` memperingatkan bila KEY tidak ada di `tiket` skenario, dan gagal bila nomor melebihi jumlah kriteria (bila kerja.json ada; folder kerja bisa diarahkan dengan `RUNNER_KERJA_DIR`). Ikut tercatat di `result.json` per langkah |
 | `diBelakangLayar` | | `true` bila inti langkah terjadi lewat API |
 | `capai` | | Aksi API yang membawa data ke awal langkah ini, supaya panel bisa **mulai dari langkah ini**. `[]` = data `siapkan` sudah cukup. Tanpa `capai`, langkah hanya bisa dimulai dengan data jalan yang berhenti tepat sebelumnya |
 | `aksi` | ya | Daftar aksi, dijalankan berurutan |

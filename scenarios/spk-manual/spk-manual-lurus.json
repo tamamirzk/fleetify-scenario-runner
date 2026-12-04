@@ -91,6 +91,7 @@
       "deskripsi": "Penawaran PB-10K berisi dua part paket dan satu jasa. Oli Mesin tetap diambil dari gudang; Fuel Filter tidak ada stoknya, jadi sumber materialnya diganti Non-gudang (beli lokal) dan harganya diketik sendiri, lalu draf disimpan.",
       "sebagai": "mbl.planner",
       "harusTerlihat": "Fuel Filter bersumber Non-gudang (beli lokal) dengan harga Rp 425.000; Oli Mesin tetap Stok perusahaan",
+      "membuktikan": ["FMS-266#1"],
       "capai": [
         {
           "api": "spk-manual-order",
@@ -234,6 +235,7 @@
       "deskripsi": "Setelah penawaran disetujui, Material Request terbit otomatis. Hanya baris bersumber gudang (Oli Mesin) yang masuk MR; Fuel Filter beli lokal tidak dimintakan ke gudang.",
       "sebagai": "mbl.storekeeper",
       "harusTerlihat": "MR memuat Oli Mesin 15W-40 dan tidak memuat Fuel Filter",
+      "membuktikan": ["FMS-266#2"],
       "capai": [
         {
           "api": "spk-manual-order",
@@ -408,6 +410,7 @@
       "deskripsi": "Dokumentasi SPK Manual dimulai setelah penawaran disetujui. Material gudang sudah keluar semua, sedangkan Fuel Filter beli lokal tidak ditunggu keluar gudang (tertulis Bawa bengkel). Putri melengkapi catatan dan foto baris Fuel Filter lalu mengajukan.",
       "sebagai": "mbl.planner",
       "harusTerlihat": "Material lengkap walau Fuel Filter Bawa bengkel; 3 dari 3 baris terdokumentasi; dokumentasi diajukan",
+      "membuktikan": ["FMS-266#3"],
       "capai": [
         {
           "api": "spk-manual-order",

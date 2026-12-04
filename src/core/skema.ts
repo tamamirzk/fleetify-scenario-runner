@@ -271,6 +271,9 @@ export const PernyataanSchema = z
   })
 export type Pernyataan = z.infer<typeof PernyataanSchema>
 
+/** `<KEY>#<nomor>`: kunci tiket (FMS-266, BUG-7) dan nomor kriteria mulai 1. */
+export const POLA_MEMBUKTIKAN = /^[A-Z]+-\d+#[1-9]\d*$/
+
 export const LangkahSchema = z
   .object({
     id: kebab,
@@ -278,6 +281,8 @@ export const LangkahSchema = z
     /** Paragraf penjelasan langkah untuk kartu deskripsi runner: apa yang dilakukan dan dibuktikan. */
     deskripsi: z.string().trim().min(10).optional(),
     harusTerlihat: kalimat,
+    /** Kriteria tiket yang dibuktikan langkah ini: `<KEY>#<nomor kriteria>` (1-based, urutan `verifikasi` di kerja.json). */
+    membuktikan: z.array(z.string().regex(POLA_MEMBUKTIKAN, 'format FMS-266#3')).min(1).optional(),
     sebagai: persona.optional(),
     diBelakangLayar: z.boolean().optional(),
     /** Aksi API yang membawa data ke awal langkah ini. Tanpa `capai`, langkah hanya bisa

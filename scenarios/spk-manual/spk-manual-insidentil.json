@@ -80,6 +80,7 @@
       "deskripsi": "Dari detail tiket, Putri menekan Buat Order dan mencentang Pencatatan manual. Pilihan pemeriksaan hilang karena Order manual tidak melalui pemeriksaan, bengkel wajib dipilih, dan sistem meminta konfirmasi karena pilihan ini terkunci pada Order.",
       "sebagai": "mbl.planner",
       "harusTerlihat": "Order terbit sebagai SPK Manual, pemeriksaan dilewati otomatis",
+      "membuktikan": ["FMS-264#1", "FMS-264#2"],
       "capai": [],
       "aksi": [
         {
@@ -585,6 +586,7 @@
       "deskripsi": "Persetujuan dokumentasi SPK Manual menyelesaikan Order dan menutup tiket tertaut (pelapor dikabari). Unit yang rusak karena tiket itu dilepas ke Aktif karena tidak ada pekerjaan bengkel aktif lain pada unit.",
       "sebagai": "mbl.planner",
       "harusTerlihat": "Dokumentasi Disetujui, Order Selesai, tiket Selesai, unit Aktif",
+      "membuktikan": ["FMS-265#2"],
       "capai": [
         {
           "api": "spk-manual-order-tiket",

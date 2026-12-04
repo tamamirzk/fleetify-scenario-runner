@@ -95,6 +95,7 @@
       "deskripsi": "Dari tab Backlog PCM, Bagus memilih issue tiket, menekan Buat PCM, mencentang Pencatatan manual (SPK Manual), memilih bengkel, lalu membuat Order. Pilihan mode servis hilang karena Order manual tidak melalui pemeriksaan, dan bengkel wajib dipilih.",
       "sebagai": "mbl.superintendent",
       "harusTerlihat": "Backlog PCM memuat issue berstatus Perlu direncanakan; Order PCM terbit sebagai SPK Manual",
+      "membuktikan": ["FMS-264#1"],
       "capai": [],
       "aksi": [
         {
@@ -599,6 +600,7 @@
       "deskripsi": "Karena gerbang Dokumentasi SPK Manual punya penyetuju, permintaan muncul di Kotak Masuk Bagus berlabel Dokumentasi SPK Manual. Bagus membuka ringkasannya dan menyetujui, lalu membuka tab Backlog PCM dan melihat issue tiket berstatus Selesai.",
       "sebagai": "mbl.superintendent",
       "harusTerlihat": "Permintaan berlabel Dokumentasi SPK Manual disetujui; backlog PCM berstatus Selesai",
+      "membuktikan": ["FMS-265#4"],
       "capai": [
         {
           "api": "spk-manual-order-tiket",
@@ -695,6 +697,7 @@
       "deskripsi": "Setelah gerbang Dokumentasi SPK Manual disetujui, Order selesai, tiket tertaut ikut tertutup, dan unit kembali Aktif karena tidak ada pekerjaan bengkel aktif lain.",
       "sebagai": "mbl.planner",
       "harusTerlihat": "Order Selesai; tiket Selesai; unit Aktif",
+      "membuktikan": ["FMS-265#2"],
       "capai": [
         {
           "api": "spk-manual-order-tiket",
