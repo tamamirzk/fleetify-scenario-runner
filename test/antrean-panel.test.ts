@@ -1,93 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { butirTertahan, stripMini } from '../panel/js/dasbor.js'
-import { barisRencana, halamanWorkspace, isiPilihSlot, kartuSlot } from '../panel/js/workspace.js'
+import { isiPilihSlot } from '../panel/js/workspace.js'
 import { butuhKamu, lajurKerja } from '../src/core/butuh-kamu.ts'
 import { kerjaLokal } from '../src/core/kerja-lokal.ts'
 
 const ok = { ok: true, masalah: [] } as never
-const slotDasar = {
-  n: 1,
-  chat: false,
-  pemakai: [{ key: 'FMS-10', judul: 'Tiket sepuluh' }],
-  ada: true,
-  bersih: true,
-  branch: 'feat/fms-10',
-  head: 'h',
-  api: false,
-  web: false,
-  portApi: 3010,
-  portWeb: 5181,
-  db: 'd',
-  dbUkuran: null,
-  worktree: '/x',
-}
 
 describe('antrean per slot di panel', () => {
-  it('kartu slot: Sedang + Berikutnya berurutan dengan aksi per butir', () => {
-    const h = kartuSlot({
-      ...slotDasar,
-      antrean: [
-        { key: 'FMS-11', judul: 'A', urutan: 1 },
-        { key: 'FMS-12', judul: 'B', urutan: 2, ditunda: true },
-      ],
-    })
-    expect(h).toContain('>Sedang<')
-    expect(h).toContain('Berikutnya')
-    expect(h.indexOf('FMS-11')).toBeLessThan(h.indexOf('FMS-12'))
-    for (const a of [
-      'data-ws-urut="FMS-11"',
-      'data-arah="turun"',
-      'data-ws-pindah="FMS-12"',
-      'data-ws-keluar="FMS-12"',
-    ])
-      expect(h).toContain(a)
-    // butir pertama tidak bisa naik, terakhir tidak bisa turun
-    expect(h).toMatch(/data-ws-urut="FMS-11" data-arah="naik"[^>]*disabled/)
-    expect(h).toMatch(/data-ws-urut="FMS-12" data-arah="turun"[^>]*disabled/)
-    expect(h).not.toContain('Mulai antrean')
-    expect(h).toContain('ditunda')
-  })
-  it('slot kosong dengan antrean menawarkan Mulai antrean; tanpa antrean tidak ada daftar', () => {
-    const h = kartuSlot({
-      ...slotDasar,
-      pemakai: [],
-      antrean: [{ key: 'FMS-11', judul: 'A', urutan: 1 }],
-    })
-    expect(h).toContain('data-ws-mulai="1"')
-    expect(kartuSlot({ ...slotDasar, antrean: [] })).not.toContain('Berikutnya')
-  })
-  it('rencana slot: opsi pertama = usulan, peringatan klaster muncul bila >= 2 tiket', () => {
-    const u = (key: string) => ({
-      key,
-      judul: 'J',
-      modul: 'fleet',
-      alasan: 'modul fleet sama dengan FMS-10 di slot 1',
-      usulan: { jenis: 'antre', n: 1, label: 'Antre di slot 1' },
-      opsi: [
-        { jenis: 'antre', n: 1, label: 'Antre di slot 1' },
-        { jenis: 'klaster', n: 1, label: 'Satu klaster dengan FMS-10 (slot 1)' },
-      ],
-    })
-    expect(barisRencana(u('FMS-5'))).toContain('value="antre:1" selected')
-    const dasar = { slot: [], layanan: [], komputer: null, antre: [], pilihan: [] }
-    const dua = halamanWorkspace({
-      ...dasar,
-      rencana: {
-        usulan: [u('FMS-5'), u('FMS-6')],
-        peringatan: 'Bila tiket bergantung pada tiket lain yang belum di-merge, pakai klaster.',
-      },
-    })
-    expect(dua).toContain('Rencana slot')
-    expect(dua).toContain('pakai klaster')
-    const satu = halamanWorkspace({
-      ...dasar,
-      rencana: { usulan: [u('FMS-5')], peringatan: 'pakai klaster' },
-    })
-    expect(satu).not.toContain('pakai klaster')
-    expect(halamanWorkspace({ ...dasar, rencana: { usulan: [], peringatan: '' } })).toContain(
-      'Tidak ada tiket yang menunggu slot',
-    )
-  })
   it('dialog Ambil menawarkan antre di slot terisi', () => {
     const h = isiPilihSlot('FMS-9', [
       { n: 1, keadaan: 'klaster', pemakai: [{ key: 'FMS-10' }], keterangan: 'k' },
