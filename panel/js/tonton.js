@@ -1,0 +1,366 @@
+// Halaman tonton skenario (pola YouTube) sebagai fungsi murni: pemutar slideshow screenshot per
+// langkah, rincian langkah bertab (Aksi / API / Database / Pemeriksaan / Galat v2), peta jalur tiket,
+// dialog ringkasan tiket. Data: GET /api/tonton/<slug>[?run=] (lihat dataTonton di src/server.ts).
+import { IKON_HASIL, LABEL_HASIL, ringkasAlasan } from './galeri.js'
+import { esc } from './komponen.js'
+
+export const TAB = [
+  ['aksi', 'Aksi'],
+  ['api', 'API'],
+  ['db', 'Database'],
+  ['cek', 'Pemeriksaan'],
+  ['galat', 'Galat v2'],
+]
+/** Jumlah warna tiket di panel.css (--sr-tiket-1..8). */
+export const JUMLAH_WARNA = 8
+
+const dtk = (ms) =>
+  ms == null ? '' : `${(ms / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} dtk`
+const jam = (iso) =>
+  iso
+    ? new Date(iso).toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    : ''
+const tglJam = (iso) =>
+  iso
+    ? new Date(iso).toLocaleString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : ''
+
+// ── Data turunan (murni) ───────────────────────────────────────────────────
+
+/**
+ * Gabung kerangka skenario (selalu lengkap) dengan hasil langkah jalan: satu objek per langkah.
+ * `data` = respons /api/tonton: `langkah` (StepInfo), `ringkas.langkah` (status/tiruan), `run.steps`.
+ */
+export function gabungLangkah(data) {
+  const ringkas = data?.ringkas?.langkah ?? []
+  const steps = data?.run?.steps ?? []
+  return (data?.langkah ?? []).map((l, i) => {
+    const r = ringkas[i] ?? {}
+    const s = steps.find((x) => x.n === l.n) ?? {}
+    return {
+      ...l,
+      membuktikan: l.membuktikan ?? [],
+      status: r.status ?? 'belum',
+      tiruan: !!r.tiruan,
+      shot: s.shot ?? r.shot ?? null,
+      ms: s.ms ?? null,
+      error: s.error ?? null,
+      aksi: s.aksi ?? [],
+      requests: s.requests ?? [],
+      cek: s.cek ?? [],
+      db: s.db ?? null,
+      galat: s.galat ?? [],
+    }
+  })
+}
+
+/** Langkah awal yang ditonton: langkah gagal pertama, kalau tidak ada langkah 1. */
+export function langkahAwal(langkah) {
+  return langkah.find((l) => l.status === 'gagal')?.n ?? 1
+}
+
+/** `FMS-266#3` → { key, no }; format lain → null. */
+export function uraiBukti(m) {
+  const x = /^([A-Z]+-\d+)#(\d+)$/.exec(String(m))
+  return x ? { key: x[1], no: Number(x[2]) } : null
+}
+
+/** Peta kriteria → langkah pembukti untuk satu tiket: Map(no kriteria → [no langkah]). */
+export function buktiKriteria(key, langkah) {
+  const out = new Map()
+  for (const l of langkah)
+    for (const m of l.membuktikan ?? []) {
+      const u = uraiBukti(m)
+      if (u?.key !== key) continue
+      out.set(u.no, [...(out.get(u.no) ?? []), l.n])
+    }
+  return out
+}
+
+/**
+ * Peta jalur tiket: satu baris per tiket (urutan `tiket` skenario, lalu tiket yang hanya muncul di
+ * `membuktikan`), satu sel per langkah. Titik di langkah yang membuktikan kriteria tiket itu (label
+ * = nomor kriteria, digabung koma), garis dari titik pertama ke terakhir. `tiruan` = langkah tiruan.
+ */
+export function susunPeta(langkah, tiket = [], info = {}) {
+  const keys = [...tiket]
+  for (const l of langkah)
+    for (const m of l.membuktikan ?? []) {
+      const u = uraiBukti(m)
+      if (u && !keys.includes(u.key)) keys.push(u.key)
+    }
+  return keys.map((key, i) => {
+    const titik = new Map()
+    for (const l of langkah)
+      for (const m of l.membuktikan ?? []) {
+        const u = uraiBukti(m)
+        if (u?.key === key) titik.set(l.n, [...(titik.get(l.n) ?? []), u.no])
+      }
+    const ns = [...titik.keys()]
+    const dari = ns.length ? Math.min(...ns) : null
+    const sampai = ns.length ? Math.max(...ns) : null
+    return {
+      key,
+      warna: (i % JUMLAH_WARNA) + 1,
+      judul: info[key]?.judul ?? null,
+      dari,
+      sampai,
+      sel: langkah.map((l) => {
+        const no = titik.get(l.n)
+        return {
+          n: l.n,
+          label: no ? no.sort((a, b) => a - b).join(',') : null,
+          tiruan: !!(no && l.tiruan),
+          // Garis menyambung ke kiri/kanan sel selama masih di dalam rentang titik pertama–terakhir.
+          kiri: dari != null && l.n > dari && l.n <= sampai,
+          kanan: dari != null && l.n >= dari && l.n < sampai,
+        }
+      }),
+    }
+  })
+}
+
+/** Baris peta yang titiknya jatuh di langkah n (untuk chip tiket di rincian langkah). */
+export const tiketDiLangkah = (peta, n) =>
+  peta
+    .filter((b) => b.sel.find((s) => s.n === n)?.label)
+    .map((b) => ({ key: b.key, warna: b.warna, label: b.sel.find((s) => s.n === n)?.label }))
+
+// ── HTML ───────────────────────────────────────────────────────────────────
+
+export function badgeHasil(st) {
+  return `<span class="gl-badge ${st} tn-badge">${IKON_HASIL[st]} ${LABEL_HASIL[st]}</span>`
+}
+
+/** Kepala halaman: kembali, judul, badge hasil, alasan, pilihan jalan. */
+export function kepalaTonton(data) {
+  const h = data.hasil ?? {}
+  const st = h.status ?? 'belum'
+  const run = data.run
+  const alasan =
+    st === 'gagal' || st === 'basi'
+      ? `<div class="tn-alasan ${st}" role="status"><b>${st === 'gagal' ? 'Gagal' : 'Basi'}:</b> ${esc(ringkasAlasan(h.alasan ?? run?.error ?? '', 400))}</div>`
+      : ''
+  const meta = [
+    run ? `Jalan ${tglJam(run.ended_at ?? run.started_at)}` : 'Belum pernah dijalankan',
+    h.tiruan ? `◆ ${h.tiruan} langkah tiruan` : '',
+  ].filter(Boolean)
+  const pilih =
+    data.runs?.length > 1
+      ? `<label class="tn-jalan"><span class="sr">Jalan yang ditonton</span><select id="tn-jalan" aria-label="Jalan yang ditonton">${data.runs
+          .map(
+            (r) =>
+              `<option value="${esc(r.run_id)}"${r.run_id === run?.run_id ? ' selected' : ''}>${esc(tglJam(r.started_at))} · ${esc(r.status)}</option>`,
+          )
+          .join('')}</select></label>`
+      : ''
+  return `<header class="tn-hd"><a class="tn-balik" href="#/">‹ Galeri</a>
+      <h1>${esc(data.judul)}</h1>${badgeHasil(st)}
+      <span class="tn-meta dim">${esc(meta.join(' · '))} · <span class="mono">${esc(data.slug)}</span></span>${pilih}</header>${alasan}`
+}
+
+/** Pemutar slideshow: screenshot langkah, banner tiruan, kontrol ⏮ ⏭. */
+export function pemutar(data, langkah, n) {
+  const l = langkah.find((x) => x.n === n)
+  const total = langkah.length
+  const runId = data.run?.run_id
+  const gambar =
+    l?.shot && runId
+      ? `<img class="tn-img" alt="Screenshot langkah ${n}: ${esc(l.title)}" src="/runs/${esc(runId)}/${esc(l.shot)}">`
+      : `<div class="tn-nosot">${runId ? 'Langkah ini belum punya screenshot.' : 'Belum ada jalan. Minta AI memutar skenario ini lewat chat.'}</div>`
+  const tiruan = l?.tiruan
+    ? '<div class="tn-tiruan" role="note">◆ TIRUAN — fitur belum ada di v2; langkah ini memakai pengganti (aksi pengecualian DB)</div>'
+    : ''
+  return `<div class="tn-main" role="group" aria-label="Pemutar langkah">${gambar}${tiruan}
+    <div class="tn-ctl"><button type="button" class="tn-btn" data-geser="-1" aria-label="Langkah sebelumnya"${n <= 1 ? ' disabled' : ''}>⏮</button>
+      <button type="button" class="tn-btn" data-geser="1" aria-label="Langkah berikutnya"${n >= total ? ' disabled' : ''}>⏭</button>
+      <span class="mono tn-no">${n} / ${total}</span><span class="tn-judul-l">· ${esc(l?.title ?? '')}</span></div></div>`
+}
+
+const ST_AKSI = { selesai: ['ok-t', '✓'], gagal: ['bad-t', '×'], dihentikan: ['warn-t', '■'] }
+
+export function tabAksi(l) {
+  if (!l.aksi.length) return '<p class="dim">Belum ada aksi tercatat untuk langkah ini.</p>'
+  return `<ol class="tn-aksi mono">${l.aksi
+    .map((a) => {
+      const [k, t] = ST_AKSI[a.status] ?? ['dim', '○']
+      return `<li><span class="${k}" aria-label="${esc(a.status)}">${t}</span><span class="tn-ak-teks">${esc(a.teks)}</span><span class="dim">${esc(dtk(a.ms))}</span></li>`
+    })
+    .join('')}</ol>${l.error ? `<pre class="tn-pre bad">${esc(l.error)}</pre>` : ''}`
+}
+
+export function tabApi(l) {
+  if (!l.requests.length)
+    return '<p class="dim">Tidak ada request tulis (POST/PUT/PATCH/DELETE) di langkah ini.</p>'
+  return l.requests
+    .map(
+      (r) =>
+        `<div class="tn-req mono"><span class="tn-metode">${esc(r.method)}</span><span class="tn-path">${esc(r.path)}</span><span class="${r.status >= 400 ? 'bad-t' : 'ok-t'}">${esc(r.status)}</span>${r.sumber === 'api' ? '<span class="dim" title="Lewat klien API (di belakang layar)">api</span>' : ''}</div>`,
+    )
+    .join('')
+}
+
+const JENIS_DB = { dibuat: 'INSERT', berubah: 'UPDATE', dihapus: 'DELETE' }
+const nilai = (v) =>
+  v === null || v === undefined ? '∅' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+
+export function tabDb(l) {
+  const d = l.db
+  if (!d)
+    return '<p class="dim">Pemeriksaan DB tidak dikonfigurasi atau tidak jalan di langkah ini.</p>'
+  const dok = (d.dokumen ?? [])
+    .map(
+      (
+        x,
+      ) => `<div class="tn-db"><div class="tn-db-hd mono"><span class="warn-t">${esc(JENIS_DB[x.jenis] ?? x.jenis)}</span><b>${esc(x.tabel)}</b><span class="dim">${esc(x.label ?? '')}</span></div>
+      ${
+        x.perubahan?.length
+          ? `<table class="tn-db-tb mono"><tbody>${x.perubahan.map((p) => `<tr><td class="dim">${esc(p.kolom)}</td><td class="bad-t">${esc(nilai(p.dari))}</td><td class="ok-t">${esc(nilai(p.ke))}</td></tr>`).join('')}</tbody></table>`
+          : '<div class="dim tn-db-nol">Tidak ada kolom berubah.</div>'
+      }</div>`,
+    )
+    .join('')
+  const pel = (d.pelanggaran ?? []).length
+    ? `<div class="tn-pre bad">${d.pelanggaran.map((p) => esc(typeof p === 'string' ? p : (p.pesan ?? JSON.stringify(p)))).join('<br>')}</div>`
+    : ''
+  return `${dok || '<p class="dim">Tidak ada baris dokumen yang dipantau berubah.</p>'}${pel}`
+}
+
+export function tabCek(l) {
+  if (!l.cek.length) return '<p class="dim">Tidak ada pemeriksaan layar di langkah ini.</p>'
+  return l.cek
+    .map((c) => {
+      const [k, t] =
+        c.lulus === true ? ['ok-t', '✓'] : c.lulus === false ? ['bad-t', '×'] : ['dim', '–']
+      return `<div class="tn-cek"><span class="${k}" aria-label="${c.lulus === true ? 'lulus' : c.lulus === false ? 'gagal' : 'tidak diperiksa otomatis'}">${t}</span> ${esc(c.judul)}${c.lulus === false ? `<div class="dim tn-cek-sub">Terlihat: ${esc(c.terlihat ?? '—')} · harapan: ${esc(c.diharapkan)}</div>` : ''}</div>`
+    })
+    .join('')
+}
+
+export function tabGalat(l, { salin = true } = {}) {
+  if (!l.galat.length)
+    return '<p class="ok-t tn-galat-ok">✓ Tidak ada galat dari v2 di langkah ini (API ≥400, console error, exception halaman).</p>'
+  return `<div class="tn-galat">${l.galat
+    .map(
+      (
+        g,
+      ) => `<div class="tn-g"><div class="tn-g-hd"><span class="tn-g-src">${esc(g.sumber)}</span><span>${esc(g.judul)}</span><span class="mono dim tn-g-jam">${esc(jam(g.waktu))}</span></div>
+      <pre class="tn-g-isi mono">${esc(g.isi)}</pre></div>`,
+    )
+    .join(
+      '',
+    )}${salin ? `<button type="button" class="btn tb tn-salin" data-salin-galat="${l.n}">Salin untuk chat</button>` : ''}</div>`
+}
+
+const ISI_TAB = { aksi: tabAksi, api: tabApi, db: tabDb, cek: tabCek, galat: tabGalat }
+
+/** Panel rincian langkah: kepala (siapa, judul, chip tiket) + tab + isi tab terpilih. */
+export function rincianLangkah(l, tab, chipTiket) {
+  const ada = { galat: l.galat.length }
+  const jml = {
+    aksi: l.aksi.length,
+    api: l.requests.length,
+    db: l.db?.dokumen?.length ?? 0,
+    cek: l.cek.length,
+    galat: ada.galat,
+  }
+  const tabs = TAB.map(([k, lab]) => {
+    const merah = k === 'galat' && jml.galat > 0
+    return `<button type="button" role="tab" class="tn-tab${merah ? ' merah' : ''}" data-tab-tn="${k}" aria-selected="${tab === k}">${lab}${jml[k] ? ` <span class="n">${jml[k]}</span>` : ''}</button>`
+  }).join('')
+  const chips = chipTiket.length
+    ? chipTiket
+        .map(
+          (t) =>
+            `<span class="tn-tk w${t.warna}">${esc(t.key)} #${esc(t.label)}${l.tiruan ? ' ◆' : ''}</span>`,
+        )
+        .join('')
+    : '<span class="tn-tk lepas">langkah pendukung</span>'
+  return `<section class="tn-rincian" aria-label="Rincian langkah">
+    <div class="tn-r-hd"><span class="mono dim">Langkah ${l.n}${l.who_name ? ` · ${esc(l.who_name)}` : ''}${l.ms != null ? ` · ${esc(dtk(l.ms))}` : ''}</span>
+      <b>${esc(l.title)}</b>${l.deskripsi ? `<p class="dim tn-desk">${esc(l.deskripsi)}</p>` : ''}
+      <div class="tn-tks">${chips}</div></div>
+    <div class="tn-tabs" role="tablist" aria-label="Bagian langkah">${tabs}</div>
+    <div class="tn-r-isi" role="tabpanel">${(ISI_TAB[tab] ?? tabAksi)(l)}</div></section>`
+}
+
+/** Peta jalur tiket (baris per tiket, kolom per langkah). */
+export function petaJalur(peta, langkah, n) {
+  const kolom = langkah.length
+  if (!peta.length)
+    return `<section class="tn-peta" aria-label="Peta jalur tiket"><b>Peta jalur tiket</b><p class="dim">Skenario ini tidak menaut tiket dan tidak ada langkah yang membuktikan kriteria tiket (field <code>membuktikan</code>).</p></section>`
+  const kepala = langkah
+    .map(
+      (l) =>
+        `<button type="button" class="tn-kol st-${l.status}${l.n === n ? ' aktif' : ''}" data-ke="${l.n}" aria-label="Langkah ${l.n}: ${esc(l.title)}">${l.status === 'gagal' ? '● ' : ''}${l.n}</button>`,
+    )
+    .join('')
+  const baris = peta
+    .map(
+      (b) =>
+        `<div class="tn-jalur-label"><button type="button" class="tn-kode mono w${b.warna}" data-tiket="${esc(b.key)}" aria-haspopup="dialog">${esc(b.key)} ⓘ</button><span class="dim tn-jalur-jd">${esc(b.judul ?? (b.dari == null ? 'tidak ada langkah pembukti' : ''))}</span></div>${b.sel
+          .map(
+            (s) =>
+              `<button type="button" class="tn-sel w${b.warna}${s.n === n ? ' aktif' : ''}" data-ke="${s.n}" aria-label="${esc(b.key)} langkah ${s.n}${s.label ? `, kriteria ${esc(s.label)}` : ''}">${s.kiri || s.kanan ? `<span class="tn-garis${s.kiri ? ' kiri' : ''}${s.kanan ? ' kanan' : ''}" aria-hidden="true"></span>` : ''}${s.label ? `<span class="tn-titik${s.tiruan ? ' tiruan' : ''}">${esc(s.label)}</span>` : ''}</button>`,
+          )
+          .join('')}`,
+    )
+    .join('')
+  return `<section class="tn-peta" aria-label="Peta jalur tiket"><div class="tn-peta-hd"><b>Peta jalur tiket</b><span class="dim">titik bernomor = kriteria yang dibuktikan di langkah itu · klik kolom atau titik untuk pindah langkah</span></div>
+    <div class="tn-peta-gulir"><div class="tn-peta-grid" style="grid-template-columns:150px repeat(${kolom}, minmax(34px, 1fr));min-width:${150 + kolom * 38}px"><span></span>${kepala}${baris}</div></div>
+    <div class="tn-legenda dim"><span>● titik = kriteria</span><span class="warn-t">◆ tiruan</span><span>garis = rentang langkah yang menyentuh tiket</span><span>kolom terang = langkah yang sedang ditonton</span></div></section>`
+}
+
+/** Seluruh halaman tonton. */
+export function halamanTonton(data, { n, tab = 'aksi' }) {
+  const langkah = gabungLangkah(data)
+  if (!langkah.length)
+    return `${kepalaTonton(data)}<div class="empty">Skenario ini tidak punya langkah yang bisa ditonton (skema tidak valid?).</div>`
+  const ke = Math.min(Math.max(1, n ?? langkahAwal(langkah)), langkah.length)
+  const l = langkah.find((x) => x.n === ke)
+  const peta = susunPeta(langkah, data.tiket, data.info_tiket)
+  const runGalat = (data.run?.galat ?? []).length
+    ? `<details class="tn-runGalat"><summary class="bad-t">Galat v2 di luar langkah (siapkan/bersihkan): ${data.run.galat.length}</summary>${tabGalat({ n: 0, galat: data.run.galat }, { salin: false })}</details>`
+    : ''
+  return `${kepalaTonton(data)}${runGalat}
+    <div class="tn-atas">${pemutar(data, langkah, ke)}${rincianLangkah(l, tab, tiketDiLangkah(peta, ke))}</div>
+    ${petaJalur(peta, langkah, ke)}`
+}
+
+/** Isi dialog ringkasan tiket: judul, tahap, kriteria dengan bukti langkah atau "tidak ada bukti", tautan. */
+export function isiDialogTiket(key, info, langkah) {
+  const bukti = buktiKriteria(key, langkah)
+  const adaKerja = !!info?.ada_kerja
+  const kr = info?.kriteria ?? []
+  const nomor = [...new Set([...kr.map((k) => k.no), ...bukti.keys()])].sort((a, b) => a - b)
+  const baris = nomor
+    .map((no) => {
+      const k = kr.find((x) => x.no === no)
+      const ns = bukti.get(no) ?? []
+      const tombol = ns.length
+        ? ns
+            .map(
+              (n) =>
+                `<button type="button" class="tn-lompat mono" data-lompat="${n}">langkah ${n}</button>`,
+            )
+            .join(' ')
+        : '<span class="warn-t tn-tanpa">tidak ada bukti</span>'
+      return `<li><span class="tn-kr-no mono">#${no}</span><span class="tn-kr-teks">${esc(k?.kriteria ?? '(tidak tercatat di kerja.json)')}</span><span class="tn-kr-bukti">${tombol}</span></li>`
+    })
+    .join('')
+  return `<div class="tn-dlg">
+    <div class="dim">${esc(info?.judul ?? 'Tiket belum pernah diambil lewat runner')}</div>
+    ${adaKerja ? `<div class="tn-dlg-meta dim">Tahap kerja: <b>${esc(info.tahap ?? '—')}</b> · Branch: <span class="mono">${esc(info.branch ?? '—')}</span></div>` : '<p class="dim">kerja.json tidak ada, jadi kriteria tiket tidak diketahui. Hanya nomor kriteria yang dirujuk <code>membuktikan</code> yang ditampilkan.</p>'}
+    ${baris ? `<b>Kriteria dan bukti di skenario ini</b><ul class="tn-kr">${baris}</ul>` : '<p class="warn-t">Tidak ada kriteria atau bukti untuk tiket ini di skenario ini.</p>'}
+    <div class="tn-dlg-tautan">${adaKerja ? `<a href="#/kerja/${esc(key)}">Buka halaman kerja ›</a>` : ''}${/^https?:\/\//.test(info?.url ?? '') ? `<a href="${esc(info.url)}" target="_blank" rel="noopener">Buka di Qolab ↗</a>` : ''}</div></div>`
+}

@@ -15,7 +15,8 @@ import { bagianPerhatian, jawabPertanyaan, renderCatatan } from './core/catatan.
 import { config, ROOT } from './core/config.ts'
 import { bacaTemuan, susunDasbor, type TugasRingkas } from './core/dasbor.ts'
 import { bacaGabungan, integrasiAktif, langkahGabungan } from './core/gabung.ts'
-import { hasilSkenario } from './core/hasil.ts'
+import { teksGalatUntukChat } from './core/galat-v2.ts'
+import { hasilSkenario, jalanPutusan } from './core/hasil.ts'
 import { jumpSources, lastResult, listRuns, readRun } from './core/history.ts'
 import {
   adaKerja,
@@ -152,6 +153,7 @@ import {
 } from './core/tampilan.ts'
 import { bacaHarga, rincianSprint, ringkasBiayaSprint } from './core/transkrip.ts'
 import { terminalTiket } from './core/terminal-slot.ts'
+import { infoTiket, kunciTiket, ringkasJalan } from './core/tonton.ts'
 import { Pemeriksa } from './pemeriksaan/jalankan.ts'
 import { PemeriksaUi } from './pemeriksaan/ui.ts'
 
@@ -436,6 +438,37 @@ function kartu(b: BerkasSkenario, semua: BerkasSkenario[] = bacaSemua()) {
     last,
     // Putusan hasil run terakhir (lulus/gagal/basi/belum), terpisah dari status penulisan.
     hasil: hasilSkenario(b.slug, s),
+  }
+}
+
+/** Halaman tonton: kerangka skenario + hasil jalan (default: jalan terakhir yang bermakna) + info tiket. */
+function dataTonton(slug: string, runId: string | null) {
+  const b = bacaSatu(slug)
+  const s = b.skenario
+  const k = kartu(b)
+  const daftar = listRuns(slug)
+  let run = null
+  try {
+    if (runId) run = readRun(runId.startsWith(`${slug}/`) ? runId : `${slug}/${runId}`)
+    else run = jalanPutusan(slug) ?? (daftar[0] ? readRun(daftar[0].run_id) : null)
+  } catch {
+    run = null
+  }
+  return {
+    slug,
+    judul: s?.judul ?? slug,
+    tujuan: s?.tujuan ?? null,
+    task: b.task,
+    alur: k.alur,
+    hasil: k.hasil,
+    tiket: s?.tiket ?? [],
+    ringkas: ringkasJalan(s, run),
+    langkah: (s?.langkah ?? []).map((l, i) => stepInfo(l, i)),
+    run,
+    runs: daftar
+      .slice(0, 15)
+      .map((r) => ({ run_id: r.run_id, status: r.status, started_at: r.started_at })),
+    info_tiket: Object.fromEntries(kunciTiket(s).map((x) => [x, infoTiket(x)])),
   }
 }
 
@@ -1122,6 +1155,17 @@ const routes: Record<string, Handler> = {
     const semua = bacaSemua()
     return semua.map((b) => kartu(b, semua))
   },
+  /** Galeri + alur modul: ringkasan per langkah jalan terakhir tiap skenario valid + kriteria tiket. */
+  'GET /api/galeri': async () => {
+    const jalan: Record<string, ReturnType<typeof ringkasJalan>> = {}
+    const kunci = new Set<string>()
+    for (const b of bacaSemua()) {
+      if (!b.skenario) continue
+      jalan[b.slug] = ringkasJalan(b.skenario, jalanPutusan(b.slug))
+      for (const k of kunciTiket(b.skenario)) kunci.add(k)
+    }
+    return { jalan, tiket: Object.fromEntries([...kunci].map((k) => [k, infoTiket(k)])) }
+  },
   /** Project › Modul: satu project Fleetify v2; modul = folder scenarios/<modul>/ dengan jumlah berkas. */
   'GET /api/project': async () => {
     const jumlah = new Map<string, number>()
@@ -1574,6 +1618,19 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (mk?.[1]) return send(res, 200, await rutekerja(req, mk[1], mk[2] ?? null))
   let m = url.pathname.match(/^\/api\/scenarios\/([a-z0-9-]+)$/)
   if (req.method === 'GET' && m?.[1]) return send(res, 200, detail(bacaSatu(m[1])))
+  m = url.pathname.match(/^\/api\/tonton\/([a-z0-9-]+)$/)
+  if (req.method === 'GET' && m?.[1])
+    return send(res, 200, dataTonton(m[1], url.searchParams.get('run')))
+  m = url.pathname.match(/^\/api\/runs\/([a-z0-9-]+\/[0-9T-]+)\/galat$/)
+  if (req.method === 'GET' && m?.[1]) {
+    const langkah = Number(url.searchParams.get('langkah'))
+    return send(res, 200, {
+      teks: teksGalatUntukChat(
+        readRun(m[1]),
+        Number.isInteger(langkah) && langkah > 0 ? langkah : undefined,
+      ),
+    })
+  }
   m = url.pathname.match(/^\/api\/runs\/([a-z0-9-]+\/[0-9T-]+)$/)
   if (req.method === 'GET' && m?.[1]) {
     const r = readRun(m[1])

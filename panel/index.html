@@ -23,11 +23,14 @@ import { laporanKerja } from '/js/kerja.js'
 import { aksiKini, chipJalan, chipTiketDaftar, cincinTarget, durasiPanjang, esc, jamDetik, kartuLangkah, kerangkaRunner, langkahKini, lunakGagal, petaLangkah, relLangkah } from '/js/komponen.js'
 import { cekTerpilih, chipTabel, kartuCek, kartuLangkahHasil, kartuRingkasan, kartuRingkasanDb, kartuTransaksi, kerangkaLaporanDb, kerangkaLaporanUi, kotakMerah, LEBAR_PANEL_DB, langkahAwal, REL_HASIL, relHasil, saringTransaksi, subJudul, tabelTransaksi } from '/js/laporan.js'
 import { menuKecepatan, muatPilihan, rasioLaptop, simpanPilihan, teksKecepatan, teksSkala } from '/js/pilihan.js'
+import { bagianModul, barSaring, cocokChip, hitungChip, saringGaleri } from '/js/galeri.js'
+import { detailSimpul, matriksTiket, pohonAlur, susunMatriks } from '/js/alur-modul.js'
+import { gabungLangkah, halamanTonton, isiDialogTiket, langkahAwal as langkahAwalTonton } from '/js/tonton.js'
 import { aksiPintasan, dariEvent } from '/js/pintasan.js'
 import { alurLangkah, bagianLipat, bilahPutar, daftarPersona, halamanRingkasan, kartuPutar, kartuTerakhir, kepalaRingkasan } from '/js/ringkasan.js'
 import { isiKonfirmasi, lebihLama, ringkasHapus, teksByte } from '/js/riwayat.js'
 import { balik, bukaAktif, grupAktif, lipatSemua, muatSidebar, simpanSidebar, terbuka } from '/js/sidebar-ciut.js'
-import { chipFilter, daftarSkenario, kelompokModul, LABEL_FILTER, labelNilai, metaSkenario, nilaiFilter, papanSkenario, ringkasSlot, saringSkenario, sidebar, sidebarBawah } from '/js/skenario.js'
+import { chipFilter, daftarSkenario, kelompokModul, LABEL_FILTER, labelNilai, metaSkenario, nilaiFilter, papanSkenario, ringkasSlot, saringSkenario, sidebar, sidebarBawah, urutAlur } from '/js/skenario.js'
 import { perluGeser } from '/js/tata-letak.js'
 import { halamanTugas, mingguBerjalan } from '/js/tugas.js'
 import { halamanWorkspace, isiPilihSlot, monitorPerangkat } from '/js/workspace.js'
@@ -89,7 +92,7 @@ async function salin(teks, label = 'Disalin') {
 }
 
 // ── Keadaan ────────────────────────────────────────────────────────────────
-const S = { pilihRiwayat: new Set(), hariLama: 30, disk: null, tampilan: { ukuran: '1400x900', skala: 1, mutu: 'tajam' }, filter: {}, skView: 'daftar', skTab: 'skenario', sb: muatSidebar(localStorage), sbAwal: false, lipat: muatSidebar(localStorage).lipat, rinci: new Map(), project: null, modulAktif: null, halaman: 'skenario', peta: false, fokus: false, speedMenu: false, stopArm: 0, satuAksiSampai: 0, temuanInfo: null, cfg: null, files: [], run: null, antrean: [], logs: [], task: null, sel: null, q: '', detail: null, viewStep: null, jenis: 'bug', pausedByNote: false, frame: false, rasio: null, tugas: null, tugasGalat: null, tgPilihan: null, tgDipilih: new Set(), tgLaci: null, tgPratinjau: new Map(), tgSprint: undefined, tgBiaya: null, tgBiayaGalat: null, tgBiayaMemuat: false, tgBiayaKunci: '', slotRingkas: null, dasbor: null, dasborGalat: null, dbMinggu: 0, kj: null, kjGalat: null, kjKode: null, kjKodeGalat: null, kjMode: 'sesudah', kjBuka: new Set(), kjGulir: false, kjIO: null, kjSinkron: true, kjSibuk: null, ai: null, startStep: 1, dataRun: '' }
+const S = { tgSprint: undefined, tgBiaya: null, tgBiayaGalat: null, tgBiayaKunci: '', tgBiayaMemuat: false, galeri: null, galeriAt: 0, glChip: 'semua', tn: { slug: null, stamp: null, n: null, tab: 'aksi', data: null }, am: { slug: null, n: null }, pilihRiwayat: new Set(), hariLama: 30, disk: null, tampilan: { ukuran: '1400x900', skala: 1, mutu: 'tajam' }, filter: {}, skView: 'daftar', skTab: 'skenario', sb: muatSidebar(localStorage), sbAwal: false, lipat: muatSidebar(localStorage).lipat, rinci: new Map(), project: null, modulAktif: null, halaman: 'skenario', peta: false, fokus: false, speedMenu: false, stopArm: 0, satuAksiSampai: 0, temuanInfo: null, cfg: null, files: [], run: null, antrean: [], logs: [], task: null, sel: null, q: '', detail: null, viewStep: null, jenis: 'bug', pausedByNote: false, frame: false, rasio: null, tugas: null, tugasGalat: null, tgPilihan: null, tgDipilih: new Set(), tgLaci: null, tgPratinjau: new Map(), slotRingkas: null, dasbor: null, dasborGalat: null, dbMinggu: 0, kj: null, kjGalat: null, kjKode: null, kjKodeGalat: null, kjMode: 'sesudah', kjBuka: new Set(), kjGulir: false, kjIO: null, kjSinkron: true, kjSibuk: null, ai: null, startStep: 1, dataRun: '' }
 const route = () => (location.hash.replace(/^#\/?/, '') || '').split('/').map(decodeURIComponent)
 const runActive = () => !!S.run && ACTIVE.includes(S.run.status)
 
@@ -996,35 +999,52 @@ async function renderSkenario() {
   const proj = S.project
   const modulList = proj?.modul ?? []
   const nm = S.modulAktif ? (modulList.find((m) => m.id === S.modulAktif)?.nama ?? S.modulAktif) : 'Semua modul'
+  const galeri = S.skTab === 'skenario' && S.skView === 'daftar'
   const files = saringSkenario(S.files, { filter: S.filter, modul: S.modulAktif, q: S.q })
   const chips = Object.entries(S.filter).filter(([, v]) => v?.length).map(([j, v]) => chipFilter(j, v)).join('')
   const sisaFilter = Object.keys(LABEL_FILTER).filter((j) => !S.filter[j]?.length)
+  const barLama = `<div class="sk-filter"><label class="sk-cari">${svg('cari', 15)}<span class="sr">Cari</span><input id="sk-q" type="search" placeholder="Cari skenario atau tiket" autocomplete="off" value="${esc(S.q)}"></label>
+      ${chips}${sisaFilter.length ? `<button type="button" class="btn icon sk-tambah-f" id="sk-tambah-f" data-menu-anchor aria-label="Tambah filter" title="Tambah filter">+</button>` : ''}
+      <span class="sk-jumlah">${files.length} skenario</span></div>`
   main.innerHTML = `
     <header class="sk-hd"><div><div class="sk-crumb">${esc(proj?.nama ?? 'Project')} › ${esc(nm)}</div><h1>Skenario</h1></div>
       <div class="sk-hd-aksi"><div class="pill" role="group" aria-label="Tampilan">
-        <button type="button" data-view="daftar" aria-pressed="${S.skView === 'daftar'}" aria-label="Daftar" title="Daftar">${svg('list', 16)}</button>
+        <button type="button" data-view="daftar" aria-pressed="${S.skView === 'daftar'}" aria-label="Galeri" title="Galeri">${svg('list', 16)}</button>
         <button type="button" data-view="papan" aria-pressed="${S.skView === 'papan'}" aria-label="Papan" title="Papan">${svg('papan', 16)}</button></div>
         <button type="button" class="btn tb utama-tb" id="sk-baru">+ Skenario baru</button></div></header>
     <div class="sk-tabs" role="tablist" aria-label="Bagian">
       <button type="button" role="tab" data-tab="skenario" aria-selected="${S.skTab === 'skenario'}">Skenario</button>
       <button type="button" role="tab" data-tab="rencana" aria-selected="${S.skTab === 'rencana'}">Rencana uji</button>
       <button type="button" role="tab" aria-disabled="true" disabled title="Qolab/Jira lewat MCP belum tersedia">Tugas terkait <small>belum tersedia</small></button></div>
-    <div class="sk-filter"><label class="sk-cari">${svg('cari', 15)}<span class="sr">Cari</span><input id="sk-q" type="search" placeholder="Cari skenario atau tiket" autocomplete="off" value="${esc(S.q)}"></label>
-      ${chips}${sisaFilter.length ? `<button type="button" class="btn icon sk-tambah-f" id="sk-tambah-f" data-menu-anchor aria-label="Tambah filter" title="Tambah filter">+</button>` : ''}
-      <span class="sk-jumlah">${files.length} skenario</span></div>
+    ${galeri ? '<div id="gl-bar"></div>' : barLama}
     <div id="sk-isi"></div>
     <section class="sk-ai" id="ai-tile" hidden></section>`
   const isi = $('#sk-isi')
-  if (S.skTab === 'rencana') renderRencana(isi, files)
-  else if (S.skView === 'papan') isi.innerHTML = papanSkenario(files)
-  else isi.innerHTML = daftarSkenario(kelompokModul(files, modulList), { lipat: S.lipat, aktif: runActive() })
+  if (galeri) await isiGaleri(isi, modulList)
+  else if (S.skTab === 'rencana') renderRencana(isi, files)
+  else isi.innerHTML = papanSkenario(files)
   wireSkenario(main, modulList)
   renderAi()
 }
 
+/** Galeri: kartu per modul dengan thumbnail, badge hasil, bilah chapter; cari + chip saringan. */
+async function isiGaleri(isi, modulList) {
+  if (!S.galeri || Date.now() - S.galeriAt > 10000) {
+    try { S.galeri = await api('/api/galeri'); S.galeriAt = Date.now() } catch (e) { toast(e.message, true) }
+  }
+  const jalan = S.galeri?.jalan ?? {}
+  const cocok = saringGaleri(S.files, { modul: S.modulAktif, q: S.q, jalan })
+  const hitung = hitungChip(cocok)
+  const tampil = cocok.filter((f) => cocokChip(f, S.glChip))
+  $('#gl-bar').innerHTML = barSaring({ q: S.q, chip: S.glChip, hitung })
+  const kelompok = modulList.map((m) => ({ modul: m, files: urutAlur(tampil.filter((f) => f.task === m.id)) })).filter((k) => k.files.length)
+  isi.innerHTML = bagianModul(kelompok, jalan)
+}
+
 function wireSkenario(main, modulList) {
-  const q = $('#sk-q')
-  q.addEventListener('input', (e) => { S.q = e.target.value; const pos = e.target.selectionStart; renderSkenario().then(() => { const x = $('#sk-q'); x?.focus(); x?.setSelectionRange(pos, pos) }) })
+  const q = $('#sk-q') ?? $('#gl-q')
+  q?.addEventListener('input', (e) => { S.q = e.target.value; const pos = e.target.selectionStart; const id = e.target.id; renderSkenario().then(() => { const x = $(`#${id}`); x?.focus(); x?.setSelectionRange(pos, pos) }) })
+  for (const b of main.querySelectorAll('[data-chip]')) b.onclick = () => { S.glChip = b.dataset.chip; renderSkenario().then(() => main.querySelector(`[data-chip="${b.dataset.chip}"]`)?.focus()) }
   for (const b of main.querySelectorAll('[data-view]')) b.onclick = () => { S.skView = b.dataset.view; S.skTab = 'skenario'; renderSkenario() }
   for (const b of main.querySelectorAll('[data-tab]')) b.onclick = () => { S.skTab = b.dataset.tab; renderSkenario() }
   for (const b of main.querySelectorAll('[data-lipat]')) b.onclick = () => { const k = b.dataset.lipat; if (S.lipat.has(k)) S.lipat.delete(k); else S.lipat.add(k); simpanSidebar(localStorage, { lipat: S.lipat }); renderSkenario().then(() => main.querySelector(`[data-lipat="${CSS.escape(k)}"]`)?.focus()) }
@@ -1089,6 +1109,88 @@ function menuLainnya(anchor, slug) {
 
 async function putarSemua(modul) {
   try { await api('/api/queue', { task: modul, speed: kecepatan() }); location.hash = '#/jalan' } catch (e) { toast(e.message, true) }
+}
+
+
+// ── Tonton skenario (pemutar slideshow + rincian langkah + peta jalur tiket) ──────────────
+async function renderTonton(slug, stamp, nAwal) {
+  S.modulAktif = null
+  const main = appMain('skenario')
+  main.innerHTML = '<div class="empty">Memuat…</div>'
+  let data
+  try { data = await api(`/api/tonton/${encodeURIComponent(slug)}${stamp ? `?run=${encodeURIComponent(`${slug}/${stamp}`)}` : ''}`) } catch (e) {
+    main.innerHTML = `<header class="tn-hd"><a class="tn-balik" href="#/">‹ Galeri</a></header><div class="empty">${esc(e.message)}</div>`
+    return
+  }
+  const langkah = gabungLangkah(data)
+  S.tn = { slug, stamp: stamp ?? null, n: nAwal ? Number(nAwal) : langkahAwalTonton(langkah), tab: 'aksi', data }
+  gambarTonton()
+}
+function gambarTonton() {
+  const main = $('#app-main')
+  const { data, n, tab } = S.tn
+  if (!main || !data) return
+  const tinggi = window.scrollY
+  main.innerHTML = halamanTonton(data, { n, tab })
+  window.scrollTo(0, tinggi)
+  const jumlah = data.langkah.length
+  const ke = (x) => { S.tn.n = Math.min(Math.max(1, x), jumlah); gambarTonton() }
+  main.onclick = async (e) => {
+    const t = e.target.closest?.('[data-geser],[data-ke],[data-tab-tn],[data-tiket],[data-salin-galat]')
+    if (!t) return
+    if (t.dataset.geser) ke(S.tn.n + Number(t.dataset.geser))
+    else if (t.dataset.ke) ke(Number(t.dataset.ke))
+    else if (t.dataset.tabTn) { S.tn.tab = t.dataset.tabTn; gambarTonton() }
+    else if (t.dataset.tiket) {
+      const key = t.dataset.tiket
+      const m = modal(`${key}`, isiDialogTiket(key, data.info_tiket?.[key], gabungLangkah(data)))
+      m.onclick = (ev) => { const l = ev.target.closest?.('[data-lompat]'); if (l) { m.remove(); ke(Number(l.dataset.lompat)) } }
+    } else if (t.dataset.salinGalat) {
+      try {
+        const r = await api(`/api/runs/${data.run.run_id}/galat?langkah=${Number(t.dataset.salinGalat)}`)
+        await salin(r.teks, 'Galat disalin untuk chat')
+      } catch (err) { toast(err.message, true) }
+    }
+  }
+  const pilih = $('#tn-jalan')
+  if (pilih) pilih.onchange = () => { location.hash = `#/tonton/${slug0()}/${pilih.value.split('/')[1]}` }
+}
+const slug0 = () => S.tn.slug
+document.addEventListener('keydown', (e) => {
+  if (route()[0] !== 'tonton' || !S.tn.data || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.target.closest?.('input, textarea, select') || $('#sr-modal')) return
+  const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+  if (!d) return
+  e.preventDefault()
+  S.tn.n = Math.min(Math.max(1, (S.tn.n ?? 1) + d), S.tn.data.langkah.length)
+  gambarTonton()
+})
+
+// ── Alur modul: pohon alur + matriks tiket ↔ bukti ────────────────────────────────────
+async function renderAlurModul(modul) {
+  const main = appMain('skenario')
+  S.modulAktif = modul
+  main.innerHTML = '<div class="empty">Memuat…</div>'
+  if (!S.project) { try { S.project = (await api('/api/project')).projects[0] } catch { S.project = null } }
+  try { S.galeri = await api('/api/galeri'); S.galeriAt = Date.now() } catch (e) { toast(e.message, true) }
+  const jalan = S.galeri?.jalan ?? {}
+  const nama = S.project?.modul.find((m) => m.id === modul)?.nama ?? modul
+  const files = urutAlur(S.files.filter((f) => f.task === modul))
+  const matriks = susunMatriks(files, jalan, S.galeri?.tiket ?? {})
+  const { berbukti, total } = matriks.cakupan
+  main.innerHTML = `<header class="sk-hd"><div><div class="sk-crumb"><a href="#/modul/${esc(modul)}">‹ Galeri ${esc(nama)}</a></div><h1>Alur modul · ${esc(nama)}</h1></div></header>
+    <div class="am-tata"><section class="am-kartu lebar" aria-label="Pohon alur"><div class="gl-modul-hd"><h2>${esc(nama)}</h2><span class="dim">${files.length} skenario${total ? ` · cakupan tiket ${berbukti}/${total} kriteria` : ''}</span></div>
+      ${pohonAlur(files, jalan)}
+      <div class="tn-legenda dim"><span class="ok-t">● lulus</span><span class="bad-t">● gagal</span><span class="warn-t">◆ tiruan</span><span>● belum dijalankan</span><span>angka = nomor langkah · klik simpul untuk detail · cabang menempel di langkah beloknya</span></div>
+      <div class="am-detail" id="am-detail" aria-live="polite">${detailSimpul(null, 0, jalan)}</div></section>
+      <section class="am-kartu sempit" aria-label="Tiket dan bukti"><h2>Tiket ↔ bukti</h2><span class="dim">Kriteria tiap tiket dan langkah skenario yang membuktikannya</span>${matriksTiket(matriks)}</section></div>`
+  main.onclick = (e) => {
+    const t = e.target.closest?.('[data-simpul]')
+    if (!t) return
+    for (const x of main.querySelectorAll('.am-simpul.aktif')) x.classList.remove('aktif')
+    t.classList.add('aktif')
+    $('#am-detail').innerHTML = detailSimpul(files.find((f) => f.slug === t.dataset.simpul), Number(t.dataset.n), jalan)
+  }
 }
 
 /** Rencana uji: langkah, Harus terlihat, jumlah cek dan pernyataan data per skenario yang tersaring. */
@@ -2031,7 +2133,7 @@ async function renderRunDetail(id) {
 let lastPage = ''
 async function render() {
   const [r, a, b] = route()
-  const page = r === 'jalan' ? 'jalan' : r === 'laporan' ? 'laporan' : r === 'riwayat' ? 'riwayat' : r === 'ringkasan' ? 'ringkasan' : r === 'tugas' ? 'tugas' : r === 'dasbor' ? 'dasbor' : r === 'workspace' ? 'workspace' : r === 'statistik' ? 'statistik' : r === 'kerja' ? 'kerja' : 'skenario'
+  const page = r === 'jalan' ? 'jalan' : r === 'laporan' ? 'laporan' : r === 'riwayat' ? 'riwayat' : r === 'ringkasan' ? 'ringkasan' : r === 'tugas' ? 'tugas' : r === 'dasbor' ? 'dasbor' : r === 'workspace' ? 'workspace' : r === 'statistik' ? 'statistik' : r === 'kerja' ? 'kerja' : r === 'tonton' ? 'tonton' : r === 'modul' && b === 'alur' ? 'alur' : 'skenario'
   if (page !== 'laporan' && page !== 'kerja') document.querySelector('.win')?.classList.remove('lapor')
   if (page === 'jalan' || page === 'laporan' || page === 'kerja') document.querySelector('.win')?.classList.remove('sb-mode')
   if (page !== 'jalan') { closeLive(); S.frame = false; S.fokus = false; S.peta = false }
@@ -2051,6 +2153,8 @@ async function render() {
   else if (page === 'workspace') await renderWorkspace()
   else if (page === 'statistik') await renderStatistik()
   else if (page === 'kerja') await renderKerja(a)
+  else if (page === 'tonton') await renderTonton(a, b, route()[3])
+  else if (page === 'alur') await renderAlurModul(a)
   else await renderSkenario()
 }
 async function loadFiles(notify) {
