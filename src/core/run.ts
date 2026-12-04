@@ -143,15 +143,23 @@ export class Run extends EventEmitter {
           log: (l) => this.log(l),
         })
       : null
-    this.pencatat = new PencatatRequest((n, r) => {
-      if (n === 0) {
-        this.praAktif?.requests.push(r)
-        return
-      }
-      const step = this.result.steps[n - 1]
-      if (!step) return
-      step.requests = [...(step.requests ?? []), r]
-    })
+    this.pencatat = new PencatatRequest(
+      (n, r) => {
+        if (n === 0) {
+          this.praAktif?.requests.push(r)
+          return
+        }
+        const step = this.result.steps[n - 1]
+        if (!step) return
+        step.requests = [...(step.requests ?? []), r]
+      },
+      (n, g) => {
+        // Langkah 1-berbasis; 0/null = di luar langkah (siapkan, capai, bersihkan).
+        const step = n ? this.result.steps[n - 1] : undefined
+        if (step) step.galat = [...(step.galat ?? []), g]
+        else this.result.galat = [...(this.result.galat ?? []), g]
+      },
+    )
     this.ctl = new Controller({
       scale: skalaTahan({ headed, panel, headlessHold: config.headlessHold }),
       speed,
@@ -730,11 +738,15 @@ export class Run extends EventEmitter {
       }
       if (this.sk.bersihkan?.length) {
         // Pembersihan lewat API (mis. mengembalikan setelan), juga saat gagal atau dihentikan.
+        this.pencatat.aktif(null)
+        lib.setApiListener(this.pencatat.dariApi)
         try {
           await this.aksiApi(this.sk.bersihkan, 'Bersihkan')
         } catch (e) {
           this.result.cleanup_error = firstLine(e)
           this.log(`PERINGATAN pembersihan: ${this.result.cleanup_error}`)
+        } finally {
+          lib.setApiListener(null)
         }
       }
       this.tulisLaporan()

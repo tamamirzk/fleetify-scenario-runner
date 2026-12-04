@@ -2,7 +2,8 @@
 // API aksi pustaka (hook di lib.apiSend). Dipakai Pemeriksaan DB untuk menunjuk "transaksi
 // tersangka" pada pelanggaran baru. Bagian murni (anonimisasi, filter) diuji Vitest.
 import type { Page, Request } from 'playwright'
-import type { RequestTulis } from './run-types.ts'
+import { galatApi, galatConsole, galatPageError, isiDariBody } from './galat-v2.ts'
+import type { GalatV2, RequestTulis } from './run-types.ts'
 
 export const METODE_TULIS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
@@ -64,6 +65,7 @@ export type PendengarApi = (x: {
   url: string
   status: number
   durasiMs: number
+  body?: unknown
 }) => void
 
 /**
@@ -75,9 +77,21 @@ export class PencatatRequest {
   /** Request tulis API dari jendela yang belum selesai (belum ada respons/gagal). */
   private readonly tertunda = new Set<Request>()
   private readonly simpan: (n: number, r: RequestTulis) => void
+  /** Penerima galat v2: n = langkah (1-berbasis), 0 = Siapkan/Capai, null = di luar langkah. */
+  private readonly simpanGalat: ((n: number | null, g: GalatV2) => void) | undefined
+  /** Pembacaan isi respons galat yang belum selesai (ditunggu di tungguTulis). */
+  private readonly bacaGalat = new Set<Promise<void>>()
 
-  constructor(simpan: (n: number, r: RequestTulis) => void) {
+  constructor(
+    simpan: (n: number, r: RequestTulis) => void,
+    simpanGalat?: (n: number | null, g: GalatV2) => void,
+  ) {
     this.simpan = simpan
+    this.simpanGalat = simpanGalat
+  }
+
+  private catatGalat(g: GalatV2 | null) {
+    if (g) this.simpanGalat?.(this.langkah, g)
   }
 
   aktif(n: number | null) {
@@ -99,8 +113,36 @@ export class PencatatRequest {
     }
     page.on('requestfinished', lepas)
     page.on('requestfailed', lepas)
+    page.on('console', (msg) => {
+      if (msg.type() !== 'error') return
+      // Respons API gagal sudah dicatat lewat 'response' (dengan isinya); jangan ganda.
+      let url = ''
+      try {
+        url = msg.location().url
+      } catch {}
+      if (pathApi(url) !== null) return
+      this.catatGalat(galatConsole(msg.text()))
+    })
+    page.on('pageerror', (e) => this.catatGalat(galatPageError(e)))
     page.on('response', (res) => {
       const req = res.request()
+      const pa = res.status() >= 400 ? pathApi(res.url()) : null
+      if (pa !== null && this.simpanGalat) {
+        // Langkah dikunci sekarang; isi dibaca belakangan.
+        const n = this.langkah
+        const mulai = req.method()
+        const status = res.status()
+        const waktu = new Date()
+        const kerja = (async () => {
+          let isi = ''
+          try {
+            isi = await res.text()
+          } catch {}
+          const g = galatApi({ method: mulai, path: pa, status, isi, waktu })
+          if (g) this.simpanGalat?.(n, g)
+        })().finally(() => this.bacaGalat.delete(kerja))
+        this.bacaGalat.add(kerja)
+      }
       let durasiMs: number | null = null
       try {
         const t = req.timing()
@@ -135,10 +177,16 @@ export class PencatatRequest {
     while (this.tertunda.size && Date.now() < akhir) await new Promise((r) => setTimeout(r, 50))
     // Respons sudah tiba; beri event 'response' kesempatan mencatat.
     await new Promise((r) => setTimeout(r, 0))
+    await Promise.allSettled([...this.bacaGalat])
     return this.tertunda.size
   }
 
   readonly dariApi: PendengarApi = (x) => {
     this.catat(catatanRequest({ ...x, sumber: 'api' }))
+    const p = pathApi(x.url)
+    if (p && x.status >= 400)
+      this.catatGalat(
+        galatApi({ method: x.method, path: p, status: x.status, isi: isiDariBody(x.body) }),
+      )
   }
 }
