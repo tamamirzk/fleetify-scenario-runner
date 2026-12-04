@@ -65,6 +65,8 @@ const Schema = z
     V2_REPO_DIR: z.string().min(1).optional(),
     /** Akar repo v2 yang memuat Frontend/scripts/check-design.ts (Pemeriksaan UI statis). */
     V2_DIR: z.string().optional(),
+    /** Folder riwayat jalan; bawaan <repo>/runs. Dipakai tes dan uji manual untuk menunjuk data lain. */
+    RUNS_DIR: z.string().min(1).optional(),
   })
   .superRefine((c, ctx) => {
     if (c.ALLOW_NON_LOCAL) return
@@ -122,7 +124,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
     v2RepoDir: path.resolve(ROOT, c.V2_REPO_DIR ?? '../v2'),
     v2Dir: c.V2_DIR ? path.resolve(ROOT, c.V2_DIR) : null,
     cacheDir: path.join(ROOT, '.cache'),
-    runsDir: path.join(ROOT, 'runs'),
+    runsDir: c.RUNS_DIR ? path.resolve(ROOT, c.RUNS_DIR) : path.join(ROOT, 'runs'),
     scenariosDir: path.join(ROOT, 'scenarios'),
   }
 }
