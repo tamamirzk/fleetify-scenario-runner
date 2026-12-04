@@ -41,8 +41,10 @@ import {
   type JenisTemuan,
   LABEL_TEMUAN,
   type PraLangkah,
+  type RequestTulis,
   type RunResult,
   type RunStatus,
+  type TransaksiDb,
 } from './run-types.ts'
 import { cariLocator } from './sasaran.ts'
 import { type BerkasSkenario, stepInfo } from './scenarios.ts'
@@ -152,6 +154,7 @@ export class Run extends EventEmitter {
         const step = this.result.steps[n - 1]
         if (!step) return
         step.requests = [...(step.requests ?? []), r]
+        this.picuTransaksi(n, r)
       },
       (n, g) => {
         // Langkah 1-berbasis; 0/null = di luar langkah (siapkan, capai, bersihkan).
@@ -837,6 +840,7 @@ export class Run extends EventEmitter {
     // Request tulis yang dikirim di ujung langkah (mis. klik lalu tahanan singkat) harus selesai di
     // langkah ini: tercatat di sini dan perubahan datanya masuk snapshot langkah ini, bukan berikutnya.
     const sisa = await this.pencatat.tungguTulis()
+    await this.flushTransaksi()
     if (sisa) this.log(`Langkah ${i + 1}: ${sisa} request tulis belum selesai sesudah 10 dtk`)
     r.ms = Date.now() - ts
     r.status = 'lulus'
@@ -845,6 +849,47 @@ export class Run extends EventEmitter {
     this.lengkapiCek(i, false)
     this.saveData()
     this.save()
+  }
+
+  /** Request tulis sukses yang menunggu digabung (debounce) menjadi satu snapshot jejak. */
+  private txTertunda: { n: number; reqs: TransaksiDb['requests'] } | null = null
+  private txTimer: ReturnType<typeof setTimeout> | null = null
+
+  /** Dipanggil tiap request tulis langkah `n` (1-berbasis) tercatat; status < 400 memicu snapshot jejak. */
+  private picuTransaksi(n: number, r: RequestTulis) {
+    if (r.status >= 400 || !this.pemeriksa || this.pemeriksa.dilewati) return
+    if (this.txTertunda && this.txTertunda.n !== n) void this.flushTransaksi()
+    this.txTertunda ??= { n, reqs: [] }
+    this.txTertunda.reqs.push({ method: r.method, path: r.path, status: r.status, waktu: r.waktu })
+    if (this.txTimer) clearTimeout(this.txTimer)
+    this.txTimer = setTimeout(() => void this.flushTransaksi(), 300)
+  }
+
+  /** Antre snapshot jejak ringan untuk request tertunda; menunggu hanya sampai query MULAI. */
+  private async flushTransaksi() {
+    if (this.txTimer) clearTimeout(this.txTimer)
+    this.txTimer = null
+    const t = this.txTertunda
+    this.txTertunda = null
+    const step = t && this.result.steps[t.n - 1]
+    if (!t || !step || !this.pemeriksa) return
+    const m = this.pemeriksa.jejakAksi()
+    if (!m) return
+    const ai = this.result.current_aksi
+    const tx: TransaksiDb = {
+      requests: t.reqs,
+      aksi: ai,
+      aksiTeks: ai != null ? (step.aksi[ai]?.teks ?? null) : null,
+      waktu: new Date().toISOString(),
+    }
+    step.transaksi = [...(step.transaksi ?? []), tx]
+    this.emit('change')
+    void m.selesai.then((p) => {
+      tx.db = p
+      this.save()
+      this.emit('change')
+    })
+    await m.dimulai
   }
 
   /**

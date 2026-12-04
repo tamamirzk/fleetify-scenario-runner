@@ -21,11 +21,12 @@ import {
 } from './banding.ts'
 import { INVARIAN, type Invarian } from './invarian.ts'
 import {
-  diffJejak,
   type HasilPernyataan,
   KOLOM_TENANT,
   nilaiPernyataan,
+  PenunjukJejak,
   type PernyataanSiap,
+  type PerubahanTabel,
   type SnapshotJejak,
   sqlPernyataan,
   susunSnapshot,
@@ -107,13 +108,13 @@ export class Pemeriksa {
   private baseline: Snapshot | null = null
   private galatBaseline: string | null = null
   private atribusi: KeadaanAtribusi | null = null
-  private readonly antrean = new AntreanSnapshot<Snapshot>()
+  private readonly antrean = new AntreanSnapshot<{ snap: Snapshot; perubahan?: PerubahanTabel[] }>()
   private readonly dokumen: Dokumen[] = []
   private readonly durasi: number[] = []
   private adaLangkah = false
 
-  /** Jejak baris snapshot terakhir yang sudah diproses (pembanding perubahan langkah berikutnya). */
-  private jejakTerakhir: SnapshotJejak | null = null
+  /** Penunjuk jejak: total per langkah dan per aksi (diproses berurutan di dalam antrean). */
+  private readonly penunjuk = new PenunjukJejak()
   /** Alasan jejak baris dimatikan untuk jalan ini (gagal/terlalu besar di baseline); null = aktif. */
   private jejakMati: string | null = null
 
@@ -373,7 +374,7 @@ export class Pemeriksa {
     try {
       this.baseline = await this.snapshot()
       this.atribusi = mulaiAtribusi(this.baseline)
-      this.jejakTerakhir = this.baseline.jejak ?? null
+      this.penunjuk.awal(this.baseline.jejak ?? null)
       if (this.baseline.galatJejak) {
         this.jejakMati = this.baseline.galatJejak
         this.log(`Pemeriksaan: transaksi database tidak dicatat — ${this.jejakMati}`)
@@ -400,14 +401,14 @@ export class Pemeriksa {
     const atribusi = this.atribusi
     this.adaLangkah = true
     const minta = { langkah: n, pernyataan: opsi.pernyataan ?? [] }
-    const { dimulai, selesai } = this.antrean.tambah((mulai) => this.snapshot(minta, mulai))
+    const { dimulai, selesai } = this.antrean.tambah(async (mulai) => {
+      const snap = await this.snapshot(minta, mulai)
+      // Di dalam antrean: penunjuk selalu maju sesuai urutan snapshot (langkah dan aksi bercampur).
+      return { snap, perubahan: this.penunjuk.langkah(snap.jejak) }
+    })
     const hasil = selesai.then(
-      (snap): DbLangkah => {
+      ({ snap, perubahan }): DbLangkah => {
         const r = atribusiLangkah(atribusi, INVARIAN, n, snap, this.nonaktif)
-        // Antrean berurutan: handler ini berjalan sesuai urutan snapshot, jadi pembandingnya benar.
-        const perubahan =
-          snap.jejak && this.jejakTerakhir ? diffJejak(this.jejakTerakhir, snap.jejak) : undefined
-        if (snap.jejak) this.jejakTerakhir = snap.jejak
         const galat = snap.galatJejak
           ? [...r.galat, { id: 'jejak', pesan: snap.galatJejak }]
           : r.galat
@@ -433,6 +434,57 @@ export class Pemeriksa {
       }),
     )
     return { dimulai, selesai: hasil }
+  }
+
+  /**
+   * Snapshot RINGAN setelah satu aksi (hanya jejak baris, tanpa invarian/dokumen), di antrean yang sama.
+   * `selesai` = perubahan baris sejak snapshot sebelumnya (aksi atau langkah), null bila jejak tidak
+   * tersedia/mati. Tidak mengubah pembanding total langkah. null bila Pemeriksaan tak aktif.
+   */
+  jejakAksi(): { dimulai: Promise<void>; selesai: Promise<PerubahanTabel[] | null> } | null {
+    if (!this.url || !this.atribusi || this.jejakMati) return null
+    const { dimulai, selesai } = this.antrean.tambah(async (mulai) => {
+      const jejak = await this.snapshotJejak(mulai)
+      return {
+        snap: { waktu: '', hasil: [], dokumen: {}, jejak },
+        perubahan: this.penunjuk.perAksi(jejak) ?? undefined,
+      }
+    })
+    return {
+      dimulai,
+      selesai: selesai.then(
+        (x) => x.perubahan ?? null,
+        () => null,
+      ),
+    }
+  }
+
+  /** Transaksi baca-saja yang hanya membaca jejak baris tenant; undefined bila gagal/melebihi batas. */
+  private async snapshotJejak(mulai: () => void): Promise<SnapshotJejak | undefined> {
+    if (!this.url) return undefined
+    const { SQL } = await import('bun')
+    const sql = new SQL(this.url, { max: 1 })
+    try {
+      return await sql.begin('isolation level repeatable read read only', async (tx) => {
+        const k = tx as unknown as Klien
+        await k.unsafe(`SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}'`)
+        const tenant = await k.unsafe<{ id: string }>('SELECT id FROM companies WHERE slug = $1', [
+          this.tenant,
+        ])
+        mulai()
+        const id = tenant[0]?.id
+        if (!id) return undefined
+        try {
+          return await this.jejak(k, id)
+        } catch {
+          return undefined
+        }
+      })
+    } catch {
+      return undefined
+    } finally {
+      await sql.close({ timeout: 2 }).catch(() => {})
+    }
   }
 
   /** Tunggu semua snapshot yang sudah diantre selesai. */

@@ -286,3 +286,33 @@ describe('transaksi laporan', () => {
     expect(db.pesan).toContain('90.000 baris')
   })
 })
+
+describe('PenunjukJejak (perubahan per transaksi vs total langkah)', () => {
+  const snap = (...nilai: number[]) =>
+    susunSnapshot(
+      nilai.map((v) => ({ t: 'order', j: { id: `r${v}`, v } })),
+      { order: ['id'] },
+    )
+  const jml = (p: { insert: number }[] | null | undefined) =>
+    (p ?? []).reduce((n, t) => n + t.insert, 0)
+
+  it('aksi berurutan saling dibandingkan, total langkah tetap utuh', async () => {
+    const { PenunjukJejak } = await import('../src/pemeriksaan/jejak.ts')
+    const p = new PenunjukJejak()
+    p.awal(snap(1))
+    expect(jml(p.perAksi(snap(1, 2)))).toBe(1) // aksi 1: +r2
+    expect(jml(p.perAksi(snap(1, 2, 3, 4)))).toBe(2) // aksi 2: +r3 +r4, bukan 3
+    expect(jml(p.langkah(snap(1, 2, 3, 4)))).toBe(3) // total langkah = semua
+  })
+
+  it('langkah berikutnya mulai dari snapshot langkah; jejak hilang = null', async () => {
+    const { PenunjukJejak } = await import('../src/pemeriksaan/jejak.ts')
+    const p = new PenunjukJejak()
+    p.awal(snap(1))
+    p.langkah(snap(1, 2))
+    expect(jml(p.perAksi(snap(1, 2, 3)))).toBe(1)
+    expect(p.perAksi(undefined)).toBeNull()
+    expect(p.langkah(undefined)).toBeUndefined()
+    expect(new PenunjukJejak().perAksi(snap(1))).toBeNull()
+  })
+})
