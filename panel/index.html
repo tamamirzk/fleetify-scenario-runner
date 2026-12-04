@@ -943,7 +943,7 @@ async function renderTonton(slug, stamp, nAwal) {
   // Jalan yang baru selesai di panel ini ditonton lebih dulu (selama punya screenshot).
   const baru = !stamp && S.run?.scenario === slug && S.run.steps?.some((x) => x.shot) ? S.run.run_id : null
   try { data = await api(`/api/tonton/${encodeURIComponent(slug)}${stamp ? `?run=${encodeURIComponent(`${slug}/${stamp}`)}` : baru ? `?run=${encodeURIComponent(baru)}` : ''}`) } catch (e) {
-    main.innerHTML = `<header class="tn-hd"><a class="tn-balik" href="#/">‹ Galeri</a></header><div class="empty">${esc(e.message)}</div>`
+    main.innerHTML = `<header class="tn-hd"><a class="btn icon kj-kembali tn-balik" href="#/" aria-label="Kembali ke Galeri" title="Galeri"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a></header><div class="empty">${esc(e.message)}</div>`
     return
   }
   const langkah = gabungLangkah(data)
@@ -1329,7 +1329,7 @@ function renderKepalaLangsung() {
   }
   const total = S.antreanTotal ?? 0
   const antre = total > 1 ? ` · skenario ${total - S.antrean.length} dari ${total}${S.antrean[0] ? ` · berikutnya: ${S.files.find((f) => f.slug === S.antrean[0])?.title ?? S.antrean[0]}` : ''}` : ''
-  setHtml(el, `<a class="tn-balik" href="#/">‹ Galeri</a><h1>${esc(r.title)}</h1>${chipStatus(c.t, c.n)}<span class="tn-meta dim ${st[0]}">${esc(st[1] + antre)} · <span class="mono">${esc(r.scenario)}</span></span><div class="jl-kontrol">${pil}<button type="button" class="btn tb" id="b-fokus" aria-pressed="${S.fokus}">${svg('full', 14, 2)}Fokus layar <kbd>F</kbd></button></div>`)
+  setHtml(el, `<a class="btn icon kj-kembali tn-balik" href="#/" aria-label="Kembali ke Galeri" title="Galeri"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a><h1>${esc(r.title)}</h1>${chipStatus(c.t, c.n)}<span class="tn-meta dim ${st[0]}">${esc(st[1] + antre)} · <span class="mono">${esc(r.scenario)}</span></span><div class="jl-kontrol">${pil}<button type="button" class="btn tb" id="b-fokus" aria-pressed="${S.fokus}">${svg('full', 14, 2)}Fokus layar <kbd>F</kbd></button></div>`)
   renderSpeedMenu()
 }
 

@@ -228,7 +228,7 @@ export function kepalaTonton(data) {
           )
           .join('')}</select></label>`
       : ''
-  return `<header class="tn-hd"><a class="tn-balik" href="#/">‹ Galeri</a>
+  return `<header class="tn-hd"><a class="btn icon kj-kembali tn-balik" href="#/" aria-label="Kembali ke Galeri" title="Galeri"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
       <h1>${esc(data.judul)}</h1>${badgeHasil(st)}
       <span class="tn-meta dim">${esc(meta.join(' · '))} · <span class="mono">${esc(data.slug)}</span></span>${pilih}${run?.started_at ? `<a class="btn tb tn-lap" href="#/laporan/${esc(run.run_id)}">Laporan</a>` : ''}<button type="button" class="btn tn-putar" data-tn-putar="${esc(data.slug)}">▶ Putar</button></header>${alasan}`
 }

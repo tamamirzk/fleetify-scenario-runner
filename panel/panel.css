@@ -9213,8 +9213,7 @@ details.kj-tiket > summary h2 {
   min-width: 0;
 }
 .tn-balik {
-  font-size: 13px;
-  color: var(--sr-info-text);
+  flex: none;
   text-decoration: none;
 }
 .tn-jalan select {
