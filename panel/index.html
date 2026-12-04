@@ -31,7 +31,7 @@ import { isiKonfirmasi, lebihLama, ringkasHapus, teksByte } from '/js/riwayat.js
 import { balik, bukaAktif, grupAktif, lipatSemua, muatSidebar, simpanSidebar, terbuka } from '/js/sidebar-ciut.js'
 import { chipFilter, daftarSkenario, kelompokModul, LABEL_FILTER, labelNilai, metaSkenario, nilaiFilter, papanSkenario, ringkasSlot, saringSkenario, sidebar, sidebarBawah, urutAlur } from '/js/skenario.js'
 import { perluGeser } from '/js/tata-letak.js'
-import { gabungLangkah, halamanTonton, isiDialogTiket, langkahAwal as langkahAwalTonton } from '/js/tonton.js'
+import { gabungLangkah, halamanTonton, isiDialogTiket, langkahAwal as langkahAwalTonton, rincianLangkah } from '/js/tonton.js'
 import { halamanTugas, mingguBerjalan } from '/js/tugas.js'
 import { halamanWorkspace, isiPilihSlot, monitorPerangkat } from '/js/workspace.js'
 
@@ -1406,9 +1406,29 @@ function renderJalanSide() {
   if (!el) return
   const r = S.run
   const nx = S.antrean.length ? S.files.find((f) => f.slug === S.antrean[0])?.title : null
-  el.innerHTML = r ? kartuLangkah(r, { satuAksi: S.satuAksiSampai > Date.now(), logTerakhir: S.logs.at(-1), hrefLaporan: r.started_at ? hrefLaporan(r.run_id) : null, antrean: nx }) : ''
+  el.innerHTML = r ? kartuLangkah(r, { satuAksi: S.satuAksiSampai > Date.now(), logTerakhir: S.logs.at(-1), hrefLaporan: r.started_at ? hrefLaporan(r.run_id) : null, antrean: nx }) + rincianJalan(r) : ''
   aturGeser(r?.status === 'jeda' && S.frame ? r.target : null)
 }
+
+/** Rincian langsung (Aksi/API/Database/Pemeriksaan/Galat v2) untuk langkah yang dilihat atau sedang jalan. */
+function rincianJalan(r) {
+  const steps = r.steps ?? []
+  const idx = S.viewStep != null ? S.viewStep : (r.current_step ?? steps.length - 1)
+  const s = steps[idx]
+  if (!s) return ''
+  const l = { ...s, aksi: s.aksi ?? [], requests: s.requests ?? [], cek: s.cek ?? [], db: s.db ?? null, galat: s.galat ?? [], tiruan: false }
+  const chip = (s.membuktikan ?? []).map((m, i) => { const [key, label] = m.split('#'); return { key, label, warna: i % 6 } })
+  return `<div class="rn-rincian" id="rn-rincian">${rincianLangkah(l, S.jlTab ?? 'db', chip)}</div>`
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest?.('#rn-rincian [data-tab-tn], #rn-rincian [data-salin-galat]')
+  if (!t || !S.run) return
+  if (t.dataset.tabTn) { S.jlTab = t.dataset.tabTn; renderJalanSide(); return }
+  try {
+    const r = await api(`/api/runs/${S.run.run_id}/galat?langkah=${Number(t.dataset.salinGalat)}`)
+    await salin(r.teks, 'Galat disalin untuk chat')
+  } catch (err) { toast(err.message, true) }
+})
 
 function renderNoteInfo() {
   const info = $('#temuan-info')

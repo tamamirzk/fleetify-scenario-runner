@@ -36,9 +36,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NAMA_SQL = /^[a-z_][a-z0-9_]*$/
 /**
  * Batas baris jejak per snapshot. Tenant seed MBL dipakai bersama dan terus bertambah, jadi bisa
- * besar; di atas batas, jejak dilewati dengan galat yang jelas (invarian tetap jalan).
+ * besar; di atas batas, jejak dilewati dengan galat yang jelas (invarian tetap jalan). Slot chat
+ * (DB tak pernah di-reset) cepat melewati 60 ribu, jadi bawaan 150 ribu; atur lewat
+ * PEMERIKSAAN_BATAS_JEJAK di .env.
  */
-export const BATAS_JEJAK = 60_000
+export const BATAS_JEJAK = Number(process.env.PEMERIKSAAN_BATAS_JEJAK) || 150_000
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0] ?? ''
 
 type Klien = {

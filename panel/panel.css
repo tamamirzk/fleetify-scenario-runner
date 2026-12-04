@@ -10655,3 +10655,11 @@ details.kj-tiket > summary h2 {
 .tn-bab-p:hover {
   transform: scaleY(1.6);
 }
+/* Rincian langsung di halaman Sedang berjalan (komponen tonton). */
+.rn-rincian {
+  margin-top: 12px;
+}
+.rn-rincian .tn-rincian {
+  max-height: 46vh;
+  overflow: auto;
+}
