@@ -179,6 +179,8 @@ const HOST = '127.0.0.1'
 // ke Wi-Fi. Pasang juga Cloudflare Access di depan tunnel sebagai pagar pertama.
 const TUNNEL = process.argv.includes('--tunnel')
 const LAN = TUNNEL || process.argv.includes('--lan')
+// `--bebas` (atas permintaan Tams): dari luar laptop aksi tulis diizinkan juga; kunci tetap wajib.
+const BEBAS = LAN && process.argv.includes('--bebas')
 // `--tanpa-kunci`: akses dari luar tanpa kunci (atas permintaan Tams); aksi berdampak tetap diblok.
 const TANPA_KUNCI = LAN && process.argv.includes('--tanpa-kunci')
 // Kunci tetap antar-restart bila PANEL_KUNCI diisi di .env (hex), supaya cookie di HP tidak basi.
@@ -1628,7 +1630,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return send(res, 401, { error: 'Buka tautan berkunci dari laptop' })
     // Dari luar laptop panel BACA-SAJA: semua selain GET/HEAD ditolak, bukan hanya daftar aksi
     // berdampak (daftar mudah tertinggal saat endpoint tulis baru ditambah).
-    if (!aksesBacaSaja(req.method, url.pathname))
+    if (!BEBAS && !aksesBacaSaja(req.method, url.pathname))
       return send(res, 403, { error: 'Panel baca-saja dari luar laptop' })
   }
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html'))
@@ -1774,7 +1776,7 @@ server.listen(config.port, LAN && !TUNNEL ? '0.0.0.0' : HOST, () => {
   )
   if (TUNNEL)
     console.log(
-      `Tunnel (baca-saja): arahkan cloudflared ke http://127.0.0.1:${config.port}, lalu buka sekali dari HP: https://<host-tunnel>/?kunci=${KUNCI_LAN}`,
+      `Tunnel (${BEBAS ? 'BEBAS: aksi tulis diizinkan' : 'baca-saja'}): arahkan cloudflared ke http://127.0.0.1:${config.port}, lalu buka sekali dari HP: https://<host-tunnel>/?kunci=${KUNCI_LAN}`,
     )
   else if (LAN)
     for (const a of Object.values(networkInterfaces()).flat())

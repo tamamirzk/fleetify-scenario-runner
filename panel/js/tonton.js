@@ -166,7 +166,7 @@ export function kepalaTonton(data) {
       : ''
   return `<header class="tn-hd"><a class="tn-balik" href="#/">‹ Galeri</a>
       <h1>${esc(data.judul)}</h1>${badgeHasil(st)}
-      <span class="tn-meta dim">${esc(meta.join(' · '))} · <span class="mono">${esc(data.slug)}</span></span>${pilih}</header>${alasan}`
+      <span class="tn-meta dim">${esc(meta.join(' · '))} · <span class="mono">${esc(data.slug)}</span></span>${pilih}<button type="button" class="btn tn-putar" data-tn-putar="${esc(data.slug)}">▶ Putar</button></header>${alasan}`
 }
 
 /** Pemutar slideshow: screenshot langkah, banner tiruan, kontrol ⏮ ⏭. */

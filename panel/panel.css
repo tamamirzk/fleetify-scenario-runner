@@ -10610,3 +10610,7 @@ details.kj-tiket > summary h2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.tn-putar {
+  margin-left: auto;
+  min-height: 44px;
+}

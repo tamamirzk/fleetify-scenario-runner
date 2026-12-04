@@ -973,6 +973,14 @@ function gambarTonton() {
       } catch (err) { toast(err.message, true) }
     }
   }
+  const putar = document.querySelector('[data-tn-putar]')
+  if (putar) putar.onclick = async () => {
+    putar.disabled = true
+    try {
+      await api('/api/prepare', { scenario: putar.dataset.tnPutar, autostart_step: 1, speed: kecepatan() })
+      location.hash = '#/jalan'
+    } catch (err) { toast(err.message, true); putar.disabled = false }
+  }
   const pilih = $('#tn-jalan')
   if (pilih) pilih.onchange = () => { location.hash = `#/tonton/${slug0()}/${pilih.value.split('/')[1]}` }
 }
