@@ -1,0 +1,6 @@
+{
+  "_catatan": "USD per juta token. Kunci = nama model tanpa awalan 'claude-' dan tanpa akhiran tanggal. cacheTulis = 2x input (dihitung kode, bukan dicatat di sini).",
+  "opus-5-5": { "input": 4, "output": 20, "cacheBaca": 0.2 },
+  "sonnet-5-5": { "input": 2, "output": 10, "cacheBaca": 0.1 },
+  "haiku-5-5": { "input": 0.1, "output": 0.5, "cacheBaca": 0.01 }
+}

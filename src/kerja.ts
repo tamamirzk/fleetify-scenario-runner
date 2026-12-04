@@ -24,6 +24,7 @@
 //   bun run kerja gabung calon|buat [branch] KEY...|lanjut|keluarkan KEY|batal|gerbang|push|mr <url>|lihat   (Gabungkan untuk MR, K20)
 //   bun run kerja workspace                  slot, antrean per slot, Antre global, komputer
 //   bun run kerja panen FMS-87 [--modul fleet] [--tulis]   catatan → docs-site (pratinjau tanpa --tulis)
+//   bun run kerja biaya FMS-87 | --sprint <dari> <sampai>   token & USD per model/tahap (config/harga-model.json)
 //   bun run kerja metrik [FMS-87]            lama per tahap, kerja ulang, token sesi Claude
 //   bun run kerja cek FMS-87 lulus|gagal|belum "kriteria" ["bukti"]
 //   bun run kerja catat FMS-87 --skenario slug [--branch feat/x --commit abc123 --worktree dir]
@@ -121,6 +122,13 @@ import {
   SLOT_CHAT,
   semuaSlot,
 } from './core/slot.ts'
+import {
+  bacaHarga,
+  rincianSprint,
+  rincianTiket,
+  teksBiayaSprint,
+  teksBiayaTiket,
+} from './core/transkrip.ts'
 
 const [perintah, key, ...sisa] = Bun.argv.slice(2)
 const ya = sisa.includes('--ya')
@@ -195,7 +203,7 @@ function ringkas(k: Kerja) {
 }
 
 const PAKAI =
-  'Pakai: bun run kerja <daftar|ambil|baru|lihat|tahap|target|potret|gerbang|kesehatan|catatan|tanya|jawab|putuskan|minta-ubah|ubah-selesai|staging|tunda|aktifkan|slot|antre|antre-urut|antre-pindah|antre-mulai|lepas|migrasi|integrasi|gabung|workspace|panen|metrik|cek|catat|qolab> [KEY] ... (lihat docs/KERJA.md)'
+  'Pakai: bun run kerja <daftar|ambil|baru|lihat|tahap|target|potret|gerbang|kesehatan|catatan|tanya|jawab|putuskan|minta-ubah|ubah-selesai|staging|tunda|aktifkan|slot|antre|antre-urut|antre-pindah|antre-mulai|lepas|migrasi|integrasi|gabung|workspace|panen|metrik|biaya|cek|catat|qolab> [KEY] ... (lihat docs/KERJA.md)'
 
 try {
   switch (perintah) {
@@ -696,6 +704,24 @@ try {
           `${m.key.padEnd(8)} ${LABEL_TAHAP[m.tahap].padEnd(17)} total ${jam(m.totalMs).padStart(9)} · mundur ${m.kerjaUlang.tahapMundur} · minta ubah ${m.kerjaUlang.mintaUbah}${m.kerjaUlang.gerbangCiGagal ? ' · CI gagal' : ''} · token ${t ? `in ${ribu(t.input)} out ${ribu(t.output)} cache ${ribu(t.cacheBaca + t.cacheTulis)}` : '–'}`,
         )
       }
+      break
+    }
+    case 'biaya': {
+      // bun run kerja biaya KEY  ·  bun run kerja biaya --sprint 2026-12-01 2026-12-04
+      const harga = bacaHarga()
+      if (key === '--sprint') {
+        if (!sisa[0] || !sisa[1])
+          throw new Error('Pakai: bun run kerja biaya --sprint <dari> <sampai> (YYYY-MM-DD)')
+        console.log(teksBiayaSprint(rincianSprint(sisa[0], sisa[1]), harga).join('\n'))
+        break
+      }
+      if (!key)
+        throw new Error(
+          'Pakai: bun run kerja biaya KEY  |  bun run kerja biaya --sprint <dari> <sampai>',
+        )
+      const r = rincianTiket(bacaKerja(key), (t) => LABEL_TAHAP[t])
+      if (!r) throw new Error(`${key}: belum punya sesi Claude atau transkripnya tidak ditemukan`)
+      console.log(teksBiayaTiket(r, harga).join('\n'))
       break
     }
     case 'kesehatan': {
