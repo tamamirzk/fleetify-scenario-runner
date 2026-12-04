@@ -283,8 +283,14 @@ const nilai = (v) =>
 
 export function tabDb(l) {
   const d = l.db
+  // Snapshot DB diambil SETELAH langkah selesai; saat langkah masih jalan belum ada datanya.
+  const belumSelesai = ['berjalan', 'jalan', 'menunggu', 'jeda', 'belum', 'siap'].includes(l.status)
   if (!d)
-    return '<p class="dim">Pemeriksaan DB tidak dikonfigurasi atau tidak jalan di langkah ini.</p>'
+    return belumSelesai
+      ? '<p class="dim">Perubahan DB tampil setelah langkah ini selesai (snapshot diambil di akhir langkah, ±1 detik).</p>'
+      : '<p class="dim">Pemeriksaan DB tidak dikonfigurasi atau tidak jalan di langkah ini.</p>'
+  if (d.status === 'memeriksa')
+    return '<p class="dim"><span class="putar kecil" aria-hidden="true"></span> Memeriksa perubahan DB langkah ini…</p>'
   const dok = (d.dokumen ?? [])
     .map(
       (
