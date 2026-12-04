@@ -259,7 +259,7 @@ describe('Workspace: render', () => {
     const h = stripIntegrasi(g)
     expect(h).toContain('<details')
     expect(h).toContain('Tiket tergabung (2)')
-    expect(h).toContain('sudah diarsipkan')
+    expect(h).toContain('tiket yang diarsipkan')
     expect(h).not.toContain('<button')
     expect(stripAntrean([{ key: 'Y-1', judul: 'j' }], 3)).toContain('3 tiket basi disembunyikan')
   })

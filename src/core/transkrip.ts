@@ -453,14 +453,49 @@ function teksPengguna(t: string): string | null {
   return t
 }
 
-/** Baris ala Claude Code dari satu transkrip; hanya `batas` baris terakhir. */
+/**
+ * Buang markup markdown mentah dari satu baris teks: **tebal**, `kode`, [tautan](url), awalan
+ * heading `#`. Pagar kode (```) tidak berisi teks sehingga jadi string kosong.
+ */
+export function bersihkanMarkdown(t: string): string {
+  if (/^\s*(```|~~~)/.test(t)) return ''
+  return t
+    .replace(/^\s{0,3}#{1,6}\s+/, '')
+    .replace(/\[([^\]]+)\]\((?:[^)]*)\)/g, '$1')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*|`/g, '')
+}
+
+/**
+ * Ambil ekor `batas` baris tanpa memotong satu blok (satu pesan/hasil beberapa baris): blok dimasukkan
+ * utuh dari yang terbaru sampai jumlah baris mencapai `batas`; blok pertama yang melewati batas ikut utuh.
+ */
+export function ekorBlok(blok: string[][], batas: number | undefined): string[] {
+  if (batas === undefined || batas < 0) return blok.flat()
+  const out: string[][] = []
+  let n = 0
+  for (let i = blok.length - 1; i >= 0 && n < batas; i--) {
+    const b = blok[i] as string[]
+    out.unshift(b)
+    n += b.length
+  }
+  return out.flat()
+}
+
+/** Baris ala Claude Code dari satu transkrip; hanya `batas` baris terakhir (blok utuh dari ekor). */
 export function barisTerminal(berkas: string, opsi: { batas?: number } = {}): string[] {
   if (!existsSync(berkas)) return []
-  const baris: string[] = []
-  const tambah = (awalan: string, teks: string) => {
-    const [pertama, ...lain] = teks.split('\n').filter((l, i) => i === 0 || l.trim())
-    baris.push(`${awalan}${potong(pertama ?? '', MAKS_BARIS)}`)
-    for (const l of lain) baris.push(`  ${potong(l, MAKS_BARIS)}`)
+  const blok: string[][] = []
+  const tambah = (awalan: string, teks: string, md = false) => {
+    const [pertama, ...lain] = teks
+      .split('\n')
+      .map((l) => (md ? bersihkanMarkdown(l) : l))
+      .filter((l, i) => i === 0 || l.trim())
+    blok.push([
+      `${awalan}${potong(pertama ?? '', MAKS_BARIS)}`,
+      ...lain.map((l) => `  ${potong(l, MAKS_BARIS)}`),
+    ])
   }
   for (const raw of readFileSync(berkas, 'utf8').split('\n')) {
     if (!raw.trim()) continue
@@ -487,17 +522,21 @@ export function barisTerminal(berkas: string, opsi: { batas?: number } = {}): st
             const t = teksPengguna(b.text)
             if (t) tambah('> ', t)
           } else if (b.type === 'tool_result')
-            baris.push(`  ⎿  ${potong(barisPertama(b.content) || '(tanpa keluaran)', MAKS_BARIS)}`)
+            blok.push([
+              `  ⎿  ${b.is_error ? '⚠ ' : ''}${potong(barisPertama(b.content) || '(tanpa keluaran)', MAKS_BARIS)}`,
+            ])
         }
     } else if (e.type === 'assistant' && Array.isArray(c))
       for (const b of c as Record<string, unknown>[]) {
-        if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) tambah('⏺ ', b.text)
+        if (b.type === 'text' && typeof b.text === 'string' && b.text.trim())
+          tambah('⏺ ', b.text, true)
+        else if (b.type === 'thinking' && typeof b.thinking === 'string' && b.thinking.trim())
+          tambah('✻ ', bersihkanMarkdown(barisPertama(b.thinking)))
         else if (b.type === 'tool_use')
-          baris.push(
+          blok.push([
             `⏺ ${potong(ringkasAlat(String(b.name), (b.input ?? {}) as Record<string, unknown>), MAKS_BARIS)}`,
-          )
+          ])
       }
   }
-  const n = opsi.batas
-  return n !== undefined && n >= 0 ? baris.slice(Math.max(0, baris.length - n)) : baris
+  return ekorBlok(blok, opsi.batas)
 }

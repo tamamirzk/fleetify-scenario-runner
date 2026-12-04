@@ -58,6 +58,8 @@ const Schema = z
     QOLAB_BOARD: z.string().min(1).default('FMS'),
     /** Nama kolom yang dianggap selesai dan disembunyikan (dipisah koma); kolom batal selalu disembunyikan. */
     QOLAB_STATUS_SELESAI: z.string().default('Done'),
+    /** Pola branch (dipisah koma; `*` = wildcard) yang dianggap diarsipkan bila masuk gabungan integrasi. */
+    INTEGRASI_ARSIP_BRANCH: z.string().default('feat/svm-bengkel-terhubung'),
     V2_BACKEND_DIR: z.string().optional(),
     /** DB Postgres lokal v2 untuk Pemeriksaan (hanya SELECT); pagar host ada di core/db.ts. */
     V2_DATABASE_URL: z.string().min(1).optional(),
@@ -119,6 +121,9 @@ export function loadConfig(env: Record<string, string | undefined>) {
         .map((x) => x.trim())
         .filter(Boolean),
     },
+    integrasiArsipBranch: c.INTEGRASI_ARSIP_BRANCH.split(',')
+      .map((x) => x.trim())
+      .filter(Boolean),
     v2BackendDir: c.V2_BACKEND_DIR ? path.resolve(ROOT, c.V2_BACKEND_DIR) : null,
     v2DatabaseUrl: c.V2_DATABASE_URL ?? null,
     v2RepoDir: path.resolve(ROOT, c.V2_REPO_DIR ?? '../v2'),

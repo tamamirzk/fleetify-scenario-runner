@@ -11,6 +11,7 @@ import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { aksesBacaSaja } from './core/akses.ts'
 import { antreanSlot, antreanTertahan, PERINGATAN_KLASTER } from './core/antrean.ts'
+import { tiketDiarsipkan } from './core/arsip.ts'
 import { butuhGabungan, butuhKamu, lajurKerja } from './core/butuh-kamu.ts'
 import { bagianPerhatian, jawabPertanyaan, renderCatatan } from './core/catatan.ts'
 import { config, ROOT } from './core/config.ts'
@@ -153,7 +154,7 @@ import {
   TAMPILAN_BAWAAN,
   type Tampilan,
 } from './core/tampilan.ts'
-import { terminalTiket } from './core/terminal-slot.ts'
+import { pemakaianHariIni, terminalTiket } from './core/terminal-slot.ts'
 import { infoTiket, kunciTiket, ringkasJalan } from './core/tonton.ts'
 import {
   bacaHarga,
@@ -913,15 +914,14 @@ async function susunWorkspace() {
         langkah: langkahGabungan(gabungan).alasan,
         tiket: gabungan.tiket.map((t) => ({ key: t.key, status: t.status })),
         // Tiket yang diarsipkan/dibatalkan tapi masih ada di gabungan: perlu dibangun ulang.
-        diarsipkan: gabungan.tiket
-          .filter((t) => {
-            const st =
-              semua.find((y) => y.key === t.key)?.plane?.status_baru ??
-              semua.find((y) => y.key === t.key)?.plane?.status ??
-              ''
-            return /^(cancel+ed|archiv|batal)/i.test(st)
-          })
-          .map((t) => t.key),
+        diarsipkan: tiketDiarsipkan(
+          gabungan.tiket,
+          (key) => {
+            const p = semua.find((y) => y.key === key)?.plane
+            return p?.status_baru ?? p?.status ?? ''
+          },
+          config.integrasiArsipBranch,
+        ),
       }
     : null
   return {
@@ -929,6 +929,7 @@ async function susunWorkspace() {
     kolom,
     integrasi,
     antreDibuang,
+    hariIni: pemakaianHariIni(semua),
     layanan: await layananBersama(),
     antre,
     rencana: { usulan: rencanaSlotKerja(), peringatan: PERINGATAN_KLASTER },

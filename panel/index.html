@@ -18,7 +18,7 @@
 <div id="toast" class="toast" role="status" hidden></div>
 
 <script type="module">
-import { detailSimpul, matriksTiket, pohonAlur, susunMatriks } from '/js/alur-modul.js'
+import { detailSimpul, matriksTiket, pohonAlur, susunMatriks, susunPohon } from '/js/alur-modul.js'
 import { halamanDasbor, halamanStatistik } from '/js/dasbor.js'
 import { bagianModul, barSaring, cocokChip, hitungChip, saringGaleri } from '/js/galeri.js'
 import { barisTerminalHtml, laporanKerja } from '/js/kerja.js'
@@ -953,7 +953,7 @@ function gambarTonton() {
   const { data, n, tab } = S.tn
   if (!main || !data) return
   const tinggi = window.scrollY
-  main.innerHTML = `<div id="tn-lain">${htmlBannerLain(data.slug)}</div>${halamanTonton(data, { n, tab })}`
+  main.innerHTML = halamanTonton(data, { n, tab, lain: htmlBannerLain(data.slug) })
   window.scrollTo(0, tinggi)
   const jumlah = data.langkah.length
   const ke = (x) => { S.tn.n = Math.min(Math.max(1, x), jumlah); gambarTonton() }
@@ -1025,12 +1025,15 @@ async function renderAlurModul(modul) {
   const files = urutAlur(S.files.filter((f) => f.task === modul))
   const matriks = susunMatriks(files, jalan, S.galeri?.tiket ?? {})
   const { berbukti, total } = matriks.cakupan
+  const awal = susunPohon(files).batang
   main.innerHTML = `<header class="sk-hd"><div><div class="sk-crumb"><a href="#/modul/${esc(modul)}">‹ Galeri ${esc(nama)}</a></div><h1>Alur modul · ${esc(nama)}</h1></div></header>
     <div class="am-tata"><section class="am-kartu lebar" aria-label="Pohon alur"><div class="gl-modul-hd"><h2>${esc(nama)}</h2><span class="dim">${files.length} skenario${total ? ` · cakupan tiket ${berbukti}/${total} kriteria` : ''}</span></div>
       ${pohonAlur(files, jalan)}
       <div class="tn-legenda dim"><span class="ok-t">● lulus</span><span class="bad-t">● gagal</span><span class="warn-t">◆ tiruan</span><span>● belum dijalankan</span><span>angka = nomor langkah · klik simpul untuk detail · cabang menempel di langkah beloknya</span></div>
-      <div class="am-detail" id="am-detail" aria-live="polite">${detailSimpul(null, 0, jalan)}</div></section>
+      <div class="am-detail" id="am-detail" aria-live="polite">${detailSimpul(awal, 1, jalan)}</div></section>
       <section class="am-kartu sempit" aria-label="Tiket dan bukti"><h2>Tiket ↔ bukti</h2><span class="dim">Kriteria tiap tiket dan langkah skenario yang membuktikannya</span>${matriksTiket(matriks)}</section></div>`
+  // Detail bawaan = langkah 1 alur lurus; simpulnya ikut ditandai.
+  if (awal) main.querySelector(`[data-simpul="${CSS.escape(awal.slug)}"][data-n="1"]`)?.classList.add('aktif')
   main.onclick = (e) => {
     const t = e.target.closest?.('[data-simpul]')
     if (!t) return

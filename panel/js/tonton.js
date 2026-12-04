@@ -11,8 +11,8 @@ export const TAB = [
   ['cek', 'Pemeriksaan'],
   ['galat', 'Galat v2'],
 ]
-/** Jumlah warna tiket di panel.css (--sr-tiket-1..8). */
-export const JUMLAH_WARNA = 8
+/** Jumlah warna tiket di panel.css (--sr-tiket-1..6). */
+export const JUMLAH_WARNA = 6
 
 const dtk = (ms) =>
   ms == null ? '' : `${(ms / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} dtk`
@@ -207,7 +207,7 @@ export function badgeHasil(st) {
 }
 
 /** Kepala halaman: kembali, judul, badge hasil, alasan, pilihan jalan. */
-export function kepalaTonton(data) {
+export function kepalaTonton(data, lain = '') {
   const h = data.hasil ?? {}
   const st = h.status ?? 'belum'
   const run = data.run
@@ -230,7 +230,8 @@ export function kepalaTonton(data) {
       : ''
   return `<header class="tn-hd"><a class="btn icon kj-kembali tn-balik" href="#/" aria-label="Kembali ke Galeri" title="Galeri"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
       <h1>${esc(data.judul)}</h1>${badgeHasil(st)}
-      <span class="tn-meta dim">${esc(meta.join(' · '))} · <span class="mono">${esc(data.slug)}</span></span>${pilih}${run?.started_at ? `<a class="btn tb tn-lap" href="#/laporan/${esc(run.run_id)}">Laporan</a>` : ''}<button type="button" class="btn tn-putar" data-tn-putar="${esc(data.slug)}">▶ Putar</button></header>${alasan}`
+      <span class="tn-meta dim">${esc(meta.join(' · '))} · <span class="mono">${esc(data.slug)}</span></span>${pilih}${run?.started_at ? `<a class="btn tb tn-lap" href="#/laporan/${esc(run.run_id)}">Laporan</a>` : ''}<button type="button" class="btn tn-putar" data-tn-putar="${esc(data.slug)}">▶ Putar</button></header>
+    <div class="tn-info">${alasan}<span id="tn-lain">${lain}</span></div>`
 }
 
 /** Pemutar slideshow: screenshot langkah, banner tiruan, kontrol ⏮ ⏭. */
@@ -512,17 +513,17 @@ export function petaJalur(peta, langkah, n) {
 }
 
 /** Seluruh halaman tonton. */
-export function halamanTonton(data, { n, tab = 'aksi' }) {
+export function halamanTonton(data, { n, tab = 'aksi', lain = '' }) {
   const langkah = gabungLangkah(data)
   if (!langkah.length)
-    return `${kepalaTonton(data)}<div class="empty">Skenario ini tidak punya langkah yang bisa ditonton (skema tidak valid?).</div>`
+    return `${kepalaTonton(data, lain)}<div class="empty">Skenario ini tidak punya langkah yang bisa ditonton (skema tidak valid?).</div>`
   const ke = Math.min(Math.max(1, n ?? langkahAwal(langkah)), langkah.length)
   const l = langkah.find((x) => x.n === ke)
   const peta = susunPeta(langkah, data.tiket, data.info_tiket)
   const runGalat = (data.run?.galat ?? []).length
     ? `<details class="tn-runGalat"><summary class="bad-t">Galat v2 di luar langkah (siapkan/bersihkan): ${data.run.galat.length}</summary>${tabGalat({ n: 0, galat: data.run.galat }, { salin: false })}</details>`
     : ''
-  return `${kepalaTonton(data)}${runGalat}
+  return `${kepalaTonton(data, lain)}${runGalat}
     <div class="tn-atas">${pemutar(data, langkah, ke)}${rincianLangkah(l, tab, tiketDiLangkah(peta, ke))}</div>
     ${petaJalur(peta, langkah, ke)}`
 }
