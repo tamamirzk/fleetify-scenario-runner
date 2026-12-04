@@ -50,15 +50,15 @@ const lokalKerja = (o: Partial<Kerja> = {}): Kerja =>
   }) as Kerja
 
 describe('Tugas saya: kartu dan baris bisa diklik seluruhnya', () => {
-  it('tiket belum diambil → laci; sudah diambil → halaman Kerja; bisa difokus dan ber-label', () => {
+  it('tiket Qolab selalu membuka laci detail (juga setelah diambil); bisa difokus dan ber-label', () => {
     const belum = kartuTugas(tugas())
     expect(belum).toContain('tabindex="0"')
     expect(belum).toContain('data-tg-buka="FMS-11"')
     expect(belum).toContain('data-tg-ke="laci"')
-    expect(belum).toContain('lihat pratinjau')
+    expect(belum).toContain('lihat detail tiket')
     expect(belum).toContain('class="tg-kartu tg-buka')
     const ambil = kartuTugas(tugas({ kerja: { tahap: 'dikerjakan' } }))
-    expect(ambil).toContain('data-tg-ke="kerja"')
+    expect(ambil).toContain('data-tg-ke="laci"')
     expect(ambil).toContain('href="#/kerja/FMS-11"')
     expect(barisTugas(tugas())).toContain('data-tg-buka="FMS-11"')
   })
@@ -113,11 +113,11 @@ describe('Tugas saya: Kerja lokal', () => {
     expect(h).not.toContain('data-tg-ambil')
     expect(h).not.toContain('plane')
   })
-  it('bagian tampil di atas papan bila ada, hilang bila kosong', () => {
+  it('kartu lokal ikut papan yang sama (berlabel "lokal"), hilang bila kosong', () => {
     const data = { dikonfigurasi: true, status: [], tugas: [tugas()], lokal }
     const h = halamanTugas(data)
-    expect(h).toContain('Kerja lokal')
-    expect(h.indexOf('tg-lokal')).toBeLessThan(h.indexOf('tg-papan'))
+    expect(h).toContain('tg-lokal-kartu')
+    expect(h.indexOf('tg-papan')).toBeLessThan(h.indexOf('tg-lokal-kartu'))
     expect(bagianLokal([])).toBe('')
     expect(halamanTugas({ ...data, lokal: [] })).not.toContain('tg-lokal')
   })

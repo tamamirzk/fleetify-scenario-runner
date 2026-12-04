@@ -89,10 +89,55 @@ const kunci = (t) =>
 const tenggat = (t) =>
   t.tenggat ? `<span class="tg-tenggat" title="Tenggat">${esc(tgl(t.tenggat))}</span>` : ''
 
-/** Saring: skenario (semua | ada | belum) dan selesai (false = sembunyikan Done & Cancelled). */
-export function saringTugas(tugas, { skenario = 'semua', selesai = false } = {}) {
+const pad = (n) => String(n).padStart(2, '0')
+/** Tanggal lokal "YYYY-MM-DD" dari ISO/Date; '' bila tak sah. */
+export function tanggalLokal(v) {
+  const d = v instanceof Date ? v : new Date(v)
+  return Number.isNaN(d.getTime())
+    ? ''
+    : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+/** Minggu berjalan (Senin–Minggu) sebagai { dari, sampai } "YYYY-MM-DD" — rentang sprint bawaan. */
+export function mingguBerjalan(kini = new Date()) {
+  const mundur = (kini.getDay() + 6) % 7
+  const senin = new Date(kini.getFullYear(), kini.getMonth(), kini.getDate() - mundur)
+  const minggu = new Date(senin.getFullYear(), senin.getMonth(), senin.getDate() + 6)
+  return { dari: tanggalLokal(senin), sampai: tanggalLokal(minggu) }
+}
+
+const dalamRentang = (iso, sprint) => {
+  const t = iso ? tanggalLokal(iso) : ''
+  return !!t && t >= sprint.dari && t <= sprint.sampai
+}
+
+/**
+ * Apakah satu kartu (tiket Qolab atau kerja lokal) punya jejak di rentang sprint: diubah/tenggat di
+ * Qolab, kerja terakhir diperbarui, atau tiketnya memakai token (kunci di `berbiaya`) pada rentang itu.
+ */
+/** @param {any} t @param {any} sprint @param {Set<string>} [berbiaya] */
+export function dalamSprint(t, sprint, berbiaya = new Set()) {
+  if (!sprint) return true
+  return (
+    berbiaya.has(t.key) ||
+    dalamRentang(t.diubah, sprint) ||
+    dalamRentang(t.tenggat, sprint) ||
+    dalamRentang(t.kerja?.aktif ?? t.aktif, sprint)
+  )
+}
+
+/**
+ * Saring: skenario (semua | ada | belum), selesai (false = sembunyikan Done & Cancelled), dan sprint.
+ * @param {any[]} tugas
+ * @param {{ skenario?: string, selesai?: boolean, sprint?: any, berbiaya?: Set<string> }} [o]
+ */
+export function saringTugas(
+  tugas,
+  { skenario = 'semua', selesai = false, sprint = null, berbiaya = new Set() } = {},
+) {
   return tugas.filter((t) => {
     if (!selesai && t.selesai) return false
+    if (!dalamSprint(t, sprint, berbiaya)) return false
     const ada = !!t.skenario?.length
     return skenario === 'ada' ? ada : skenario === 'belum' ? !ada : true
   })
@@ -129,12 +174,12 @@ export function aksiKerja(t) {
 }
 
 /**
- * Atribut kartu/baris yang bisa diklik seluruhnya: bisa difokus (Enter membuka). Tiket yang sudah
- * diambil membuka halaman Kerja; yang belum membuka laci pratinjau. Elemen interaktif di dalamnya
+ * Atribut kartu/baris yang bisa diklik seluruhnya: bisa difokus (Enter membuka). Tiket Qolab selalu
+ * membuka laci detail, juga setelah diambil (tautan ke halaman Kerja ada di chip tahap di laci/kartu). Elemen interaktif di dalamnya
  * (kunci, chip, tombol) menjalankan aksinya sendiri — pemanggil mengabaikan klik yang berasal dari sana.
  */
 export const atributBuka = (t) =>
-  `tabindex="0" data-tg-buka="${esc(t.key)}" data-tg-ke="${t.kerja ? 'kerja' : 'laci'}" aria-label="${esc(`${t.key}: ${t.judul} — ${t.kerja ? 'buka kerja' : 'lihat pratinjau'}`)}"`
+  `tabindex="0" data-tg-buka="${esc(t.key)}" data-tg-ke="laci" aria-label="${esc(`${t.key}: ${t.judul} — lihat detail tiket`)}"`
 
 /**
  * Kotak centang "pilih untuk diambil" — hanya untuk tiket terbuka yang belum diambil. Beberapa
@@ -156,7 +201,7 @@ export function kartuTugas(t, dipilih = new Set()) {
   const label = t.label?.length
     ? `<div class="tg-labels">${t.label.map(chipLabel).join('')}</div>`
     : ''
-  return `<article class="tg-kartu tg-buka${t.skenario?.length ? '' : ' tg-belum'}" ${atributBuka(t)}>
+  return `<article class="tg-kartu tg-buka${t.skenario?.length ? '' : ' tg-belum'}" draggable="true" data-tg-geser="${esc(t.key)}" ${atributBuka(t)}>
     <div class="tg-kartu-hd">${centangPilih(t, dipilih)}${kunci(t)}${ikonPrioritas(t.prioritas)}</div>
     <div class="tg-judul">${esc(t.judul)}</div>
     ${label}
@@ -182,8 +227,8 @@ const LABEL_SLOT = (n) => (n ? `Slot ${n}` : '')
 /** Kartu kerja lokal (tanpa tiket Qolab): seluruh kartu menaut ke halaman Kerja. */
 export function kartuLokal(k) {
   const slot = k.slot ? `<span class="tg-slot">${esc(LABEL_SLOT(k.slot))}</span>` : ''
-  return `<article class="tg-kartu tg-buka tg-lokal-kartu" tabindex="0" data-tg-buka="${esc(k.key)}" data-tg-ke="kerja" aria-label="${esc(`${k.key}: ${k.judul} — buka kerja`)}">
-    <div class="tg-kartu-hd"><a class="tg-kunci" href="#/kerja/${esc(k.key)}" title="Buka kerja ${esc(k.key)}">${esc(k.key)}</a>${slot}</div>
+  return `<article class="tg-kartu tg-buka tg-lokal-kartu" tabindex="0" data-tg-buka="${esc(k.key)}" data-tg-ke="kerja" aria-label="${esc(`${k.key}: ${k.judul} — kerja lokal, buka kerja`)}">
+    <div class="tg-kartu-hd"><a class="tg-kunci" href="#/kerja/${esc(k.key)}" title="Buka kerja ${esc(k.key)}">${esc(k.key)}</a><span class="tg-lokal-tag" title="Tidak ada di Qolab">lokal</span>${slot}</div>
     <div class="tg-judul">${esc(k.judul)}</div>
     <div class="tg-kartu-aksi"><a class="tg-tahap tahap-${esc(k.tahap)}" href="#/kerja/${esc(k.key)}" title="Buka kerja ${esc(k.key)}">${esc(LABEL_TAHAP[k.tahap] ?? k.tahap)}</a></div>
   </article>`
@@ -229,31 +274,98 @@ export function laciPratinjau(t, status, pratinjau = {}) {
   </aside>`
 }
 
+/**
+ * Kolom board untuk kerja lokal menurut tahapnya: diambil/dipelajari → kolom "belum mulai",
+ * dikerjakan → kolom In Progress (atau kolom "mulai" pertama), diverifikasi/didokumentasikan →
+ * kolom Code Complete/Review (atau kolom "mulai" terakhir), selesai → kolom selesai pertama.
+ * Mengembalikan nama kolom, atau null bila board tak punya kolom yang cocok.
+ */
+export function kolomUntukTahap(tahap, status) {
+  const daftar = status ?? []
+  const grup = (g) => daftar.filter((s) => s.grup === g)
+  const mulai = grup('started')
+  const cocok = (re, arr) => arr.find((s) => re.test(s.nama))
+  const pilih =
+    tahap === 'selesai'
+      ? (grup('completed')[0] ?? daftar.find((s) => s.selesai))
+      : tahap === 'dikerjakan'
+        ? (cocok(/progress|dikerjakan/i, mulai) ?? mulai[0])
+        : tahap === 'diverifikasi' || tahap === 'didokumentasikan'
+          ? (cocok(/complete|review|verif|test/i, mulai) ?? mulai[mulai.length - 1] ?? mulai[0])
+          : (grup('unstarted')[0] ?? grup('backlog')[0] ?? daftar.find((s) => !s.selesai))
+  return pilih?.nama ?? null
+}
+
+/** Sisipkan kerja lokal ke kolom: tiap entri kolom mendapat `lokal` (kartu kerja lokal tahap itu). */
+export function sisipkanLokal(kolom, lokal, status, { selesai = false } = {}) {
+  const per = new Map()
+  for (const k of lokal ?? []) {
+    if (k.tahap === 'selesai' && !selesai) continue
+    // Tak ada kolom yang cocok → kolom pertama papan, supaya kartu lokal tidak hilang diam-diam.
+    const nama = kolomUntukTahap(k.tahap, status) ?? kolom[0]?.status.nama
+    if (!nama) continue
+    per.set(nama, [...(per.get(nama) ?? []), k])
+  }
+  return kolom.map((k) => ({ ...k, lokal: per.get(k.status.nama) ?? [] }))
+}
+
+const jumlahKolom = (k) => k.tugas.length + (k.lokal?.length ?? 0)
+
 const kepalaKolom = (s, n) =>
   `${ikonStatus(s)}<span class="tg-kol-nama">${esc(s.nama)}</span><span class="tg-kol-n">${n}</span>`
 
 /** Papan: satu kolom per status; kolom kosong diciutkan jadi lajur sempit berjudul tegak (seperti Qolab). */
 export function papanTugas(kolom, dipilih = new Set()) {
-  if (!kolom.some((k) => k.tugas.length))
+  if (!kolom.some((k) => jumlahKolom(k)))
     return '<div class="empty">Tidak ada tugas yang cocok dengan saringan.</div>'
+  const isi = (k) =>
+    `${k.tugas.map((t) => kartuTugas(t, dipilih)).join('')}${(k.lokal ?? []).map(kartuLokal).join('')}`
   return `<div class="tg-papan" role="list">${kolom
-    .map(({ status: s, tugas }) =>
-      tugas.length
-        ? `<section class="tg-kolom" role="listitem" aria-label="${esc(s.nama)}, ${tugas.length} tugas"><div class="tg-kol-hd">${kepalaKolom(s, tugas.length)}</div><div class="tg-kol-isi">${tugas.map((t) => kartuTugas(t, dipilih)).join('')}</div></section>`
-        : `<section class="tg-kolom tg-kolom-ciut" role="listitem" aria-label="${esc(s.nama)}, kosong" title="${esc(s.nama)} · kosong"><div class="tg-kol-hd">${kepalaKolom(s, 0)}</div></section>`,
-    )
+    .map((k) => {
+      const { status: s } = k
+      const n = jumlahKolom(k)
+      // data-tg-status: sasaran jatuh drag kartu; kolom kosong tetap bisa menerima.
+      return n
+        ? `<section class="tg-kolom" role="listitem" data-tg-status="${esc(s.nama)}" aria-label="${esc(s.nama)}, ${n} tugas"><div class="tg-kol-hd">${kepalaKolom(s, n)}</div><div class="tg-kol-isi">${isi(k)}</div></section>`
+        : `<section class="tg-kolom tg-kolom-ciut" role="listitem" data-tg-status="${esc(s.nama)}" aria-label="${esc(s.nama)}, kosong" title="${esc(s.nama)} · kosong"><div class="tg-kol-hd">${kepalaKolom(s, 0)}</div></section>`
+    })
     .join('')}</div>`
 }
 
 export function daftarTugas(kolom, dipilih = new Set()) {
-  const isi = kolom.filter((k) => k.tugas.length)
+  const isi = kolom.filter((k) => jumlahKolom(k))
   if (!isi.length) return '<div class="empty">Tidak ada tugas yang cocok dengan saringan.</div>'
   return isi
     .map(
-      ({ status: s, tugas }) =>
-        `<section class="tg-grup" aria-label="${esc(s.nama)}"><div class="tg-grup-hd">${kepalaKolom(s, tugas.length)}</div><ul class="tg-list">${tugas.map((t) => barisTugas(t, dipilih)).join('')}</ul></section>`,
+      (k) =>
+        `<section class="tg-grup" aria-label="${esc(k.status.nama)}"><div class="tg-grup-hd">${kepalaKolom(k.status, jumlahKolom(k))}</div><ul class="tg-list">${k.tugas.map((t) => barisTugas(t, dipilih)).join('')}${(k.lokal ?? []).map((l) => `<li class="tg-baris tg-lokal-baris">${kartuLokal(l)}</li>`).join('')}</ul></section>`,
     )
     .join('')
+}
+
+const fmtUsd = (n) => `$${Number(n ?? 0).toFixed(2)}`
+
+/** Pemilih rentang tanggal sprint + ringkasan biaya (total USD, tiket termahal) di atas board. */
+export function barSprint(sprint, biaya, { galat = null, memuat = false } = {}) {
+  const pemilih = `<div class="tg-sprint-pilih" role="group" aria-label="Rentang sprint">
+      <label>Dari <input type="date" id="tg-sprint-dari" value="${esc(sprint?.dari ?? '')}"></label>
+      <label>Sampai <input type="date" id="tg-sprint-sampai" value="${esc(sprint?.sampai ?? '')}"></label>
+      <button type="button" class="btn tb" id="tg-sprint-minggu" title="Minggu berjalan (Senin–Minggu)">Minggu ini</button>
+      <button type="button" class="btn tb" id="tg-sprint-semua" aria-pressed="${!sprint}" title="Tampilkan semua tanggal, tanpa menyaring sprint">Semua tanggal</button>
+    </div>`
+  let isi
+  if (!sprint)
+    isi = '<span class="dim">Pilih rentang untuk menyaring board dan melihat biaya sprint.</span>'
+  else if (memuat)
+    isi = '<span class="dim" role="status">Menghitung biaya sprint dari transkrip…</span>'
+  else if (galat)
+    isi = `<span class="tg-sprint-galat" role="alert">Biaya sprint gagal dihitung: ${esc(galat)}</span>`
+  else if (biaya) {
+    const atas = (biaya.tiket ?? []).slice(0, 5)
+    isi = `<div class="tg-sprint-total"><b>${fmtUsd(biaya.totalUsd)}</b><span class="dim">biaya token ${esc(biaya.dari)} – ${esc(biaya.sampai)} (setara API, bukan tagihan)</span></div>
+      ${atas.length ? `<ol class="tg-sprint-atas" aria-label="Tiket termahal">${atas.map((t) => `<li><a href="#/kerja/${esc(t.key)}">${esc(t.key)}</a><span>${fmtUsd(t.usd)}</span></li>`).join('')}</ol>` : '<span class="dim">Tidak ada pemakaian token pada rentang ini.</span>'}`
+  } else isi = ''
+  return `<section class="tg-sprint" aria-label="Sprint">${pemilih}<div class="tg-sprint-isi">${isi}</div></section>`
 }
 
 const laciDari = (semua, status, laci) => {
@@ -264,7 +376,7 @@ const laciDari = (semua, status, laci) => {
 /**
  * Isi halaman Tugas saya.
  * @param {{ dikonfigurasi: boolean, saya?: string, project?: string, status?: any[], tugas?: any[], lokal?: any[] } | null} data
- * @param {{ galat?: string | null, memuat?: boolean, tampilan?: 'papan' | 'daftar', saring?: { skenario?: string, selesai?: boolean }, laci?: { key: string, memuat?: boolean, galat?: string | null, data?: any } | null, dipilih?: Set<string> }} o
+ * @param {{ sprint?: { dari: string, sampai: string } | null, biayaSprint?: any, biayaSprintGalat?: string | null, biayaSprintMemuat?: boolean, galat?: string | null, memuat?: boolean, tampilan?: 'papan' | 'daftar', saring?: { skenario?: string, selesai?: boolean }, laci?: { key: string, memuat?: boolean, galat?: string | null, data?: any } | null, dipilih?: Set<string> }} o
  */
 export function halamanTugas(
   data,
@@ -275,6 +387,10 @@ export function halamanTugas(
     saring = {},
     laci = null,
     dipilih = new Set(),
+    sprint = null,
+    biayaSprint = null,
+    biayaSprintGalat = null,
+    biayaSprintMemuat = false,
   } = {},
 ) {
   const kepala = (ctx, extra = '') =>
@@ -293,8 +409,13 @@ export function halamanTugas(
   const ada = terbuka.filter((t) => t.skenario?.length).length
   const sk = saring.skenario ?? 'semua'
   const selesai = !!saring.selesai
-  const tampil = saringTugas(semua, { skenario: sk, selesai })
-  const kolom = kolomStatus(data.status, tampil, { selesai })
+  const berbiaya = new Set((biayaSprint?.tiket ?? []).map((t) => t.key))
+  const tampil = saringTugas(semua, { skenario: sk, selesai, sprint, berbiaya })
+  const lokal = (data.lokal ?? []).filter((k) => dalamSprint(k, sprint, berbiaya))
+  const kolom = sisipkanLokal(kolomStatus(data.status, tampil, { selesai }), lokal, data.status, {
+    selesai,
+  })
+  const nKartu = tampil.length + kolom.reduce((n, k) => n + k.lokal.length, 0)
   const stat = (n, l) =>
     `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`
   const tombolSaring = Object.entries(SARING_SKENARIO)
@@ -314,10 +435,10 @@ export function halamanTugas(
       </div>
       <div class="pill" role="group" aria-label="Saring skenario">${tombolSaring}</div>
       <label class="chk"><input type="checkbox" id="tg-selesai" ${selesai ? 'checked' : ''}>Tampilkan Done &amp; Cancelled</label>
-      <span class="tg-jumlah dim">${tampil.length} tugas</span>
+      <span class="tg-jumlah dim">${nKartu} kartu</span>
       <button type="button" class="btn tb" id="tg-segarkan">Segarkan</button>
     </div>
+    ${barSprint(sprint, biayaSprint, { galat: biayaSprintGalat, memuat: biayaSprintMemuat })}
     ${bilahPilih(dipilih.size)}
-    ${bagianLokal(data.lokal)}
     ${tampilan === 'daftar' ? daftarTugas(kolom, dipilih) : papanTugas(kolom, dipilih)}${laciDari(semua, data.status, laci)}`
 }

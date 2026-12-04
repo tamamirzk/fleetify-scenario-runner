@@ -29,7 +29,7 @@ import { isiKonfirmasi, lebihLama, ringkasHapus, teksByte } from '/js/riwayat.js
 import { balik, bukaAktif, grupAktif, lipatSemua, muatSidebar, simpanSidebar, terbuka } from '/js/sidebar-ciut.js'
 import { chipFilter, daftarSkenario, kelompokModul, LABEL_FILTER, labelNilai, metaSkenario, nilaiFilter, papanSkenario, ringkasSlot, saringSkenario, sidebar, sidebarBawah } from '/js/skenario.js'
 import { perluGeser } from '/js/tata-letak.js'
-import { halamanTugas } from '/js/tugas.js'
+import { halamanTugas, mingguBerjalan } from '/js/tugas.js'
 import { halamanWorkspace, isiPilihSlot } from '/js/workspace.js'
 
 // ── Utilitas ───────────────────────────────────────────────────────────────
@@ -89,7 +89,7 @@ async function salin(teks, label = 'Disalin') {
 }
 
 // ── Keadaan ────────────────────────────────────────────────────────────────
-const S = { pilihRiwayat: new Set(), hariLama: 30, disk: null, tampilan: { ukuran: '1400x900', skala: 1, mutu: 'tajam' }, filter: {}, skView: 'daftar', skTab: 'skenario', sb: muatSidebar(localStorage), sbAwal: false, lipat: muatSidebar(localStorage).lipat, rinci: new Map(), project: null, modulAktif: null, halaman: 'skenario', peta: false, fokus: false, speedMenu: false, stopArm: 0, satuAksiSampai: 0, temuanInfo: null, cfg: null, files: [], run: null, antrean: [], logs: [], task: null, sel: null, q: '', detail: null, viewStep: null, jenis: 'bug', pausedByNote: false, frame: false, rasio: null, tugas: null, tugasGalat: null, tgPilihan: null, tgDipilih: new Set(), tgLaci: null, tgPratinjau: new Map(), slotRingkas: null, dasbor: null, dasborGalat: null, dbMinggu: 0, kj: null, kjGalat: null, kjKode: null, kjKodeGalat: null, kjMode: 'sesudah', kjBuka: new Set(), kjGulir: false, kjIO: null, kjSinkron: true, kjSibuk: null, ai: null, startStep: 1, dataRun: '' }
+const S = { pilihRiwayat: new Set(), hariLama: 30, disk: null, tampilan: { ukuran: '1400x900', skala: 1, mutu: 'tajam' }, filter: {}, skView: 'daftar', skTab: 'skenario', sb: muatSidebar(localStorage), sbAwal: false, lipat: muatSidebar(localStorage).lipat, rinci: new Map(), project: null, modulAktif: null, halaman: 'skenario', peta: false, fokus: false, speedMenu: false, stopArm: 0, satuAksiSampai: 0, temuanInfo: null, cfg: null, files: [], run: null, antrean: [], logs: [], task: null, sel: null, q: '', detail: null, viewStep: null, jenis: 'bug', pausedByNote: false, frame: false, rasio: null, tugas: null, tugasGalat: null, tgPilihan: null, tgDipilih: new Set(), tgLaci: null, tgPratinjau: new Map(), tgSprint: undefined, tgBiaya: null, tgBiayaGalat: null, tgBiayaMemuat: false, tgBiayaKunci: '', slotRingkas: null, dasbor: null, dasborGalat: null, dbMinggu: 0, kj: null, kjGalat: null, kjKode: null, kjKodeGalat: null, kjMode: 'sesudah', kjBuka: new Set(), kjGulir: false, kjIO: null, kjSinkron: true, kjSibuk: null, ai: null, startStep: 1, dataRun: '' }
 const route = () => (location.hash.replace(/^#\/?/, '') || '').split('/').map(decodeURIComponent)
 const runActive = () => !!S.run && ACTIVE.includes(S.run.status)
 
@@ -890,7 +890,7 @@ function gambarTugas() {
   if (!main || route()[0] !== 'tugas') return
   const x = window.scrollX
   const papan = main.querySelector('.tg-papan')?.scrollLeft ?? 0
-  main.innerHTML = halamanTugas(S.tugas, { galat: S.tugasGalat, ...S.tgPilihan, laci: S.tgLaci, dipilih: S.tgDipilih })
+  main.innerHTML = halamanTugas(S.tugas, { galat: S.tugasGalat, ...S.tgPilihan, laci: S.tgLaci, dipilih: S.tgDipilih, sprint: sprintTugas(), biayaSprint: S.tgBiaya, biayaSprintGalat: S.tgBiayaGalat, biayaSprintMemuat: S.tgBiayaMemuat })
   const p2 = main.querySelector('.tg-papan')
   if (p2) p2.scrollLeft = papan
   window.scrollTo(x, window.scrollY)
@@ -898,6 +898,8 @@ function gambarTugas() {
   for (const b of main.querySelectorAll('[data-tg-tampilan]')) b.onclick = () => { S.tgPilihan.tampilan = b.dataset.tgTampilan; simpanPilihanTugas(); gambarTugas() }
   for (const b of main.querySelectorAll('[data-tg-saring]')) b.onclick = () => { S.tgPilihan.saring.skenario = b.dataset.tgSaring; simpanPilihanTugas(); gambarTugas() }
   $('#tg-selesai')?.addEventListener('change', (e) => { S.tgPilihan.saring.selesai = e.target.checked; simpanPilihanTugas(); gambarTugas() })
+  pasangSprintTugas(main)
+  pasangGeserTugas(main)
   // Kartu/baris bisa diklik seluruhnya; klik pada elemen interaktif di dalamnya menjalankan aksinya sendiri.
   for (const k of main.querySelectorAll('[data-tg-buka]')) {
     k.addEventListener('click', (e) => { if (!e.target.closest('a, button, input, label')) bukaKartuTugas(k) })
@@ -939,6 +941,89 @@ function gambarTugas() {
         location.hash = `#/kerja/${b.dataset.tgAmbil}`
       } catch (e) { toast(e.message, true); b.disabled = false; b.textContent = 'Ambil' }
     }
+}
+/** Sprint terpilih: { dari, sampai } atau null (semua tanggal). Bawaan minggu berjalan; terakhir dipilih disimpan. */
+const SPRINT_KUNCI = 'sr.tugas.sprint'
+function sprintTugas() {
+  if (S.tgSprint === undefined) {
+    let tersimpan
+    try { tersimpan = JSON.parse(localStorage.getItem(SPRINT_KUNCI) ?? 'undefined') } catch {}
+    const sah = (v) => v && /^\d{4}-\d{2}-\d{2}$/.test(v.dari ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(v.sampai ?? '') && v.dari <= v.sampai
+    S.tgSprint = tersimpan === null ? null : sah(tersimpan) ? tersimpan : mingguBerjalan()
+  }
+  return S.tgSprint
+}
+function setSprintTugas(v) {
+  S.tgSprint = v
+  try { localStorage.setItem(SPRINT_KUNCI, JSON.stringify(v)) } catch {}
+  muatBiayaSprint()
+  gambarTugas()
+}
+/** Biaya sprint dari transkrip (GET /api/biaya-sprint); dimuat sekali per rentang. */
+async function muatBiayaSprint() {
+  const sp = sprintTugas()
+  if (!sp) { S.tgBiaya = null; S.tgBiayaGalat = null; S.tgBiayaMemuat = false; S.tgBiayaKunci = ''; return }
+  const kunci = `${sp.dari}|${sp.sampai}`
+  if (S.tgBiayaKunci === kunci) return
+  S.tgBiayaKunci = kunci
+  S.tgBiaya = null; S.tgBiayaGalat = null; S.tgBiayaMemuat = true
+  try {
+    const d = await api(`/api/biaya-sprint?dari=${sp.dari}&sampai=${sp.sampai}`)
+    if (S.tgBiayaKunci !== kunci) return
+    S.tgBiaya = d
+  } catch (e) {
+    if (S.tgBiayaKunci !== kunci) return
+    S.tgBiayaGalat = e.message
+  }
+  S.tgBiayaMemuat = false
+  if (route()[0] === 'tugas') gambarTugas()
+}
+function pasangSprintTugas(main) {
+  const ubah = () => {
+    const dari = $('#tg-sprint-dari')?.value, sampai = $('#tg-sprint-sampai')?.value
+    if (dari && sampai && dari <= sampai) setSprintTugas({ dari, sampai })
+    else toast('Rentang sprint tidak sah: tanggal "sampai" tidak boleh sebelum "dari".', true)
+  }
+  $('#tg-sprint-dari')?.addEventListener('change', ubah)
+  $('#tg-sprint-sampai')?.addEventListener('change', ubah)
+  $('#tg-sprint-minggu')?.addEventListener('click', () => setSprintTugas(mingguBerjalan()))
+  $('#tg-sprint-semua')?.addEventListener('click', () => setSprintTugas(null))
+}
+/** Dialog konfirmasi pindah status di Qolab (terlihat tim). */
+function dialogPindahQolab(key, nama, dari) {
+  const html = `<div class="kj-dialog-kepala"><h2>Pindahkan ${esc(key)} ke ${esc(nama)} di Qolab?</h2><span class="chip tim">${IKON_TIM}Terlihat tim</span></div>
+    <p class="kj-dialog-teks">Status ${esc(key)} di Qolab berubah dari <b>${esc(dari || '–')}</b> menjadi <b>${esc(nama)}</b>. Anggota tim melihat perubahan ini.</p>
+    <div class="kj-dialog-aksi"><button class="btn tb" value="batal" autofocus>Batal</button><button class="btn tb tim-isi" value="ok">Pindahkan ke ${esc(nama)}</button></div>`
+  return bukaDialogKerja(html)
+}
+/** Seret kartu tiket Qolab ke kolom lain: konfirmasi dulu, baru tulis ke Qolab. Kartu lokal tidak bisa diseret. */
+function pasangGeserTugas(main) {
+  for (const k of main.querySelectorAll('[data-tg-geser]')) {
+    k.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('text/plain', k.dataset.tgGeser)
+      e.dataTransfer.effectAllowed = 'move'
+      k.classList.add('tg-geser')
+    })
+    k.addEventListener('dragend', () => { k.classList.remove('tg-geser'); for (const c of main.querySelectorAll('.tg-drop')) c.classList.remove('tg-drop') })
+  }
+  for (const kol of main.querySelectorAll('[data-tg-status]')) {
+    kol.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; kol.classList.add('tg-drop') })
+    kol.addEventListener('dragleave', (e) => { if (!kol.contains(e.relatedTarget)) kol.classList.remove('tg-drop') })
+    kol.addEventListener('drop', async (e) => {
+      e.preventDefault()
+      kol.classList.remove('tg-drop')
+      const key = e.dataTransfer.getData('text/plain')
+      const nama = kol.dataset.tgStatus
+      const t = S.tugas?.tugas?.find((x) => x.key === key)
+      if (!t || t.status === nama) return
+      if (!(await dialogPindahQolab(key, nama, t.status))) return
+      try {
+        await api(`/api/tugas/${encodeURIComponent(key)}/pindah-qolab`, { status: nama, konfirmasi: true })
+        toast(`${key} dipindah ke ${nama} di Qolab.`)
+      } catch (err) { toast(err.message, true) }
+      renderTugas(true)
+    })
+  }
 }
 /** Buka satu kartu: sudah diambil → halaman Kerja; belum → laci pratinjau di kanan. */
 function bukaKartuTugas(el) {
@@ -986,6 +1071,7 @@ async function renderTugas(segarkan = false) {
   } catch (e) {
     S.tugasGalat = e.message
   }
+  muatBiayaSprint()
   gambarTugas()
 }
 async function renderSkenario() {

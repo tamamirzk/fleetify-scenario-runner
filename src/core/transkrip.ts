@@ -318,6 +318,31 @@ export function rincianSprint(
   return out
 }
 
+export interface RingkasSprint {
+  dari: string
+  sampai: string
+  totalUsd: number
+  /** Per tiket, USD terbesar dulu. */
+  tiket: { key: string; usd: number }[]
+  tanpaSesi: number
+  tidakDikenal: string[]
+}
+
+/** RincianSprint → ringkasan untuk panel: total USD + urutan tiket termahal. */
+export function ringkasBiayaSprint(r: RincianSprint, harga: Harga): RingkasSprint {
+  const total = biaya(r.total, harga)
+  return {
+    dari: r.dari,
+    sampai: r.sampai,
+    totalUsd: total.usd,
+    tiket: r.tiket
+      .map((t) => ({ key: t.key, usd: biaya(t.pakai, harga).usd }))
+      .sort((a, b) => b.usd - a.usd),
+    tanpaSesi: r.tanpaSesi.length,
+    tidakDikenal: total.tidakDikenal,
+  }
+}
+
 // ── Tampilan CLI ───────────────────────────────────────────────────────────
 
 const ribu = (n: number) =>

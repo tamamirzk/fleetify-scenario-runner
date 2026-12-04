@@ -88,7 +88,13 @@ import { closeSharedBrowser } from './core/lib.ts'
 import { personaName } from './core/personas.ts'
 import { pratinjauTiket } from './core/pratinjau.ts'
 import { modulProject, PROJECTS, statusSkenario } from './core/project.ts'
-import { qolabDikonfigurasi, tugasSaya, tugasSayaTersimpan, waktuTugasSaya } from './core/qolab.ts'
+import {
+  pindahStatusKunci,
+  qolabDikonfigurasi,
+  tugasSaya,
+  tugasSayaTersimpan,
+  waktuTugasSaya,
+} from './core/qolab.ts'
 import {
   bacaRetensi,
   daftarJalanDisk,
@@ -142,6 +148,7 @@ import {
   TAMPILAN_BAWAAN,
   type Tampilan,
 } from './core/tampilan.ts'
+import { bacaHarga, rincianSprint, ringkasBiayaSprint } from './core/transkrip.ts'
 import { Pemeriksa } from './pemeriksaan/jalankan.ts'
 import { PemeriksaUi } from './pemeriksaan/ui.ts'
 
@@ -1041,7 +1048,13 @@ async function rutekerja(req: IncomingMessage, key: string, aksi: string | null)
 function kerjaLokalAktif() {
   return daftarKerja()
     .filter((k) => adalahKerjaLokal(k) && k.tahap !== 'selesai')
-    .map((k) => ({ key: k.key, judul: k.judul, tahap: k.tahap, slot: k.slot ?? null }))
+    .map((k) => ({
+      key: k.key,
+      judul: k.judul,
+      tahap: k.tahap,
+      slot: k.slot ?? null,
+      aktif: k.diperbarui_at,
+    }))
 }
 
 type Handler = (body: Record<string, unknown>, url: URL) => Promise<unknown>
@@ -1092,7 +1105,9 @@ const routes: Record<string, Handler> = {
       tugas: hasil.tugas.map((t) => ({
         ...t,
         // Tahap Kerja bila tiket sudah diambil (panel menampilkan chip tahap, bukan tombol Ambil).
-        kerja: kerja.has(t.key) ? { tahap: kerja.get(t.key)?.tahap } : null,
+        kerja: kerja.has(t.key)
+          ? { tahap: kerja.get(t.key)?.tahap, aktif: kerja.get(t.key)?.diperbarui_at ?? null }
+          : null,
         skenario: semua
           .filter((b) => b.skenario?.tiket.includes(t.key))
           .map((b) => ({
@@ -1102,6 +1117,16 @@ const routes: Record<string, Handler> = {
             alur: infoAlur(b, semua),
           })),
       })),
+    }
+  },
+  /** Biaya token sprint (rentang tanggal YYYY-MM-DD): total USD dan per tiket, terbesar dulu. */
+  'GET /api/biaya-sprint': async (_b, url) => {
+    const dari = url.searchParams.get('dari') ?? ''
+    const sampai = url.searchParams.get('sampai') ?? ''
+    try {
+      return ringkasBiayaSprint(rincianSprint(dari, sampai), bacaHarga())
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message)
     }
   },
   'GET /api/kerja': async () => ({ kerja: daftarKerja() }),
@@ -1480,6 +1505,20 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         200,
         await pratinjauTiket(mp[1], { segarkan: url.searchParams.get('segarkan') === '1' }),
       )
+    } catch (e) {
+      throw new HttpError(502, (e as Error).message)
+    }
+  }
+  // Drag kartu di papan Tugas saya: satu-satunya penulisan Qolab dari halaman itu; wajib konfirmasi dialog.
+  const mpn = url.pathname.match(/^\/api\/tugas\/([A-Z]+-\d+)\/pindah-qolab$/)
+  if (req.method === 'POST' && mpn?.[1]) {
+    const b = await readBody(req)
+    if (b.konfirmasi !== true) throw new HttpError(400, 'Butuh konfirmasi pengguna')
+    if (!qolabDikonfigurasi()) throw new HttpError(400, 'Qolab belum dikonfigurasi')
+    const status = String(b.status ?? '').trim()
+    if (!status) throw new HttpError(400, 'status wajib diisi')
+    try {
+      return send(res, 200, await pindahStatusKunci(mpn[1], status))
     } catch (e) {
       throw new HttpError(502, (e as Error).message)
     }
