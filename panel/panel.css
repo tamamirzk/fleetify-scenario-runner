@@ -10926,3 +10926,11 @@ details.tn-tx > summary {
   border-left: 2px solid var(--sr-line-strong, #444);
   padding-left: 8px;
 }
+/* Bar Kerja di dalam tata letak sidebar. */
+.kj-bar-sb {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 4px 0 14px;
+}

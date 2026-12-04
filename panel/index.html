@@ -397,8 +397,8 @@ function bingkaiLaporan() {
 function gambarKerja(key) {
   const [r, k, tab, sel] = route()
   if (r !== 'kerja' || k !== key) return
-  bingkaiLaporan()
-  const view = $('#view')
+  // Halaman Kerja memakai sidebar aplikasi (menu Tugas saya aktif); bar Kerja di atas isi utama.
+  const view = appMain('tugas')
   // Buka-tutup diff per berkas bertahan saat digambar ulang.
   const terbuka = new Set([...view.querySelectorAll('details.kj-berkas[open]')].map((x) => x.dataset.k))
   // Posisi gulir terminal: tetap di bawah bila pengguna memang di bawah (mengikuti sesi yang berjalan).
@@ -407,8 +407,7 @@ function gambarKerja(key) {
   const gulirTm = tm?.scrollTop ?? 0
   const gulirKiri = $('.kj-kiri')?.scrollTop ?? 0
   const { bar, view: isi } = laporanKerja(S.kj, { tab, lihat: S.kjLihat?.key === key ? S.kjLihat.tahap : undefined, pilih: Number(sel) || 1, mode: S.kjMode, galat: S.kjGalat, sibuk: S.kjSibuk, kode: S.kjKode, kodeGalat: S.kjKodeGalat, kembali: svg('back', 16), buka: S.kjBuka, sinkron: S.kjSinkron, kunci: key, cekPlane: S.kjCekPlane, biaya: S.kjBiaya, terminal: S.kjTerm, detailBuka: S.kjDetailBuka })
-  $('#bar').innerHTML = bar
-  view.innerHTML = isi
+  view.innerHTML = `<div class="kj-bar-sb">${bar}</div>${isi}`
   for (const x of view.querySelectorAll('details.kj-berkas')) if (terbuka.has(x.dataset.k)) x.open = true
   for (const b of document.querySelectorAll('#view [data-kj-salin]')) b.onclick = () => salin(b.dataset.kjSalin, b.dataset.kjSalinPesan ?? 'Perintah disalin')
   $('#view [data-kj-ulang]')?.addEventListener('click', () => { S.kj = null; renderKerja(key, true) })
@@ -583,7 +582,6 @@ function layarPenuh(url) {
   d.showModal()
 }
 async function renderKerja(key, ulang = false) {
-  bingkaiLaporan()
   if (S.kj?.kerja?.key !== key || ulang) {
     S.kj = null; S.kjGalat = null; S.kjKode = null; S.kjKodeGalat = null; S.kjBuka = new Set(); S.kjCekPlane = null
     S.kjBiaya = null; S.kjTerm = null; S.kjLihat = null; S.kjDetailBuka = false
@@ -2046,7 +2044,7 @@ async function render() {
   const [r, a, b] = route()
   const page = r === 'jalan' ? 'jalan' : r === 'laporan' ? 'laporan' : r === 'riwayat' ? 'riwayat' : r === 'ringkasan' ? 'ringkasan' : r === 'tugas' ? 'tugas' : r === 'dasbor' ? 'dasbor' : r === 'workspace' ? 'workspace' : r === 'statistik' ? 'statistik' : r === 'kerja' ? 'kerja' : r === 'tonton' ? 'tonton' : r === 'modul' && b === 'alur' ? 'alur' : 'skenario'
   if (page !== 'laporan' && page !== 'kerja') document.querySelector('.win')?.classList.remove('lapor')
-  if (page === 'laporan' || page === 'kerja') document.querySelector('.win')?.classList.remove('sb-mode')
+  if (page === 'laporan') document.querySelector('.win')?.classList.remove('sb-mode')
   if (page !== 'tonton') tutupLangsung()
   if (page !== lastPage) {
     S.viewStep = null
