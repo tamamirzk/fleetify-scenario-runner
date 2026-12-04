@@ -471,7 +471,18 @@ function dataTonton(slug: string, runId: string | null) {
   let run = null
   try {
     if (runId) run = readRun(runId.startsWith(`${slug}/`) ? runId : `${slug}/${runId}`)
-    else run = jalanPutusan(slug) ?? (daftar[0] ? readRun(daftar[0].run_id) : null)
+    else {
+      // Tontonan bawaan: jalan terakhir yang punya screenshot langkah. Jalan yang gagal sebelum
+      // langkah pertama (mis. lingkungan mati) tetap terlihat lewat badge hasil dan pilihan jalan.
+      const putusan = jalanPutusan(slug)
+      run = putusan?.steps.some((x) => x.shot) ? putusan : null
+      for (const r of daftar) {
+        if (run) break
+        const c = readRun(r.run_id)
+        if (c.steps.some((x) => x.shot)) run = c
+      }
+      run ??= putusan ?? (daftar[0] ? readRun(daftar[0].run_id) : null)
+    }
   } catch {
     run = null
   }

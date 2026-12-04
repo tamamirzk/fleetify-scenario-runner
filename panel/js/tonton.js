@@ -149,7 +149,7 @@ export function kepalaTonton(data) {
   const run = data.run
   const alasan =
     st === 'gagal' || st === 'basi'
-      ? `<div class="tn-alasan ${st}" role="status"><b>${st === 'gagal' ? 'Gagal' : 'Basi'}:</b> ${esc(ringkasAlasan(h.alasan ?? run?.error ?? '', 400))}</div>`
+      ? `<div class="tn-alasan ${st}" role="status"><b>${st === 'gagal' ? 'Gagal' : 'Basi'}${h.run_id && run?.run_id && h.run_id !== run.run_id ? ` (jalan ${esc(h.run_id.split('/')[1] ?? h.run_id)}, bukan yang sedang ditonton)` : ''}:</b> ${esc(ringkasAlasan(h.alasan ?? run?.error ?? '', 400))}</div>`
       : ''
   const meta = [
     run ? `Jalan ${tglJam(run.ended_at ?? run.started_at)}` : 'Belum pernah dijalankan',
@@ -181,7 +181,15 @@ export function pemutar(data, langkah, n) {
   const tiruan = l?.tiruan
     ? '<div class="tn-tiruan" role="note">◆ TIRUAN — fitur belum ada di v2; langkah ini memakai pengganti (aksi pengecualian DB)</div>'
     : ''
-  return `<div class="tn-main" role="group" aria-label="Pemutar langkah">${gambar}${tiruan}
+  // Bilah chapters (pola YouTube): satu potong per langkah, warna = hasil langkah, klik = pindah.
+  const warnaBab = (x) => (x.tiruan ? 'tiruan' : x.status === 'lulus' ? 'lulus' : x.status === 'gagal' ? 'gagal' : 'belum')
+  const bab = `<div class="tn-bab" role="group" aria-label="Chapters">${langkah
+    .map(
+      (x) =>
+        `<button type="button" class="tn-bab-p ${warnaBab(x)}${x.n === n ? ' kini' : ''}${x.n < n ? ' lewat' : ''}" data-ke="${x.n}" aria-label="Langkah ${x.n}: ${esc(x.title)}" title="${x.n}. ${esc(x.title)}"></button>`,
+    )
+    .join('')}</div>`
+  return `<div class="tn-main" role="group" aria-label="Pemutar langkah">${gambar}${tiruan}${bab}
     <div class="tn-ctl"><button type="button" class="tn-btn" data-geser="-1" aria-label="Langkah sebelumnya"${n <= 1 ? ' disabled' : ''}>⏮</button>
       <button type="button" class="tn-btn" data-geser="1" aria-label="Langkah berikutnya"${n >= total ? ' disabled' : ''}>⏭</button>
       <span class="mono tn-no">${n} / ${total}</span><span class="tn-judul-l">· ${esc(l?.title ?? '')}</span></div></div>`

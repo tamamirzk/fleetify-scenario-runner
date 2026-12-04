@@ -10614,3 +10614,44 @@ details.kj-tiket > summary h2 {
   margin-left: auto;
   min-height: 44px;
 }
+/* Bilah chapters di pemutar tonton: satu potong per langkah, di atas kontrol. */
+.tn-bab {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 52px;
+  z-index: 2;
+  display: flex;
+  gap: 3px;
+  height: 6px;
+}
+.tn-bab-p {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  cursor: pointer;
+  opacity: 0.45;
+  background: var(--sr-text-3, #6b7180);
+}
+.tn-bab-p.lulus {
+  background: var(--sr-ok, #34c759);
+}
+.tn-bab-p.gagal {
+  background: var(--sr-bad, #ff453a);
+}
+.tn-bab-p.tiruan {
+  background: #f5c451;
+}
+.tn-bab-p.lewat,
+.tn-bab-p.kini {
+  opacity: 1;
+}
+.tn-bab-p.kini {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+.tn-bab-p:hover {
+  transform: scaleY(1.6);
+}
