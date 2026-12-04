@@ -8788,3 +8788,89 @@ details.kj-tiket > summary h2 {
   margin-top: 0;
   align-items: center;
 }
+
+/* Tugas saya: kartu kerja lokal di papan (abu, tanpa Qolab), drag status, bar sprint. */
+.tg-kartu.tg-lokal-kartu {
+  background: var(--sr-bg-2, rgba(128, 128, 128, 0.1));
+  border-style: dashed;
+  color: var(--sr-text-2);
+}
+.tg-lokal-tag {
+  font-size: var(--sr-text-xs);
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--sr-line-strong);
+  color: var(--sr-text-2);
+}
+.tg-lokal-baris {
+  list-style: none;
+}
+.tg-kartu[draggable='true'] {
+  cursor: grab;
+}
+.tg-kartu.tg-geser {
+  opacity: 0.45;
+}
+.tg-kolom.tg-drop {
+  outline: 2px dashed var(--sr-accent, currentColor);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.tg-sprint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--sr-line);
+  background: var(--sr-glass-solid);
+}
+.tg-sprint-pilih {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.tg-sprint-pilih label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--sr-text-sm, 13px);
+}
+.tg-sprint-isi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.tg-sprint-total {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.tg-sprint-total b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.tg-sprint-atas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--sr-text-sm, 13px);
+}
+.tg-sprint-atas li {
+  display: flex;
+  gap: 6px;
+}
+.tg-sprint-atas span {
+  color: var(--sr-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.tg-sprint-galat {
+  color: var(--sr-bad, #c0392b);
+}

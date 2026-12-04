@@ -315,3 +315,26 @@ export async function statusBoard(boardId: string): Promise<StatusTugas[]> {
     config.qolab.statusSelesai,
   )
 }
+
+/** Klien Qolab yang dipakai pindah status per kunci; bisa diganti tiruan di tes. */
+export interface KlienPindah {
+  ambilTiket: (key: string) => Promise<Pick<Tiket, 'id' | 'projectId' | 'status'>>
+  pindahStatusTiket: (t: { id: string; projectId: string }, nama: string) => Promise<string>
+}
+
+/**
+ * Pindahkan tiket (berdasarkan kunci, tanpa perlu sudah diambil) ke kolom `nama` di Qolab: drag kartu
+ * di papan Tugas saya. Terlihat tim: pemanggil (server) menuntut konfirmasi dari dialog panel.
+ * Status yang sama tidak memanggil Qolab untuk menulis.
+ */
+export async function pindahStatusKunci(
+  key: string,
+  nama: string,
+  klien: KlienPindah = { ambilTiket, pindahStatusTiket },
+): Promise<{ key: string; status: string; berubah: boolean }> {
+  const t = await klien.ambilTiket(key)
+  if (t.status.toLowerCase() === nama.toLowerCase())
+    return { key, status: t.status, berubah: false }
+  const baru = await klien.pindahStatusTiket(t, nama)
+  return { key, status: baru, berubah: true }
+}

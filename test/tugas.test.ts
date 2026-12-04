@@ -185,8 +185,10 @@ describe('halaman Tugas saya', () => {
     expect(halamanTugas(data, { tampilan: 'daftar' })).toContain('tg-list')
     // Kolom tanpa tugas diciutkan; tugas tetap di kolomnya.
     const p2 = halamanTugas({ ...data, tugas: [tugas[0]] })
-    expect(p2).toContain('tg-kolom tg-kolom-ciut" role="listitem" aria-label="Todo, kosong"')
-    expect(p2).toContain('aria-label="In Progress, 1 tugas"')
+    expect(p2).toContain(
+      'tg-kolom tg-kolom-ciut" role="listitem" data-tg-status="Todo" aria-label="Todo, kosong"',
+    )
+    expect(p2).toContain('data-tg-status="In Progress" aria-label="In Progress, 1 tugas"')
     expect(halamanTugas(data, { saring: { skenario: 'belum' } })).toContain(
       'aria-pressed="true">Belum ada skenario',
     )
