@@ -292,6 +292,7 @@ function pantauWorkspace() {
   let n = 0
   S.wsT = setInterval(async () => {
     if (route()[0] !== 'workspace') return clearInterval(S.wsT)
+    if (document.hidden) return // layar mati/tab tersembunyi: hemat baterai dan data
     n++
     if (n % 5 === 0) {
       try { S.ws = await api('/api/workspace'); S.wsGalat = null } catch (e) { S.wsGalat = e.message }
@@ -308,7 +309,12 @@ function pantauWorkspace() {
 function gambarWorkspace() {
   const main = appMain('workspace')
   const lama = [...main.querySelectorAll('.ws-term')].map((e) => ({ atas: e.scrollTop, dasar: e.scrollHeight - e.clientHeight - e.scrollTop < 24 }))
-  main.innerHTML = halamanWorkspace(S.ws, { galat: S.wsGalat, monitor: S.monitor })
+  main.innerHTML = halamanWorkspace(S.ws, { galat: S.wsGalat, monitor: S.monitor, slotAktif: S.wsSlot ?? null })
+  for (const b of main.querySelectorAll('[data-ws-tab]')) b.addEventListener('click', () => {
+    S.wsSlot = Number(b.dataset.wsTab)
+    for (const t of main.querySelectorAll('[data-ws-tab]')) t.setAttribute('aria-selected', String(t === b))
+    main.querySelectorAll('.ws-kolom').forEach((k, i) => { k.classList.toggle('ws-aktif', i === S.wsSlot) })
+  })
   main.querySelectorAll('.ws-term').forEach((e, i) => {
     const l = lama[i]
     e.scrollTop = !l || l.dasar ? e.scrollHeight : l.atas
@@ -464,6 +470,13 @@ function gambarKerja(key) {
  */
 function pantauKerja(key) {
   clearTimeout(S.kjPantauT)
+  // Kembali terlihat: segarkan sekarang, jangan menunggu jeda 30 dtk saat tersembunyi.
+  if (!S.kjVis) {
+    S.kjVis = true
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && route()[0] === 'kerja') pantauKerja(route()[1])
+    })
+  }
   const hidup = () => S.kj?.kerja?.sesi?.status === 'bekerja'
   const tarik = async () => {
     if (route()[0] !== 'kerja' || route()[1] !== key) return
@@ -489,7 +502,7 @@ function pantauKerja(key) {
     } catch {}
     // Jangan menggambar ulang saat teks sedang dipilih atau Detail sedang dibaca.
     if (ulang && !String(getSelection()).length) gambarKerja(key)
-    S.kjPantauT = setTimeout(tarik, hidup() ? 3000 : 6000)
+    S.kjPantauT = setTimeout(tarik, document.hidden ? 30000 : hidup() ? 3000 : 6000)
   }
   S.kjPantauT = setTimeout(tarik, 3000)
 }
@@ -717,6 +730,11 @@ function dialogPindahQolab(key, nama, dari) {
 }
 /** Seret kartu tiket Qolab ke kolom lain: konfirmasi dulu, baru tulis ke Qolab. Kartu lokal tidak bisa diseret. */
 function pasangGeserTugas(main) {
+  // Layar sentuh (ponsel): geser-ubah-status dimatikan; kartu cukup diketuk untuk membuka laci detail.
+  if (matchMedia('(pointer: coarse)').matches) {
+    for (const k of main.querySelectorAll('[data-tg-geser]')) k.removeAttribute('draggable')
+    return
+  }
   for (const k of main.querySelectorAll('[data-tg-geser]')) {
     k.addEventListener('dragstart', (e) => {
       e.dataTransfer.setData('text/plain', k.dataset.tgGeser)
