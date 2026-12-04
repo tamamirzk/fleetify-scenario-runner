@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lapisanKode, paketReview } from '../panel/js/kerja.js'
+import { lapisanKode } from '../panel/js/kerja.js'
 import { bagianPerhatian, jenisBagian } from '../src/core/catatan.ts'
 
 const kode = {
@@ -17,7 +17,7 @@ const kode = {
   ],
 }
 
-describe('paket review ◆B (R-9.2)', () => {
+describe('ringkasan kode per lapisan dan catatan perhatian (R-9.2)', () => {
   it('perubahan kode dikelompokkan per lapisan dalam urutan tetap', () => {
     expect(lapisanKode(kode).map((x) => [x.lapisan, x.berkas, x.tambah])).toEqual([
       ['DB: migrasi & skema', 1, 39],
@@ -36,48 +36,5 @@ describe('paket review ◆B (R-9.2)', () => {
         '## Perlu diperhatikan\n<!-- panduan -->\nMigrasi menyentuh tabel besar.\n## Kendala\nx',
       ),
     ).toBe('Migrasi menyentuh tabel besar.')
-  })
-
-  it('satu layar: kriteria + bukti, keputusan AI, kriteria terbuka, peringatan gerbang, kode, tombol', () => {
-    const d = {
-      perhatian: 'Ada penyimpangan dari tiket: label diganti.',
-      periksa: { akhir: { ok: true, masalah: [] } },
-      kerja: {
-        key: 'FMS-9',
-        verifikasi: [
-          { kriteria: 'Total berlanjut', hasil: 'lulus', bukti: '118.620 km (verifikasi/2-a.png)' },
-          { kriteria: 'HM ikut', hasil: 'belum' },
-        ],
-        keputusan: [
-          { id: 1, apa: 'Odometer tetap total', oleh: 'ai', at: '', alasan: 'PM tetap benar' },
-        ],
-        gerbang: {
-          fokus: {
-            tingkat: 'fokus',
-            hasil: 'peringatan',
-            langkah: [
-              { judul: 'Frontend: tes', hasil: 'peringatan', ringkas: 'sama dengan development' },
-            ],
-          },
-        },
-      },
-    }
-    const h = paketReview(d, kode)
-    for (const x of [
-      'Total berlanjut',
-      'src="/kerja/FMS-9/verifikasi/2-a.png"',
-      '<b>Diputuskan AI:</b> Odometer tetap total',
-      'Kriteria belum: HM ikut',
-      'Gerbang fokus: Frontend: tes — sama dengan development',
-      'Ada penyimpangan dari tiket',
-      'DB: migrasi &amp; skema',
-      'Setuju &amp; Serahkan',
-      'Minta ubah',
-      '○ gerbang CI belum',
-    ])
-      expect(h).toContain(x)
-    expect(
-      paketReview({ ...d, periksa: { akhir: { ok: false, masalah: ['x'] } } }, kode),
-    ).toContain('disabled title="Catatan akhir belum lengkap"')
   })
 })

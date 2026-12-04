@@ -249,7 +249,7 @@ describe('render halaman Kerja', () => {
       'Keputusan',
       'Yang dilakukan',
       'Hasil',
-      'Langkah berikutnya',
+      'Ringkasan tiket',
     ])
       expect(html.view).toContain(a)
     expect(html.view).not.toContain('>Catatan<')

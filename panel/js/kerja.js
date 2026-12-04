@@ -1,7 +1,8 @@
-// Laporan Kerja satu tugas Qolab (GET /api/kerja/<KEY>), dengan kerangka dan komponen yang sama
-// dengan laporan skenario: bar atas (judul, tab, aksi), rel bernomor, panggung, dan panel kartu kaca.
-// Tab: Layar (screenshot sebelum/sesudah), Data (query DB + perubahan baris), Kode (commit + diff),
-// Catatan (catatan.md, tiket, riwayat). Fungsi murni → HTML (diuji Vitest).
+// Halaman Kerja satu tugas Qolab (GET /api/kerja/<KEY>), HANYA UNTUK MEMANTAU (aksi lewat chat
+// Claude Code). Susunan: bar atas (tiket, batang tahap 1–6, status AI, biaya token) · panel kiri =
+// isi tahap yang dipilih (Ringkasan tiket selalu di atas) · panel kanan = terminal sesi Claude Code
+// (baca-saja, dari transkrip). Riwayat, temuan, keputusan, dan laporan bertab lama (Layar | Data |
+// Kode | Catatan) ada di bagian "Detail" yang dilipat. Fungsi murni → HTML (diuji Vitest).
 import { chipStatus, esc } from './komponen.js'
 import { diffHtml } from './laporan.js'
 
@@ -300,27 +301,12 @@ export function statusPlane(d, cek = null, { chip = false } = {}) {
     : `<i>Qolab: ${s}?</i> · ${cache}`
 }
 
-/** Tebakan dari kunci saat data belum ada (bar memuat/gagal): BUG-n, REQ-n, FMS-0 lama. */
-const kunciLokal = (kunci) => /^(BUG|REQ)-\d+$|^FMS-0$/.test(String(kunci ?? ''))
-
-const tombolBar = (mati = false, lokal = false) => {
-  const m = mati ? ' disabled' : ''
-  const plane = lokal
-    ? ''
-    : `<button type="button" class="btn tb" id="kj-komentar"${m}>Komentar Qolab…</button><button type="button" class="btn tb" id="kj-status"${m}>Status Qolab…</button>`
-  return `<div class="bar-end kj-bar-aksi">${plane}<button type="button" class="btn tb utama-tb" id="kj-salin"${m}>Salin perintah AI</button></div>`
-}
-
-/** Bar atas: kembali, judul, sub-judul (Qolab + jam cek · tahap · kriteria), aksi Qolab. */
-export function barKerja(d, { kembali = '‹', cekPlane = null } = {}) {
+/** Bar atas: kembali, kode + judul, sub-judul (Qolab + jam cek), chip biaya token. Tanpa tombol aksi. */
+export function barKerja(d, { kembali = '‹', cekPlane = null, biaya = null } = {}) {
   const k = d.kerja
-  const c = hitungCek(k)
-  const kriteria = c.gagal
-    ? `<b class="bad-t">× ${c.gagal} kriteria gagal · ${c.lulus}/${c.total} lulus</b>`
-    : `<b class="${c.total && c.lulus === c.total ? 'ok-t' : ''}">${c.total && c.lulus === c.total ? '✓ ' : ''}kriteria ${c.lulus}/${c.total} lulus</b>`
   return `<a class="btn icon kj-kembali" href="#/tugas" aria-label="Kembali ke Tugas saya" title="Tugas saya">${kembali}</a>
-    <div class="bar-title kj-bar-judul"><b><em class="kj-awal">Kerja</em> · ${kerjaLokal(d) ? `<code class="kj-kunci-lokal">${esc(k.key)}</code>` : `<a href="${esc(k.url)}" target="_blank" rel="noopener">${esc(k.key)}</a>`} · ${esc(k.judul)}</b><span class="kj-sub" role="status">${statusPlane(d, cekPlane)} · ${esc(LABEL_TAHAP[k.tahap] ?? k.tahap)} · ${kriteria}</span></div>
-    ${tombolBar(false, kerjaLokal(d))}`
+    <div class="bar-title kj-bar-judul"><b><em class="kj-awal">Kerja</em> · ${kerjaLokal(d) ? `<code class="kj-kunci-lokal">${esc(k.key)}</code>` : `<a href="${esc(k.url)}" target="_blank" rel="noopener">${esc(k.key)}</a>`} · ${esc(k.judul)}</b><span class="kj-sub" role="status">${statusPlane(d, cekPlane)}${k.branch ? ` · <span class="mono">${esc(k.branch)}</span>` : ''}</span></div>
+    <div class="bar-end kj-bar-aksi">${chipBiaya(biaya)}</div>`
 }
 
 /** Bar + kerangka (skeleton) saat data kerja belum datang. */
@@ -338,8 +324,7 @@ function kerjaMemuat(kunci, kembali) {
     ).join('')
   return {
     bar: `<a class="btn icon kj-kembali" href="#/tugas" aria-label="Kembali ke Tugas saya" title="Tugas saya">${kembali}</a>
-      <div class="bar-title kj-bar-judul"><b><em class="kj-awal">Kerja</em>${kunci ? ` · ${esc(kunci)}` : ''}</b><span class="kj-sub" role="status"><span class="putar kecil" aria-hidden="true"></span>Memuat kerja…</span></div>
-      ${tombolBar(true, kunciLokal(kunci))}`,
+      <div class="bar-title kj-bar-judul"><b><em class="kj-awal">Kerja</em>${kunci ? ` · ${esc(kunci)}` : ''}</b><span class="kj-sub" role="status"><span class="putar kecil" aria-hidden="true"></span>Memuat kerja…</span></div>`,
     view: `<div class="kj-halaman kj-memuat" aria-hidden="true">
       <div class="kj-ringkas">
         <div class="kartu glass kj-skel-bilah"><span class="kj-skel-atas">${s('80px', 10)}${s('150px', 20, 999)}</span><span class="kj-skel-langkah-baris">${langkah}</span></div>
@@ -355,8 +340,7 @@ function kerjaMemuat(kunci, kembali) {
 function kerjaGagal(kunci, galat, kembali) {
   return {
     bar: `<a class="btn icon kj-kembali" href="#/tugas" aria-label="Kembali ke Tugas saya" title="Tugas saya">${kembali}</a>
-      <div class="bar-title kj-bar-judul"><b><em class="kj-awal">Kerja</em>${kunci ? ` · ${esc(kunci)}` : ''}</b><span class="kj-sub"><span class="bad-t">× Gagal dimuat</span></span></div>
-      ${tombolBar(true, kunciLokal(kunci))}`,
+      <div class="bar-title kj-bar-judul"><b><em class="kj-awal">Kerja</em>${kunci ? ` · ${esc(kunci)}` : ''}</b><span class="kj-sub"><span class="bad-t">× Gagal dimuat</span></span></div>`,
     view: `<div class="kj-gagal-wadah"><div class="glass kj-gagal" role="alert">
       <span class="kj-gagal-ikon" aria-hidden="true">×</span>
       <div class="kj-gagal-isi"><h2>Kerja ${esc(kunci ?? '')} tidak bisa dimuat</h2>
@@ -410,18 +394,8 @@ export function kepalaLaporanKerja(d, tab, kode = null) {
 const kerangka = (_jenis, { rel, stage, side }) =>
   `<div class="kj-lap-isi"><nav class="kj-rel" aria-label="Pilihan">${rel}</nav><div class="kj-panggung" id="lp-stage">${stage}</div><aside class="kj-sisi" aria-label="Detail">${side}</aside></div>`
 
-/** Tombol potret: nonaktif saat memotret atau belum ada target; yang berjalan berlabel + pemutar. */
-const tombolPotret = (k, sibuk) => {
-  const kosong = !k.target.layar.length && !k.target.db.length
-  const satu = (f) => {
-    const jalan = sibuk === `Memotret ${f}`
-    const label = jalan
-      ? `<span class="putar kecil" aria-hidden="true"></span>Memotret ${f}…`
-      : `${k.potret[f] ? 'Potret ulang' : 'Potret'} ${f}`
-    return `<button type="button" class="btn tb" id="kj-potret-${f}"${sibuk || kosong ? ' disabled' : ''}${kosong ? ' title="Belum ada target untuk dipotret"' : ''}>${label}</button>`
-  }
-  return `<span class="kj-alat-aksi">${satu('sebelum')}${satu('sesudah')}</span>`
-}
+/** Aksi potret dijalankan AI lewat chat; panel hanya menampilkan hasilnya. */
+const tombolPotret = () => ''
 
 /** Potret satu halaman pada satu fase: { file, galat, at }. */
 function potretHalaman(k, fase, nama) {
@@ -819,28 +793,6 @@ export function pisahBukti(bukti) {
 const lipat = (id, judul, isi, tinggi, buka) =>
   `<div class="kj-lipat${buka ? ' buka' : ''}" data-kj-lipat="${id}" style="--kj-lipat-h:${tinggi}px"><div class="kj-lipat-isi kj-md">${isi}</div></div><button type="button" class="btn tb kj-kecil kj-lipat-tombol" data-kj-buka="${id}" aria-expanded="${buka}">${buka ? `Ringkas ${judul} ↑` : `Tampilkan ${judul} lengkap ↓`}</button>`
 
-/** Bilah tahap kerja satu baris: langkah (bisa diklik) + ringkasan Qolab · Kriteria · Kode. */
-export function bilahTahap(d, kode = null, cekPlane = null) {
-  const k = d.kerja
-  const c = hitungCek(k)
-  const kini = TAHAP.findIndex(([x]) => x === k.tahap)
-  const langkah = TAHAP.map(([id, l], i) => {
-    const kelas = i < kini ? 'lewat' : i === kini ? 'kini' : 'belum'
-    const tanda = i < kini ? '<span class="ok-t">✓</span>' : `<span class="no">${i + 1}</span>`
-    return `<li class="${kelas}"><button type="button" data-kj-tahap="${id}" title="Pindah ke tahap ${esc(l)}"${i === kini ? ' aria-current="step"' : ''}>${tanda}${esc(l)}</button></li>`
-  }).join('<li class="kj-pemisah" aria-hidden="true">›</li>')
-  const nKode = jumlahKode(k, kode)
-  const kodeTeks = !nKode
-    ? '<span class="dim">–</span>'
-    : kode?.diRemote === false || kode?.belumDiPush
-      ? '<span class="warn-t">! belum di-push</span>'
-      : kode?.diRemote
-        ? '<span class="ok-t">✓ di remote</span>'
-        : `${nKode} commit`
-  return `<div class="kartu glass kj-bilah"><span class="db-eyebrow">Tahap kerja</span><ol class="kj-langkah" aria-label="Tahap kerja">${langkah}</ol>
-    <span class="kj-bilah-ringkas"><span class="kj-bilah-plane">${statusPlane(d, cekPlane, { chip: true })}</span><span><span class="dim">Kriteria</span> <span class="${c.gagal ? 'bad-t' : c.total && c.lulus === c.total ? 'ok-t' : ''}">${c.gagal ? '×' : c.total && c.lulus === c.total ? '✓' : ''} ${c.lulus}/${c.total}</span></span><span><span class="dim">Kode</span> ${kodeTeks}</span></span></div>`
-}
-
 /** Butir kriteria: tanda + kriteria + bukti + gambar mini (dipakai kartu Bukti dan paket review). */
 export function daftarKriteria(k) {
   return (k.verifikasi ?? [])
@@ -886,72 +838,6 @@ export function lapisanKode(kode) {
   return [...g.values()]
     .sort((a, b) => urut.indexOf(a.lapisan) - urut.indexOf(b.lapisan))
     .map((x) => ({ ...x, berkas: x.berkas.size }))
-}
-
-/**
- * Paket review ◆B (R-9.2): satu layar — kriteria + bukti berdampingan dengan "Yang perlu kamu
- * perhatikan" (keputusan AI sendiri, catatan Perlu diperhatikan, peringatan gerbang, kriteria
- * belum lulus), perubahan kode per lapisan, status gerbang, dan keputusan Setuju / Minta ubah.
- * @param {any} d hasil /api/kerja/<KEY>
- * @param {any} [kode] hasil /api/kerja/<KEY>/kode
- */
-export function paketReview(d, kode = null) {
-  const k = d.kerja
-  const kAi = (k.keputusan ?? []).filter((x) => x.oleh === 'ai')
-  const belum = (k.verifikasi ?? []).filter((x) => x.hasil !== 'lulus')
-  const peringatan = [k.gerbang?.fokus, k.gerbang?.ci]
-    .filter(Boolean)
-    .flatMap((g) =>
-      g.langkah
-        .filter((l) => l.hasil !== 'lulus')
-        .map((l) => `Gerbang ${g.tingkat}: ${l.judul}${l.ringkas ? ` — ${l.ringkas}` : ''}`),
-    )
-  const perhatian = [
-    ...kAi.map(
-      (x) =>
-        `<li><span class="warn-t">◆</span> <b>Diputuskan AI:</b> ${esc(x.apa)}${x.alasan ? ` <span class="dim">— ${esc(x.alasan)}</span>` : ''}</li>`,
-    ),
-    ...belum.map(
-      (x) =>
-        `<li><span class="${x.hasil === 'gagal' ? 'bad-t">×' : 'dim">○'}</span> Kriteria ${esc(x.hasil)}: ${esc(x.kriteria)}</li>`,
-    ),
-    ...peringatan.map((p) => `<li><span class="warn-t">!</span> ${esc(p)}</li>`),
-  ].join('')
-  const catatanPerhatian = d.perhatian
-    ? `<div class="kj-md kj-review-catatan">${mdRingan(d.perhatian)}</div>`
-    : ''
-  const lap = lapisanKode(kode)
-  const tabelKode = lap.length
-    ? `<ul class="kj-review-kode">${lap.map((x) => `<li><span>${esc(x.lapisan)}</span><span class="dim">${x.berkas} berkas</span><span><span class="ok-t">+${x.tambah}</span> <span class="bad-t">−${x.hapus}</span></span></li>`).join('')}</ul>`
-    : `<p class="dim">${kode ? 'Tanpa perubahan kode.' : 'Memuat perubahan kode…'}</p>`
-  const gerbang = (nama, g) =>
-    g
-      ? `<span class="chip ${g.hasil === 'lulus' ? 'ok' : g.hasil === 'peringatan' ? 'warn' : 'bad'}">${g.hasil === 'lulus' ? '✓' : g.hasil === 'peringatan' ? '!' : '×'} ${nama}</span>`
-      : `<span class="chip">○ ${nama} belum</span>`
-  const akhir = d.periksa?.akhir
-  // Format 2: Penyelesaian di paling atas (jawaban atas Masalah); risiko dan yang belum dicakup ikut jadi perhatian.
-  const f2 = formatDua(d)
-  const h = k.hasil
-  const penyelesaian = f2
-    ? `<div class="kj-review-selesai"><h3 class="kj-review-h">${h?.sementara ? 'Sejauh ini' : 'Penyelesaian'}</h3>${h?.penyelesaian ? `<p>${mdBaris(h.penyelesaian)}</p>` : `<p class="warn-t">Penyelesaian belum ditulis: <code>bun run kerja hasil ${esc(k.key)} "…"</code>.</p>`}</div>`
-    : ''
-  const perhatianF2 = f2
-    ? [
-        ...aktifButir(k.temuan ?? [])
-          .filter((t) => t.jenis === 'risiko')
-          .map((t) => `<li><span class="warn-t">!</span> <b>Risiko:</b> ${mdBaris(t.teks)}</li>`),
-        ...(h?.belumDicakup ?? []).map(
-          (x) => `<li><span class="dim">○</span> <b>Belum dicakup:</b> ${mdBaris(x)}</li>`,
-        ),
-      ].join('')
-    : ''
-  return `<section class="kartu glass kj-review" aria-label="Paket review"><div class="kj-sesi-hd"><span class="db-eyebrow">Review ◆B</span>
-      <span class="kj-sesi-status">${gerbang('gerbang fokus', k.gerbang?.fokus)}${gerbang('gerbang CI', k.gerbang?.ci)}${akhir ? `<span class="chip ${akhir.ok ? 'ok' : 'bad'}">${akhir.ok ? '✓' : '×'} catatan akhir</span>` : ''}</span></div>
-    ${penyelesaian}<div class="kj-review-isi"><div><h3 class="kj-review-h">Kriteria dan bukti</h3>${(k.verifikasi ?? []).length ? `<ul class="kj-cek">${daftarKriteria(k)}</ul>` : '<p class="dim">Belum ada kriteria.</p>'}</div>
-      <div><h3 class="kj-review-h">Yang perlu kamu perhatikan</h3>${perhatian || perhatianF2 ? `<ul class="kj-review-daftar">${perhatian}${perhatianF2}</ul>` : '<p class="dim">Tidak ada keputusan AI, kriteria terbuka, atau peringatan gerbang.</p>'}${catatanPerhatian}
-        <h3 class="kj-review-h">Perubahan kode per lapisan</h3>${tabelKode}</div></div>
-    <div class="kj-review-aksi"><button type="button" class="btn tb utama-tb" data-kj-review="setuju"${akhir && !akhir.ok ? ' disabled title="Catatan akhir belum lengkap"' : ''}>Setuju &amp; Serahkan</button>
-      <form class="kj-tanya-isi" data-kj-review-ubah><input type="text" name="teks" placeholder="Yang perlu diubah…" aria-label="Yang perlu diubah"><button type="submit" class="btn tb">Minta ubah</button></form></div></section>`
 }
 
 /** Kartu Tugas di Qolab: deskripsi tiket apa adanya, dipotong 170 px dengan buka/tutup. */
@@ -1053,138 +939,12 @@ function riwayatTerbaru(k, n = 5) {
     .join('')}</ul></div>`
 }
 
-/** Ringkasan: bilah tahap, lalu dua kolom (Tugas + Yang dilakukan | Bukti + Riwayat). */
-/**
- * Kartu "Butuh keputusanmu": pertanyaan terbuka (jawab dengan satu klik pada usulan, atau isi
- * sendiri) dan permintaan ubah yang belum selesai. Jawaban disimpan ke kerja.json (R-5.1).
- */
-export function kartuKeputusan(k) {
-  const tanya = (k.pertanyaan ?? []).filter((p) => !p.jawaban)
-  const ubah = (k.mintaUbah ?? []).filter((x) => !x.selesai)
-  if (!tanya.length && !ubah.length) return ''
-  const butir = tanya
-    .map(
-      (
-        p,
-      ) => `<li class="kj-tanya" data-kj-tanya="${p.id}"><div class="kj-tanya-teks"><span class="dim">#${p.id}</span> ${esc(p.teks)}</div>
-        <div class="kj-tanya-aksi">${p.usulan.map((u) => `<button type="button" class="btn tb" data-kj-jawab="${p.id}" data-nilai="${esc(u)}">${esc(u)}</button>`).join('')}
-        <form class="kj-tanya-isi" data-kj-jawab-form="${p.id}"><input type="text" name="jawaban" placeholder="Jawaban lain…" aria-label="Jawaban lain untuk pertanyaan #${p.id}"><button type="submit" class="btn tb">Kirim</button></form></div></li>`,
-    )
-    .join('')
-  const daftarUbah = ubah
-    .map(
-      (x) =>
-        `<li class="kj-ubah"><span class="warn-t">○</span> <span class="dim">#${x.id} · ${x.titik === 'A' ? 'rencana' : 'hasil'}</span> ${esc(x.teks)}</li>`,
-    )
-    .join('')
-  return `<section class="kartu glass kj-keputusan" aria-label="Butuh keputusanmu"><div class="kj-ring-hd"><span class="db-eyebrow">Butuh keputusanmu</span><span class="dim kj-ring-ket">${tanya.length ? `${tanya.length} pertanyaan` : ''}${tanya.length && ubah.length ? ' · ' : ''}${ubah.length ? `${ubah.length} minta ubah dikerjakan AI` : ''}</span></div>
-    ${tanya.length ? `<ol class="kj-tanya-daftar">${butir}</ol>` : ''}${ubah.length ? `<ul class="kj-ubah-daftar">${daftarUbah}</ul>` : ''}</section>`
-}
-
 const LABEL_FASE_SESI = {
   pahami: 'Pahami',
   kerjakan: 'Kerjakan',
   otomatis: 'Otomatis',
   serahkan: 'Serahkan',
   lanjut: 'Lanjutkan',
-}
-
-/** Tombol aksi utama dari aturan "Butuh kamu" (src/core/butuh-kamu.ts). */
-export function tombolButuh(b) {
-  if (!b) return ''
-  const a = b.aksi
-  const attr =
-    a.jenis === 'fase'
-      ? `data-kj-fase="${esc(a.fase)}"`
-      : a.jenis === 'terminal'
-        ? 'data-kj-terminal'
-        : a.jenis === 'tahap'
-          ? `data-kj-tandai-selesai="${esc(a.tahap)}"`
-          : 'data-kj-ke-keputusan'
-  return `<button type="button" class="btn tb utama-tb" ${attr}>${esc(a.label)}</button>`
-}
-
-/**
- * Kartu Sesi AI (R-6.2–R-6.4): status sesi Claude tiket ini, tombol aksi utama, pilihan fase dan
- * mode, Buka terminal, Hentikan, dan cuplikan layar tmux. `langsung` = hasil GET /sesi.
- */
-export function kartuSesi(d, langsung = null, modeSesi = 'terminal') {
-  const s = langsung?.sesi ?? d.kerja.sesi ?? null
-  const hidup = !!langsung?.tmux?.hidup
-  const jam = s?.at ? JAM(s.at) : ''
-  const status = !s
-    ? '<span class="dim">○ Belum ada sesi Claude untuk tiket ini</span>'
-    : s.status === 'bekerja'
-      ? `<span class="chip info">● Claude bekerja</span><span class="dim">${esc(LABEL_FASE_SESI[s.fase] ?? s.fase)} · ${s.mode === 'latar' ? 'latar' : 'terminal'} · ${esc(jam)}</span>`
-      : s.status === 'menunggu'
-        ? `<span class="chip warn">◆ Menunggu kamu</span><span>${esc(s.pesan ?? '')}</span><span class="dim">${esc(jam)}</span>`
-        : `<span class="chip">○ Berhenti</span><span class="dim">${esc(s.pesan ?? '')} · ${esc(jam)}</span>`
-  const b = d.butuh
-  const fase = ['otomatis', 'pahami', 'kerjakan', 'serahkan']
-    .map(
-      (f) =>
-        `<button type="button" class="btn tb" data-kj-fase="${f}">${LABEL_FASE_SESI[f]}</button>`,
-    )
-    .join('')
-  const mode = `<div class="pill" role="group" aria-label="Mode sesi">${['terminal', 'latar']
-    .map(
-      (m) =>
-        `<button type="button" data-kj-mode-sesi="${m}" aria-pressed="${modeSesi === m}">${m === 'terminal' ? 'Terminal' : 'Latar'}</button>`,
-    )
-    .join('')}</div>`
-  const cuplikan = langsung?.cuplikan?.length
-    ? `<pre class="kj-cuplikan" aria-label="Cuplikan terminal">${esc(langsung.cuplikan.join('\n'))}</pre>`
-    : ''
-  const tunda = d.kerja.ditunda
-    ? `<span class="chip">⏸ Ditunda${d.kerja.ditunda.alasan ? `: ${esc(d.kerja.ditunda.alasan)}` : ''}</span><button type="button" class="btn tb" data-kj-tunda="0">Aktifkan lagi</button>`
-    : '<button type="button" class="btn tb" data-kj-tunda="1" title="Sisihkan tiket ini dari Butuh kamu">Tunda</button>'
-  return `<section class="kartu glass kj-sesi" aria-label="Sesi AI"><div class="kj-sesi-hd"><span class="db-eyebrow">Sesi AI</span><span class="kj-sesi-status" role="status">${status}</span>
-      <span class="kj-sesi-aksi">${b ? `<span class="dim kj-sesi-alasan">${b.titik ? `◆${esc(b.titik)} · ` : ''}${esc(b.alasan)}</span>${tombolButuh(b)}` : ''}${langsung?.tmux?.ada ? `<button type="button" class="btn tb" data-kj-terminal>Buka terminal</button>` : ''}${hidup ? '<button type="button" class="btn tb" data-kj-hentikan>Hentikan</button>' : ''}${tunda}</span></div>
-    <details class="kj-sesi-lain"><summary class="dim kj-sesi-ringkas">Jalankan fase lain · mode · arahan</summary><div class="kj-sesi-baris">${mode}${fase}</div>
-      <form class="kj-tanya-isi" data-kj-lanjut><input type="text" name="teks" placeholder="Arahan untuk Claude (fase Lanjutkan)…" aria-label="Arahan untuk Claude"><button type="submit" class="btn tb">Lanjutkan</button></form></details>
-    ${cuplikan}</section>`
-}
-
-/**
- * Kartu Serahkan (R-4.1, R-4.2, R-2.3, R-8.4): gerbang CI (jalan di latar), branch dan commit
- * yang akan terkirim, tombol Push (nonaktif beserta alasannya bila syarat belum terpenuhi),
- * Salin deskripsi MR, dan link MR. `s` = hasil GET /api/kerja/<KEY>/serah.
- */
-export function kartuSerah(s) {
-  if (!s) return ''
-  const g = s.gerbangCi
-  const ci = s.gerbangBerjalan
-    ? '<span class="chip info"><span class="putar kecil" aria-hidden="true"></span>Gerbang CI berjalan…</span>'
-    : !g
-      ? '<span class="dim">○ Gerbang CI belum dijalankan</span>'
-      : `<span class="chip ${g.hasil === 'lulus' ? 'ok' : g.hasil === 'peringatan' ? 'warn' : 'bad'}">${g.hasil === 'lulus' ? '✓' : g.hasil === 'peringatan' ? '!' : '×'} Gerbang CI ${esc(g.hasil)}</span><span class="dim">${g.langkah.filter((l) => l.hasil === 'lulus').length}/${g.langkah.length} · ${esc(JAM(g.at))} · <span class="mono">${esc(g.head.slice(0, 8))}</span></span>`
-  const masalahCi =
-    g && !s.gerbangBerjalan
-      ? g.langkah
-          .filter((l) => l.hasil !== 'lulus')
-          .map(
-            (l) =>
-              `<li>${l.hasil === 'peringatan' ? '<span class="warn-t">!</span>' : '<span class="bad-t">×</span>'} ${esc(l.judul)}${l.ringkas ? `<span class="dim">: ${esc(l.ringkas)}</span>` : ''}</li>`,
-          )
-          .join('')
-      : ''
-  const git = s.git
-  const push = s.syarat.boleh
-    ? `<button type="button" class="btn tb kj-tim" data-kj-push>Push ke ${esc(git.branch ?? '')}…</button>`
-    : `<button type="button" class="btn tb" disabled title="${esc(s.syarat.alasan.join('; '))}">Push</button>`
-  const gb = s.gabungan
-    ? `<p class="kj-catatan-kecil"><span class="chip info">${esc(`Masuk gabungan ${s.gabungan.branch} · ${s.gabungan.status}${s.gabungan.merge ? ' · di-merge' : ''}`)}</span> <span class="dim">di-push lewat gabungan, bukan sendiri.</span> <a href="#/workspace">Buka Workspace</a></p>`
-    : ''
-  const sudah = s.push
-    ? `<span class="ok-t">✓ Di-push ${esc(JAM(s.push.at))}</span><span class="dim"> · ${esc(s.push.branch)} · <span class="mono">${esc(s.push.head.slice(0, 8))}</span></span>`
-    : ''
-  return `<section class="kartu glass kj-serah" aria-label="Serahkan"><div class="kj-sesi-hd"><span class="db-eyebrow">Serahkan</span><span class="kj-sesi-status">${ci}</span>
-      <span class="kj-sesi-aksi"><button type="button" class="btn tb" data-kj-gerbang-ci${s.gerbangBerjalan ? ' disabled' : ''}>${g ? 'Jalankan ulang gerbang CI' : 'Jalankan gerbang CI'}</button>${push}</span></div>
-    ${gb}${masalahCi ? `<ul class="kj-serah-daftar">${masalahCi}</ul>` : ''}
-    <div class="kj-serah-git"><span class="mono">${esc(git.branch ?? '(detached)')}</span><span class="dim">${git.akanDipush.length} commit akan dikirim · ${esc(git.remote ?? 'tanpa remote')}${s.klaster.length > 1 ? ` · klaster ${esc(s.klaster.join(', '))}` : ''}</span>${sudah}</div>
-    ${s.syarat.boleh || s.gabungan ? '' : `<p class="dim kj-catatan-kecil">Push belum bisa: ${esc(s.syarat.alasan.join('; '))}.</p>`}
-    <div class="kj-serah-mr"><button type="button" class="btn tb" data-kj-salin-mr>Salin deskripsi MR</button><button type="button" class="btn tb" data-kj-panen title="Tulis catatan ke fleetify-ops/docs-site (database/v2/<modul>/progres-plane/) lalu jalankan check-v2">Panen dokumentasi</button>
-      <form class="kj-tanya-isi" data-kj-mr><input type="url" name="url" value="${esc(s.linkMr ?? '')}" placeholder="Tempel link MR dari GitLab…" aria-label="Link MR"><button type="submit" class="btn tb">Simpan</button></form>${s.linkMr ? `<a class="btn tb" href="${esc(s.linkMr)}" target="_blank" rel="noopener">Buka MR ↗</a>` : ''}</div></section>`
 }
 
 // ── Laporan format 2: lima kartu berisi butir yang hanya ditambah ───────────────
@@ -1365,61 +1125,511 @@ function riwayatLipat(k, buka) {
   }</div>`
 }
 
-/** Ringkasan format 2: bilah → Langkah berikutnya → Butuh keputusanmu → Masalah → Temuan|Keputusan → Dilakukan|Hasil. */
-export function ringkasanKerjaDua(
-  d,
-  kode,
-  buka,
-  cekPlane,
-  sesi,
-  modeSesi,
-  serah,
-  kini = Date.now(),
-) {
-  return `<section class="kj-ringkas kj-format2" aria-label="Ringkasan">${bilahTahap(d, kode, cekPlane)}
-    <div class="kj-berikut" aria-label="Langkah berikutnya"><div class="kj-berikut-hd"><span class="db-eyebrow">Langkah berikutnya</span></div>${kartuSesi(d, sesi, modeSesi)}${d.butuh?.titik === 'B' ? paketReview(d, kode) : ''}${kartuSerah(serah)}</div>
-    ${kartuKeputusan(d.kerja)}${kartuMasalah(d, buka)}
-    <div class="kj-baris2">${kartuTemuan(d, { buka, kini })}${kartuKeputusanLaporan(d, { kini })}</div>
-    <div class="kj-baris2">${kartuYangDilakukan(d, { kini })}${kartuHasil(d, { buka })}</div>
-    ${riwayatLipat(d.kerja, buka)}</section>`
+// ── Halaman Kerja (hanya memantau): bar atas · isi tahap · terminal ──────────────
+
+const angkaId = (n) => Number(n ?? 0).toLocaleString('id-ID')
+/** 4820000 → "4,82 jt"; 61300 → "61,3 rb". */
+export const ribuJt = (n) =>
+  n >= 1e6
+    ? `${(n / 1e6).toFixed(2).replace('.', ',')} jt`
+    : n >= 1e3
+      ? `${(n / 1e3).toFixed(1).replace('.', ',')} rb`
+      : String(Math.round(n))
+export const usdTeks = (n) => `$${Number(n ?? 0).toFixed(2)}`
+
+/** Chip biaya token (bar atas). `b` = GET /api/kerja/<KEY>/biaya; null = belum dimuat. */
+export function chipBiaya(b) {
+  if (!b) return ''
+  if (!b.ada)
+    return '<span class="chip kj-biaya" title="Belum ada sesi Claude untuk tiket ini">Biaya –</span>'
+  return `<span class="chip kj-biaya mono" title="Token = input + cache tulis + cache baca + output. USD setara harga API, bukan tagihan.">≈ ${usdTeks(b.total.usd)} · ${ribuJt(b.total.token)} token</span>`
 }
 
-export function ringkasanKerja(
+/** Status kerja satu baris: AI bekerja / menunggu kamu / selesai (dari tahap dan `sesi.status`). */
+export function statusKerja(d) {
+  const k = d.kerja
+  const s = k.sesi
+  if (k.tahap === 'selesai' || k.merge)
+    return {
+      kelas: 'selesai',
+      judul: 'Selesai',
+      ket: k.merge ? `di-merge ${tglPendek(k.merge.at)}` : 'tiket ditutup',
+    }
+  if (s?.status === 'bekerja')
+    return {
+      kelas: 'bekerja',
+      judul: 'AI bekerja',
+      ket: `${LABEL_FASE_SESI[s.fase] ?? s.fase} · sejak ${JAM(s.mulai ?? s.at)}`,
+    }
+  if (s?.status === 'menunggu')
+    return {
+      kelas: 'menunggu',
+      judul: 'Menunggu kamu',
+      ket: s.pesan || d.butuh?.alasan || 'AI menunggu jawabanmu di chat',
+    }
+  if (d.butuh) return { kelas: 'menunggu', judul: 'Menunggu kamu', ket: d.butuh.alasan }
+  if (k.ditunda)
+    return {
+      kelas: 'diam',
+      judul: 'Ditunda',
+      ket: k.ditunda.alasan ?? 'disisihkan dari Butuh kamu',
+    }
+  return {
+    kelas: 'diam',
+    judul: s ? 'Sesi berhenti' : 'Belum ada sesi',
+    ket: s?.pesan ?? 'AI belum menjalankan sesi untuk tiket ini',
+  }
+}
+
+/** Batang tahap 1–6: tahap kini disorot, yang lewat dicentang; klik memilih tahap yang dilihat. */
+export function batangTahap(d, lihat) {
+  const kini = TAHAP.findIndex(([x]) => x === d.kerja.tahap)
+  return `<ol class="kj-batang" aria-label="Tahap kerja">${TAHAP.map(([id, l], i) => {
+    const kelas = i < kini ? 'lewat' : i === kini ? 'kini' : 'belum'
+    return `<li class="${kelas}${lihat === id ? ' lihat' : ''}"><button type="button" data-kj-lihat="${id}" aria-pressed="${lihat === id}"${i === kini ? ' aria-current="step"' : ''} title="Lihat isi tahap ${esc(l)}"><span class="kj-no">${i < kini ? '✓' : i + 1}</span><span class="kj-nama">${esc(l)}</span></button></li>`
+  }).join('')}</ol>`
+}
+
+/** Kepala halaman: batang tahap + baris status AI. */
+export function kepalaKerja(d, lihat) {
+  const st = statusKerja(d)
+  return `<header class="kj-kepala"><div class="kj-kepala-meta"><span class="kj-status ${st.kelas}" role="status"><i class="kj-titik" aria-hidden="true"></i><b>${esc(st.judul)}</b><span class="dim">${esc(st.ket)}</span></span></div>${batangTahap(d, lihat)}</header>`
+}
+
+const kartuT = (judul, isi, { kelas = '', meta = '' } = {}) =>
+  `<section class="kartu glass kj-ring-kartu kj-t-kartu ${kelas}" aria-label="${esc(judul)}"><div class="kj-ring-hd"><h2>${esc(judul)}</h2>${meta ? `<span class="dim kj-ring-meta">${meta}</span>` : ''}</div>${isi}</section>`
+const barisT = (tanda, kelas, isi) =>
+  `<li><span class="${kelas}" aria-hidden="true">${tanda}</span><span>${isi}</span></li>`
+
+/** Isi satu bagian tiket.md: "**Judul:**" sampai bagian tebal berikutnya. */
+export function bagianTiket(md, awal) {
+  const m = new RegExp(
+    `\\*\\*${awal}[^\\n]*?\\*\\*[ \\t]*\\n?([\\s\\S]*?)(?=\\n\\*\\*[^\\n]+\\*\\*|$)`,
+    'i',
+  ).exec(String(md ?? ''))
+  return m?.[1]?.trim() ?? ''
+}
+const potongTeks = (t, n = 380) => (t.length > n ? `${t.slice(0, n).trimEnd()}…` : t)
+/** Kode tiket lain yang disebut tiket (selain dirinya), tanpa duplikat. */
+const tiketTerkait = (md, key) => [
+  ...new Set((String(md ?? '').match(/\b[A-Z]{2,}-\d+\b/g) ?? []).filter((x) => x !== key)),
+]
+
+/** Kartu "Ringkasan tiket" (selalu di atas): masalah, yang diminta, tiket terkait, tautan Qolab. */
+export function kartuRingkasanTiket(d) {
+  const k = d.kerja
+  const lokal = kerjaLokal(d)
+  const masalah = k.masalah?.ringkas ?? bagianTiket(d.tiket, 'Problem')
+  const diminta = bagianTiket(d.tiket, 'Objective') || bagianTiket(d.tiket, 'Changes Required')
+  const terkait = tiketTerkait(bagianTiket(d.tiket, 'Dependensi') || d.tiket, k.key)
+  const chips = [
+    k.modul ? `<span class="chip">${esc(k.modul)}</span>` : '',
+    k.slot ? `<span class="chip">slot ${k.slot}</span>` : '',
+  ]
+    .filter(Boolean)
+    .join('')
+  const p = (label, teks) =>
+    teks
+      ? `<p class="kj-rt-p"><b>${label}</b> ${mdBaris(potongTeks(teks.replace(/\s*\n\s*/g, ' ')))}</p>`
+      : `<p class="kj-rt-p dim"><b>${label}</b> belum ada di tiket.md</p>`
+  return `<section class="kartu glass kj-ring-kartu kj-rt" aria-label="Ringkasan tiket"><div class="kj-ring-hd"><h2>Ringkasan tiket</h2>${chips}${lokal ? '' : `<a class="kj-rt-qolab" href="${esc(k.url)}" target="_blank" rel="noopener">Buka di Qolab ↗</a>`}</div>
+    ${p('Masalah:', masalah)}${p('Yang diminta:', diminta)}${terkait.length ? `<p class="kj-rt-terkait dim">Terkait: ${terkait.map((x) => `<span class="mono">${esc(x)}</span>`).join(' · ')}</p>` : ''}</section>`
+}
+
+/** Tahap 1: kepemilikan dan basis branch. */
+function isiTahap1(d, kode) {
+  const k = d.kerja
+  const slot = k.slot ? `slot ${k.slot}` : k.antre ? 'menunggu di antrean' : 'belum memegang slot'
+  const baris = [
+    barisT('•', 'dim', `Status Qolab: ${statusPlane(d)}`),
+    barisT(
+      '•',
+      'dim',
+      `Diambil ${esc(jamPendek(k.diambil_at))} · ${slot}${k.klaster ? ` · gabung klaster <span class="mono">${esc(k.klaster)}</span>` : ''}`,
+    ),
+    barisT(
+      k.branch ? '✓' : '○',
+      k.branch ? 'ok-t' : 'dim',
+      k.branch
+        ? `Branch <span class="mono">${esc(k.branch)}</span>${kode?.commits?.length ? ` · ${kode.commits.length} commit` : ''}`
+        : 'Branch belum dibuat',
+    ),
+    k.worktree ? barisT('•', 'dim', `Worktree <span class="mono">${esc(k.worktree)}</span>`) : '',
+    k.peringatanAntre ? barisT('!', 'warn-t', esc(k.peringatanAntre.alasan)) : '',
+  ].join('')
+  return `${kartuT('Kepemilikan dan basis', `<ul class="kj-t-daftar">${baris}</ul><p class="dim kj-t-catatan">Cek assignee Qolab, branch orang lain, dan basis branch dilaporkan AI di chat; runner belum merekamnya sebagai data.</p>`)}`
+}
+
+/** Pertanyaan terbuka + keputusan AI (asumsi) yang menunggu konfirmasimu. */
+function menungguKamu(d) {
+  const k = d.kerja
+  const tanya = (k.pertanyaan ?? []).filter((p) => !p.jawaban)
+  const ubah = (k.mintaUbah ?? []).filter((m) => !m.selesai)
+  const asumsi = (k.keputusan ?? []).filter((x) => x.oleh === 'ai')
+  return { tanya, ubah, asumsi, n: tanya.length + ubah.length }
+}
+function kartuMenunggu(d, { judul = 'Menunggu kamu di chat', tampilkanAsumsi = true } = {}) {
+  const { tanya, ubah, asumsi } = menungguKamu(d)
+  const butir = [
+    ...tanya.map((p) =>
+      barisT(
+        '◆',
+        'warn-t',
+        `${mdBaris(p.teks)}${p.usulan?.length ? `<span class="dim"> · usulan: ${p.usulan.map(esc).join(' / ')}</span>` : ''}`,
+      ),
+    ),
+    ...ubah.map((m) => barisT('◆', 'warn-t', `Minta ubah: ${mdBaris(m.teks)}`)),
+    ...(tampilkanAsumsi
+      ? asumsi.map((x) =>
+          barisT(
+            '⚠',
+            'warn-t',
+            `Diputuskan AI: ${mdBaris(x.apa)}${x.alasan ? `<span class="dim"> — ${mdBaris(x.alasan)}</span>` : ''}`,
+          ),
+        )
+      : []),
+  ].join('')
+  if (!butir) return ''
+  return kartuT(
+    judul,
+    `<ul class="kj-t-daftar">${butir}</ul><p class="dim kj-t-catatan">Jawab lewat chat Claude Code; panel hanya menampilkan.</p>`,
+    {
+      kelas: 'kj-t-menunggu',
+      meta: `${tanya.length + ubah.length + (tampilkanAsumsi ? asumsi.length : 0)}`,
+    },
+  )
+}
+
+/** Tahap 2: bagian v2 tersentuh + asumsi/keputusan AI yang menunggu. */
+function isiTahap2(d, kode) {
+  const k = d.kerja
+  const lap = lapisanKode(kode)
+  const kodeIsi = lap.length
+    ? lap
+        .map(
+          (x) =>
+            `<li><b>${esc(x.lapisan)}</b> <span class="dim">${x.berkas} berkas</span> <span class="ok-t">+${x.tambah}</span> <span class="bad-t">−${x.hapus}</span></li>`,
+        )
+        .join('')
+    : ''
+  const layar = k.target.layar
+    .map(
+      (l) =>
+        `<li><b>Layar</b> ${esc(l.nama)} <span class="mono dim">${esc(l.rute)}</span> <span class="dim">· ${esc(l.sebagai)}</span></li>`,
+    )
+    .join('')
+  const db = k.target.db
+    .map(
+      (q) =>
+        `<li><b>DB</b> ${esc(q.nama)}${q.keterangan ? ` <span class="dim">· ${esc(q.keterangan)}</span>` : ''}</li>`,
+    )
+    .join('')
+  const sebelum = k.potret.sebelum
+  const potret = sebelum
+    ? `<li><span class="ok-t">✓</span> Potret sebelum ${esc(jamPendek(sebelum.at))} · ${sebelum.layar.filter((x) => x.file).length} layar · ${sebelum.db.filter((x) => x.file).length} query</li>`
+    : '<li><span class="dim">○ Potret sebelum belum diambil</span></li>'
+  const ada = layar || db || kodeIsi
+  return `${kartuT('Bagian v2 yang tersentuh', ada ? `<ul class="kj-t-daftar kj-t-polos">${kodeIsi}${layar}${db}${potret}</ul>` : `<p class="dim">Belum ada yang tercatat. AI mencatat sasaran lewat <code>kerja target</code> dan commit-nya.</p><ul class="kj-t-daftar kj-t-polos">${potret}</ul>`)}${kartuMenunggu(d, { judul: 'Asumsi dan pertanyaan yang menunggu' })}`
+}
+
+/** Tahap 3: progres rencana (dilakukan) + temuan. */
+function isiTahap3(d, kode) {
+  const k = d.kerja
+  const dil = aktifButir(k.dilakukan ?? [])
+  const rencana = dil.filter((x) => x.rencana)
+  const selesai = dil.filter((x) => !x.rencana)
+  const poin = !dil.length ? poinCommit(kode).slice(0, 8) : []
+  const lap = formatDua(d)
+  const daftarRencana = rencana.length
+    ? `<h3 class="kj-t-sub">Rencana (${rencana.length})</h3><ul class="kj-t-daftar">${rencana.map((x) => barisT('○', 'dim', mdBaris(x.teks))).join('')}</ul>`
+    : ''
+  const daftarSelesai = selesai.length
+    ? `<h3 class="kj-t-sub">Dilakukan (${selesai.length})</h3><ul class="kj-t-daftar">${selesai.map((x) => barisT('✓', 'ok-t', `${mdBaris(x.teks)}${x.commit ? ` <span class="mono dim">${esc(String(x.commit).slice(0, 8))}</span>` : ''}`)).join('')}</ul>`
+    : ''
+  const daftarPoin = poin.length
+    ? `<ul class="kj-t-daftar">${poin.map((t) => barisT('✓', 'ok-t', esc(t))).join('')}</ul>`
+    : ''
+  const nBerkas = (kode?.commits ?? []).flatMap((c) => c.berkas ?? [])
+  const meta = nBerkas.length
+    ? `<p class="dim kj-t-catatan">Berkas berubah: ${nBerkas.length} · <span class="ok-t">+${nBerkas.reduce((a, b) => a + (b.tambah ?? 0), 0)}</span> <span class="bad-t">−${nBerkas.reduce((a, b) => a + (b.hapus ?? 0), 0)}</span></p>`
+    : ''
+  const kosong = !daftarRencana && !daftarSelesai && !daftarPoin
+  const temuan = aktifButir(k.temuan ?? [])
+  const daftarTemuan = temuan.length
+    ? `<ul class="kj-t-daftar">${temuan
+        .map((t) =>
+          barisT(
+            t.jenis === 'risiko' ? '!' : '•',
+            t.jenis === 'risiko' ? 'warn-t' : 'dim',
+            `<span class="dim">${esc(LABEL_JENIS[t.jenis] ?? t.jenis)}</span> ${mdBaris(t.teks)}`,
+          ),
+        )
+        .join('')}</ul>`
+    : `<p class="dim">${lap ? 'Belum ada temuan.' : 'Temuan format lama ada di catatan (Detail › Catatan).'}</p>`
+  return `${kartuT('Progres rencana', `${kosong ? '<p class="dim">Belum ada rencana atau pekerjaan tercatat.</p>' : `${daftarRencana}${daftarSelesai}${daftarPoin}${meta}`}`)}${kartuT('Temuan', daftarTemuan, { meta: `${temuan.length}` })}${kartuMenunggu(d, { judul: 'Menunggu kamu', tampilkanAsumsi: false })}`
+}
+
+const STATUS_BUKTI = {
+  lulus: ['✓', 'ok-t', 'Lulus'],
+  tiruan: ['◆', 'warn-t', 'Tiruan'],
+  'tidak-dibuat': ['⊘', 'dim', 'Tidak dibuat'],
+  gagal: ['✗', 'bad-t', 'Gagal'],
+  'tanpa-bukti': ['—', 'dim', 'Tidak ada bukti'],
+  belum: ['○', 'dim', 'Belum dibuktikan'],
+}
+const STATUS_LANGKAH = {
+  lulus: ['✓', 'ok-t'],
+  tiruan: ['◆', 'warn-t'],
+  gagal: ['✗', 'bad-t'],
+  belum: ['○', 'dim'],
+}
+
+/** Baris tabel kriteria → bukti. Tanpa `d.bukti` dari server, turunkan dari `verifikasi` saja. */
+export function barisBukti(d) {
+  if (d.bukti) return d.bukti
+  return (d.kerja.verifikasi ?? []).map((v, i) => ({
+    no: i + 1,
+    kriteria: v.kriteria,
+    status:
+      v.hasil === 'gagal'
+        ? 'gagal'
+        : v.hasil === 'lulus' && v.bukti
+          ? 'lulus'
+          : v.bukti
+            ? 'belum'
+            : 'tanpa-bukti',
+    hasil: v.hasil,
+    bukti: v.bukti ?? '',
+    skenario: [],
+  }))
+}
+
+/** Tabel KRITERIA → BUKTI: status gabungan, bukti verifikasi, dan langkah skenario yang membuktikan. */
+export function tabelBukti(d) {
+  const k = d.kerja
+  const baris = barisBukti(d)
+  if (!baris.length)
+    return `<p class="dim">Belum ada kriteria. AI mencatatnya lewat <code>bun run kerja cek ${esc(k.key)} belum</code>.</p>`
+  const isi = baris
+    .map((r) => {
+      const [t, kelas, label] = STATUS_BUKTI[r.status] ?? STATUS_BUKTI.belum
+      const { teks, berkas } = pisahBukti(r.bukti)
+      const mini = berkas
+        .map(
+          (f) =>
+            `<a class="kj-mini" href="/kerja/${esc(k.key)}/${esc(f)}" target="_blank" rel="noopener" title="${esc(f)}"><img src="/kerja/${esc(k.key)}/${esc(f)}" alt="" loading="lazy"></a>`,
+        )
+        .join('')
+      const sken = r.skenario
+        .map((s) => {
+          const [st, kl] = STATUS_LANGKAH[s.status] ?? STATUS_LANGKAH.belum
+          return `<a class="kj-bk-sken" href="#/${esc(s.slug)}" title="${esc(s.judul)}"><span class="${kl}">${st}</span> <span class="mono">${esc(s.slug)}</span> langkah ${s.n}${s.status === 'tiruan' ? ' <span class="warn-t">tiruan DB</span>' : ''}</a>`
+        })
+        .join('')
+      return `<tr class="kj-bk-${r.status}"><td class="dim">${r.no}</td><td>${esc(r.kriteria)}</td><td><span class="kj-bk-st ${kelas}">${t} ${label}</span></td><td>${teks ? `<div class="kj-bk-teks">${esc(teks)}</div>` : ''}${sken ? `<div class="kj-bk-skens">${sken}</div>` : ''}${mini ? `<div class="kj-mini-baris">${mini}</div>` : ''}${!teks && !sken && !mini ? '<span class="dim">—</span>' : ''}</td></tr>`
+    })
+    .join('')
+  return `<div class="kj-md-tabel kj-bk"><table><thead><tr><th>#</th><th>Kriteria</th><th>Status</th><th>Bukti</th></tr></thead><tbody>${isi}</tbody></table></div>
+    <p class="dim kj-t-catatan"><span class="ok-t">✓</span> lulus · <span class="warn-t">◆</span> tiruan (langkah skenario memakai pengecualian DB) · ⊘ tidak dibuat · <span class="bad-t">✗</span> gagal · — tidak ada bukti</p>`
+}
+
+/** Tahap 4: tabel kriteria → bukti, menunggu kamu, risiko terbuka. */
+function isiTahap4(d) {
+  const k = d.kerja
+  const risiko = aktifButir(k.temuan ?? []).filter((t) => t.jenis === 'risiko')
+  const baris = barisBukti(d)
+  const lulus = baris.filter((r) => r.status === 'lulus').length
+  return `${kartuT('Kriteria → bukti', tabelBukti(d), { meta: `${lulus}/${baris.length} lulus` })}${kartuMenunggu(d)}${
+    risiko.length
+      ? kartuT(
+          'Risiko terbuka',
+          `<ul class="kj-t-daftar">${risiko.map((t) => barisT('!', 'warn-t', mdBaris(t.teks))).join('')}</ul>`,
+          { meta: `${risiko.length}` },
+        )
+      : ''
+  }`
+}
+
+const SIM_GERBANG = { lulus: ['✓', 'ok-t'], peringatan: ['!', 'warn-t'], gagal: ['✗', 'bad-t'] }
+/** Tahap 5: gerbang CI (fokus + ci) dan dokumentasi (potret sesudah, skenario tertaut, serah). */
+function isiTahap5(d) {
+  const k = d.kerja
+  const g = (nama, x) => {
+    if (!x)
+      return `<li><span class="dim">○</span><span>Gerbang ${nama}: belum dijalankan</span></li>`
+    const [t, kl] = SIM_GERBANG[x.hasil] ?? ['?', 'dim']
+    const langkah = (x.langkah ?? [])
+      .map((l) => {
+        const [lt, lk] = SIM_GERBANG[l.hasil] ?? ['•', 'dim']
+        return `<li class="kj-g-l"><span class="${lk}">${lt}</span><span>${esc(l.judul)}${l.ringkas ? `<span class="dim"> — ${esc(l.ringkas)}</span>` : ''}</span></li>`
+      })
+      .join('')
+    return `<li><span class="${kl}">${t}</span><span>Gerbang ${nama}: <b>${esc(x.hasil)}</b> <span class="dim">· ${esc(jamPendek(x.at))}${x.detik ? ` · ${Math.round(x.detik / 60)} mnt` : ''}</span></span></li>${langkah}`
+  }
+  const sesudah = k.potret.sesudah
+  const dok = [
+    sesudah
+      ? barisT(
+          '✓',
+          'ok-t',
+          `Potret sesudah ${esc(jamPendek(sesudah.at))} · ${sesudah.layar.filter((x) => x.file).length} layar · ${sesudah.db.filter((x) => x.file).length} query`,
+        )
+      : barisT('○', 'dim', 'Potret sesudah belum diambil'),
+    (k.skenario ?? []).length
+      ? barisT(
+          '✓',
+          'ok-t',
+          `Skenario modul tertaut: ${k.skenario.map((x) => `<a class="mono" href="#/${esc(x)}">${esc(x)}</a>`).join(', ')}`,
+        )
+      : barisT('○', 'dim', 'Belum ada skenario tertaut'),
+    k.push
+      ? barisT(
+          '✓',
+          'ok-t',
+          `Di-push ${esc(tglPendek(k.push.at))} ke <span class="mono">${esc(k.push.branch)}</span>${k.mr ? ` · <a href="${esc(k.mr)}" target="_blank" rel="noopener">MR ↗</a>` : ''}`,
+        )
+      : barisT('○', 'dim', 'Belum di-push'),
+    k.modul ? barisT('•', 'dim', `Modul docs: <span class="mono">${esc(k.modul)}</span>`) : '',
+  ].join('')
+  return `${kartuT('Gerbang CI', `<ul class="kj-t-daftar">${g('fokus', k.gerbang?.fokus)}${g('CI', k.gerbang?.ci)}</ul>`)}${kartuT('Dokumentasi', `<ul class="kj-t-daftar">${dok}</ul>`)}${kartuMenunggu(d, { tampilkanAsumsi: false })}`
+}
+
+/** Tahap 6: ringkasan hasil + biaya per tahap. */
+function isiTahap6(d, biaya) {
+  const k = d.kerja
+  const h = k.hasil
+  const hasil = h
+    ? `<p class="kj-hasil-selesai"><span class="db-eyebrow">${h.sementara ? 'Sejauh ini' : 'Penyelesaian'}</span> ${mdBaris(h.penyelesaian)}</p>${statusHasil(d)}`
+    : `<p class="dim">Ringkasan hasil belum ditulis AI.</p>${statusHasil(d)}`
+  const belum = h?.belumDicakup?.length
+    ? kartuT(
+        'Yang ditinggalkan',
+        `<ul class="kj-t-daftar">${h.belumDicakup.map((x) => barisT('○', 'dim', mdBaris(x))).join('')}</ul>`,
+      )
+    : ''
+  return `${kartuT('Ringkasan hasil', hasil, { kelas: h && !h.sementara ? 'kj-t-selesai' : '' })}${belum}${kartuBiayaTahap(biaya)}`
+}
+
+/** Tabel biaya per tahap: token, porsi, ≈ USD. `b` = GET /api/kerja/<KEY>/biaya. */
+export function kartuBiayaTahap(b) {
+  if (!b) return kartuT('Biaya per tahap', '<p class="dim">Memuat biaya…</p>')
+  if (!b.ada)
+    return kartuT(
+      'Biaya per tahap',
+      '<p class="dim">Belum ada transkrip sesi Claude untuk tiket ini.</p>',
+    )
+  const maks = Math.max(1, ...b.bagian.map((x) => x.usd))
+  const baris = b.bagian
+    .map(
+      (x) =>
+        `<tr><td>${esc(x.label)}</td><td class="kanan mono">${ribuJt(x.token)}</td><td class="kj-bar-sel"><span class="kj-bar-trek"><span class="kj-bar-isi" style="width:${Math.round((x.usd / maks) * 100)}%"></span></span></td><td class="kanan mono">${usdTeks(x.usd)}</td></tr>`,
+    )
+    .join('')
+  return kartuT(
+    'Biaya per tahap',
+    `<div class="kj-md-tabel"><table><thead><tr><th>${b.potong === 'tahap' ? 'Tahap' : 'Hari'}</th><th class="kanan">Token</th><th></th><th class="kanan">≈ USD</th></tr></thead><tbody>${baris}<tr class="kj-total"><td>Total</td><td class="kanan mono">${ribuJt(b.total.token)}</td><td></td><td class="kanan mono">${usdTeks(b.total.usd)}</td></tr></tbody></table></div>
+    <p class="dim kj-t-catatan">${b.catatan ? `${esc(b.catatan)}. ` : ''}Perkiraan dari token transkrip (sesi utama + subagent), harga setara API; bukan tagihan.${b.tidakDikenal?.length ? ` Model tanpa harga: ${esc(b.tidakDikenal.join(', '))}.` : ''}</p>`,
+  )
+}
+
+/** Isi panel kiri untuk satu tahap. */
+export function isiTahap(d, tahap, { kode = null, biaya = null } = {}) {
+  switch (tahap) {
+    case 'diambil':
+      return isiTahap1(d, kode)
+    case 'dipelajari':
+      return isiTahap2(d, kode)
+    case 'dikerjakan':
+      return isiTahap3(d, kode)
+    case 'diverifikasi':
+      return isiTahap4(d)
+    case 'didokumentasikan':
+      return isiTahap5(d)
+    default:
+      return isiTahap6(d, biaya)
+  }
+}
+
+/** Bagian "Detail" (dilipat): kartu laporan lengkap + laporan bertab lama (Layar | Data | Kode | Catatan). */
+function bagianDetail(
   d,
-  kode = null,
-  buka = new Set(),
-  cekPlane = null,
-  sesi = null,
-  modeSesi = 'terminal',
-  serah = null,
-  kini = Date.now(),
+  tab,
+  { buka, kini, kode, pilih, mode, sibuk, sinkron, kodeGalat, terbuka },
 ) {
-  if (formatDua(d)) return ringkasanKerjaDua(d, kode, buka, cekPlane, sesi, modeSesi, serah, kini)
-  return `<section class="kj-ringkas" aria-label="Ringkasan">${bilahTahap(d, kode, cekPlane)}${kartuSesi(d, sesi, modeSesi)}${d.butuh?.titik === 'B' ? paketReview(d, kode) : ''}${kartuSerah(serah)}${kartuKeputusan(d.kerja)}
-    <div class="kj-ringkas-kolom"><div class="kj-ringkas-kiri">${kartuTugas(d, buka)}${kartuDilakukan(d, kode, buka)}</div>
-    <div class="kj-ringkas-kanan">${kartuBukti(d, kode, buka)}${riwayatTerbaru(d.kerja)}</div></div></section>`
+  const k = d.kerja
+  const f2 = formatDua(d)
+  const kartu = f2
+    ? `${kartuMasalah(d, buka)}<div class="kj-baris2">${kartuTemuan(d, { buka, kini })}${kartuKeputusanLaporan(d, { kini })}</div><div class="kj-baris2">${kartuYangDilakukan(d, { kini })}${kartuHasil(d, { buka })}</div>${riwayatLipat(k, buka)}`
+    : `<div class="kj-ringkas-kolom"><div class="kj-ringkas-kiri">${kartuTugas(d, buka)}${kartuDilakukan(d, kode, buka)}</div><div class="kj-ringkas-kanan">${kartuBukti(d, kode, buka)}${riwayatTerbaru(k)}</div></div>`
+  const isi =
+    tab === 'data'
+      ? tabData(d, { pilih, sibuk })
+      : tab === 'kode'
+        ? tabKode(d, kode, { pilih, galat: kodeGalat })
+        : tab === 'catatan'
+          ? tabCatatan(d)
+          : tabLayar(d, { pilih, mode, sibuk, sinkron })
+  const n = {
+    laporan: f2
+      ? (k.dilakukan?.length ?? 0) + (k.temuan?.length ?? 0) + (k.keputusan?.length ?? 0)
+      : '',
+  }
+  return `<details class="kj-detail glass" id="kj-detail" data-kj-detail${terbuka ? ' open' : ''}><summary><b>Detail</b><span class="dim"> · riwayat, temuan, keputusan, kode, data, layar${n.laporan ? ` · ${n.laporan} butir` : ''}</span></summary>
+    <div class="kj-detail-isi"><section class="kj-ringkas" aria-label="Laporan kerja">${kartu}</section>
+    <section class="kj-laporan" id="kj-laporan"><div class="kj-sentinel" id="kj-sentinel" aria-hidden="true"></div>${kepalaLaporanKerja(d, tab, kode)}${isi}</section></div></details>`
+}
+
+/** Terminal sesi Claude Code (baca-saja): baris dari GET /api/kerja/<KEY>/terminal. */
+export function barisTerminalHtml(baris) {
+  return baris
+    .map((b) => {
+      let kelas = 'kj-tm-lanjut'
+      let isi = esc(b)
+      if (b.startsWith('> ')) kelas = 'kj-tm-user'
+      else if (b.startsWith('⏺ ')) {
+        // Pemanggilan alat: "⏺ Bash(perintah)", "⏺ Read(berkas)"; selain itu teks Claude.
+        const m = /^⏺ ([A-Z][A-Za-z_]*)(\(.*)$/.exec(b)
+        if (m) {
+          kelas = 'kj-tm-alat'
+          isi = `⏺ <b>${esc(m[1])}</b>${esc(m[2])}`
+        } else kelas = 'kj-tm-teks'
+      } else if (/^\s*⎿/.test(b)) kelas = 'kj-tm-hasil'
+      return `<div class="${kelas}">${isi || '&nbsp;'}</div>`
+    })
+    .join('')
+}
+
+/** Panel terminal: kepala (titik status + judul) + badan yang diisi `barisTerminalHtml`. */
+export function panelTerminal(d, term) {
+  const k = d.kerja
+  const hidup = term?.hidup ?? k.sesi?.status === 'bekerja'
+  const kosong = !k.sesi?.id
+    ? 'Belum ada sesi Claude Code untuk tiket ini.'
+    : term && !term.ada
+      ? 'Transkrip sesi tidak ditemukan di mesin ini.'
+      : !term
+        ? 'Memuat transkrip…'
+        : !term.baris.length
+          ? 'Transkrip masih kosong.'
+          : ''
+  return `<aside class="kj-terminal" aria-label="Terminal sesi Claude Code"><div class="kj-tm-hd"><i class="kj-titik ${hidup ? 'hidup' : ''}" aria-hidden="true"></i><span>Claude Code · sesi ${esc(k.key)} · baca-saja</span><span class="dim kj-tm-ket">${hidup ? 'menyegarkan tiap 3 dtk' : esc(k.sesi?.status ?? '')}</span></div>
+    <div class="kj-tm-badan mono" id="kj-tm-badan" tabindex="0" role="log" aria-live="off">${kosong ? `<div class="kj-tm-kosong dim">${esc(kosong)}</div>` : barisTerminalHtml(term.baris)}</div></aside>`
 }
 
 /**
- * Laporan Kerja lengkap: { bar, view }. Ringkasan di atas, lalu laporan bertab (layar | data |
- * kode | catatan) di bawahnya. `pilih` = nomor di rel; `mode` = tampilan layar; `buka` = bagian
- * ringkasan yang dibuka (tiket, catatan, kriteria).
+ * Halaman Kerja lengkap: { bar, view }. `tab` (layar|data|kode|catatan) hanya bagi tautan lama dan
+ * membuka Detail; tanpa tab yang sah, Detail tertutup. `lihat` = tahap di panel kiri (bawaan: tahap kini).
  * @param {any} d hasil /api/kerja/<KEY>
- * `kunci` = kunci dari rute (bar saat memuat/gagal); `cekPlane` = 'memeriksa' | 'gagal' | null;
- * `kabar` = HTML pil kabar sesudah aksi (mis. komentar terkirim).
- * @param {{ tab?: string, pilih?: number, mode?: string, galat?: string | null, sibuk?: string | null, kode?: any, kodeGalat?: string | null, kembali?: string, buka?: Set<string>, sinkron?: boolean, kunci?: string, cekPlane?: string | null, kabar?: string | null, sesi?: any, modeSesi?: string, serah?: any, kini?: number }} [o]
+ * @param {{ tab?: string, lihat?: string, pilih?: number, mode?: string, galat?: string | null, sibuk?: string | null, kode?: any, kodeGalat?: string | null, kembali?: string, buka?: Set<string>, sinkron?: boolean, kunci?: string, cekPlane?: string | null, kabar?: string | null, biaya?: any, terminal?: any, detailBuka?: boolean, kini?: number }} [o]
  */
 export function laporanKerja(d, o = {}) {
-  const tab =
-    d && tabKerja(d).some(([id]) => id === o.tab)
-      ? o.tab
-      : !d && TAB_KERJA.some(([id]) => id === o.tab)
-        ? o.tab
-        : 'layar'
   if (!d)
     return o.galat
       ? kerjaGagal(o.kunci, o.galat, o.kembali ?? '‹')
       : kerjaMemuat(o.kunci, o.kembali ?? '‹')
+  const tabSah = tabKerja(d).some(([id]) => id === o.tab)
+  const tab = tabSah ? o.tab : 'layar'
+  const lihat = TAHAP.some(([id]) => id === o.lihat) ? o.lihat : d.kerja.tahap
   const pilih = Math.max(1, Number(o.pilih) || 1)
   const sibuk = o.sibuk
     ? `<div class="kj-sibuk glass" role="status"><span class="putar" aria-hidden="true"></span>${esc(o.sibuk)}…</div>`
@@ -1429,21 +1639,20 @@ export function laporanKerja(d, o = {}) {
   const galat = o.galat
     ? `<div class="errbox kj-galat-atas" role="alert"><div class="mono">${esc(o.galat)}</div></div>`
     : ''
-  const isi =
-    tab === 'data'
-      ? tabData(d, { pilih, sibuk: o.sibuk })
-      : tab === 'kode'
-        ? tabKode(d, o.kode, { pilih, galat: o.kodeGalat })
-        : tab === 'catatan'
-          ? tabCatatan(d)
-          : tabLayar(d, {
-              pilih,
-              mode: o.mode ?? 'sesudah',
-              sibuk: o.sibuk,
-              sinkron: o.sinkron ?? true,
-            })
+  const detail = bagianDetail(d, tab, {
+    buka: o.buka ?? new Set(),
+    kini: o.kini ?? Date.now(),
+    kode: o.kode ?? null,
+    pilih,
+    mode: o.mode ?? 'sesudah',
+    sibuk: o.sibuk,
+    sinkron: o.sinkron ?? true,
+    kodeGalat: o.kodeGalat,
+    terbuka: tabSah || !!o.detailBuka,
+  })
   return {
-    bar: barKerja(d, { kembali: o.kembali, cekPlane: o.cekPlane }),
-    view: `<div class="kj-halaman">${galat}${sibuk}${ringkasanKerja(d, o.kode, o.buka ?? new Set(), o.cekPlane, o.sesi ?? null, o.modeSesi ?? 'terminal', o.serah ?? null, o.kini ?? Date.now())}<section class="kj-laporan" id="kj-laporan"><div class="kj-sentinel" id="kj-sentinel" aria-hidden="true"></div>${kepalaLaporanKerja(d, tab, o.kode)}${isi}</section></div>`,
+    bar: barKerja(d, { kembali: o.kembali, cekPlane: o.cekPlane, biaya: o.biaya ?? null }),
+    view: `<div class="kj-halaman kj-v3">${galat}${sibuk}${kepalaKerja(d, lihat)}
+      <div class="kj-badan"><section class="kj-kiri" aria-label="Isi tahap ${esc(LABEL_TAHAP[lihat] ?? lihat)}">${kartuRingkasanTiket(d)}${isiTahap(d, lihat, { kode: o.kode ?? null, biaya: o.biaya ?? null })}${detail}</section>${panelTerminal(d, o.terminal ?? null)}</div></div>`,
   }
 }
