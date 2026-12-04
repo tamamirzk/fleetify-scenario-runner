@@ -3,6 +3,7 @@
 // (FLEETIFY_WEB_URL), persona tenant TENANT_SLUG lewat impersonasi admin platform.
 //   bun run panel              → http://localhost:4800 (jendela skenario headed)
 //   HEADLESS=1 bun run panel   → tanpa jendela browser (tampilan langsung tetap jalan)
+
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
@@ -14,6 +15,7 @@ import { bagianPerhatian, jawabPertanyaan, renderCatatan } from './core/catatan.
 import { config, ROOT } from './core/config.ts'
 import { bacaTemuan, susunDasbor, type TugasRingkas } from './core/dasbor.ts'
 import { bacaGabungan, integrasiAktif } from './core/gabung.ts'
+import { hasilSkenario } from './core/hasil.ts'
 import { jumpSources, lastResult, listRuns, readRun } from './core/history.ts'
 import {
   adaKerja,
@@ -422,6 +424,8 @@ function kartu(b: BerkasSkenario, semua: BerkasSkenario[] = bacaSemua()) {
     status_tertulis: s?.status ?? null,
     status: statusSkenario(s?.status, last),
     last,
+    // Putusan hasil run terakhir (lulus/gagal/basi/belum), terpisah dari status penulisan.
+    hasil: hasilSkenario(b.slug, s),
   }
 }
 
