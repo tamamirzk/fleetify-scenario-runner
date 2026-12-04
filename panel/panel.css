@@ -10751,9 +10751,27 @@ details.kj-tiket > summary h2 {
 .jl-rincian .tn-rincian {
   flex: 1;
   max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .jl-rincian .tn-r-isi {
   overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+/* Desktop: kartu Rincian selalu setinggi kolom pemutar (tidak ikut panjang-pendek isi tab);
+   isinya bergulir di dalam kartu. Ponsel (≤720px) tetap menumpuk biasa. */
+@media (min-width: 721px) {
+  .jl .tn-atas {
+    align-items: stretch;
+  }
+  .jl-rincian {
+    contain: size;
+  }
+  .jl-rincian .tn-rincian {
+    max-height: none;
+  }
 }
 .jl-pin {
   display: flex;
