@@ -357,9 +357,11 @@ export function kerangkaLangsung() {
         </div>
         <div id="jl-bab"></div>
         <div id="jl-ctl"></div>
+        <div class="jl-info" id="jl-info"></div>
       </div>
       <div class="jl-rincian" id="jl-rincian"></div>
     </div>
+    <div id="jl-peta"></div>
     <div class="jl-note" id="rn-note">
       <label for="temuan">Catat temuan · T</label>
       <input id="temuan" class="field" type="text" autocomplete="off" placeholder="Apa yang terlihat dan apa yang seharusnya…  (screenshot ikut tersimpan)">
@@ -368,7 +370,5 @@ export function kerangkaLangsung() {
         .join('')}</select>
       <span class="info" id="temuan-info"></span>
     </div>
-    <div class="jl-info" id="jl-info"></div>
-    <div id="jl-peta"></div>
   </div>`
 }

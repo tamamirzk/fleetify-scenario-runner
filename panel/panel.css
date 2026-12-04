@@ -10884,3 +10884,18 @@ details.kj-tiket > summary h2 {
 details.tn-tx > summary {
   cursor: pointer;
 }
+/* Info langkah langsung: ringkas di bawah pemutar, tidak menghalangi peta jalur tiket. */
+.jl-pemutar .jl-info {
+  margin-top: 10px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.jl-pemutar .jl-info > * {
+  margin: 0;
+  max-width: none;
+}
+.jl-pemutar .jl-info h1,
+.jl-pemutar .jl-info h2 {
+  font-size: 15px;
+}
