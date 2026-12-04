@@ -82,6 +82,18 @@ export function susunMatriks(files, jalan = {}, info = {}) {
   return { baris, cakupan: { berbukti, total } }
 }
 
+/** Tanda status satu kriteria dari bukti-buktinya: × gagal, ◆ tiruan, ○ belum, ✓ semua lulus, — tanpa bukti. */
+export function tandaKriteria(bukti) {
+  if (!bukti?.length) return { tanda: '—', kelas: 'tanpa', label: 'tidak ada bukti' }
+  const st = bukti.map((b) => b.status)
+  if (st.includes('gagal')) return { tanda: '×', kelas: 'gagal', label: 'ada bukti gagal' }
+  if (st.includes('tiruan'))
+    return { tanda: '◆', kelas: 'tiruan', label: 'dibuktikan dengan tiruan' }
+  if (st.some((x) => x !== 'lulus'))
+    return { tanda: '○', kelas: 'belum', label: 'bukti belum dijalankan' }
+  return { tanda: '✓', kelas: 'lulus', label: 'terbukti lulus' }
+}
+
 const simpul = (slug, l) =>
   `<button type="button" class="am-simpul st-${l.status}" data-simpul="${esc(slug)}" data-n="${l.n}" aria-label="${esc(slug)} langkah ${l.n}: ${esc(LABEL_CHAPTER[l.status])}" title="${l.n}. ${esc(l.judul)}">${l.tiruan && l.status !== 'belum' && l.status !== 'gagal' ? '◆' : l.n}</button>`
 
@@ -95,7 +107,7 @@ function barisPohon(f, jalan, { offset = 0, belok = false } = {}) {
   return `<div class="am-baris${belok ? ' cabang' : ''}">
     ${belok ? `<span class="am-jarak" style="width:${offset * LEBAR_LANGKAH}px" aria-hidden="true"></span><span class="am-siku" aria-hidden="true">↳</span>` : ''}
     <span class="am-rantai">${simpuls}</span>
-    <span class="am-label"><a class="mono" href="#/tonton/${esc(f.slug)}">${esc(f.slug)}</a><span class="dim">${esc(f.title ?? '')}</span><span class="am-st ${h}">${h === 'belum' ? 'belum dijalankan' : h}</span></span></div>`
+    <span class="am-label"><a class="mono" href="#/tonton/${esc(f.slug)}" title="${esc(f.slug)}">${esc(f.slug)}</a><span class="dim" title="${esc(f.title ?? '')}">${esc(f.title ?? '')}</span><span class="am-st ${h}">${h === 'belum' ? 'belum dijalankan' : h}</span></span></div>`
 }
 
 /** Pohon alur modul. */
@@ -127,19 +139,19 @@ export function matriksTiket(m) {
       ${
         b.kriteria.length
           ? `<ul class="am-kr">${b.kriteria
-              .map(
-                (k) =>
-                  `<li><span class="mono dim">#${k.no}</span><span class="am-kr-teks">${esc(k.teks ?? '(tidak tercatat di kerja.json)')}</span><span class="am-kr-bukti">${
-                    k.bukti.length
-                      ? k.bukti
-                          .map(
-                            (x) =>
-                              `<a class="am-bk st-${x.status} mono" href="#/tonton/${esc(x.slug)}" title="${esc(x.slug)} langkah ${x.n}">${esc(x.slug.length > 18 ? `${x.slug.slice(0, 17)}…` : x.slug)}·${x.n}</a>`,
-                          )
-                          .join('')
-                      : '<span class="warn-t">tidak ada bukti</span>'
-                  }</span></li>`,
-              )
+              .map((k) => {
+                const t = tandaKriteria(k.bukti)
+                return `<li><span class="am-tanda ${t.kelas}" title="${esc(t.label)}" role="img" aria-label="${esc(t.label)}">${t.tanda}</span><span class="mono dim">#${k.no}</span><span class="am-kr-teks">${esc(k.teks ?? '(tidak tercatat di kerja.json)')}</span><span class="am-kr-bukti">${
+                  k.bukti.length
+                    ? k.bukti
+                        .map(
+                          (x) =>
+                            `<a class="am-bk st-${x.status} mono" href="#/tonton/${esc(x.slug)}" title="${esc(x.slug)} langkah ${x.n}">${esc(x.slug.length > 18 ? `${x.slug.slice(0, 17)}…` : x.slug)}·${x.n}</a>`,
+                        )
+                        .join('')
+                    : '<span class="warn-t">tidak ada bukti</span>'
+                }</span></li>`
+              })
               .join('')}</ul>`
           : '<p class="dim">Tidak ada kriteria tercatat.</p>'
       }</div>`,

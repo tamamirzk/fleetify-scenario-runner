@@ -9,6 +9,7 @@ import {
   type Harga,
   lokasiTranskrip,
   pakaiToken,
+  rincianSprint,
   semuaBerkas,
 } from './transkrip.ts'
 
@@ -51,5 +52,25 @@ export function terminalTiket(k: Kerja, batas = 80): TerminalTiket | null {
     usd: biaya(pakai, harga).usd,
   }
   cache.set(k.key, { sidik, nilai })
+  return nilai
+}
+
+/** Tanggal lokal "YYYY-MM-DD". */
+export const tanggalLokal = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+let hariIni: { tanggal: string; at: number; nilai: { token: number; usd: number } } | null = null
+
+/** Token + biaya semua tiket pada hari ini (rentang transkrip); di-cache 60 dtk karena membaca banyak berkas. */
+export function pemakaianHariIni(
+  kerja: Kerja[],
+  sekarang = Date.now(),
+): { token: number; usd: number } {
+  const tanggal = tanggalLokal(new Date(sekarang))
+  if (hariIni && hariIni.tanggal === tanggal && sekarang - hariIni.at < 60_000) return hariIni.nilai
+  harga ??= bacaHarga()
+  const r = rincianSprint(tanggal, tanggal, kerja)
+  const nilai = { token: totalToken(r.total), usd: biaya(r.total, harga).usd }
+  hariIni = { tanggal, at: sekarang, nilai }
   return nilai
 }

@@ -2,6 +2,9 @@
 // monitor perangkat (grafik SVG 60 titik), tiga kolom slot paralel dengan terminal Claude Code, dan
 // strip integrasi + antrean. Fungsi murni penghasil HTML; data dari GET /api/workspace dan /api/monitor.
 import { esc } from './komponen.js'
+import { barisTerminalHtml, kelasBaris } from './terminal.js'
+
+export { kelasBaris }
 
 const GRAFIK_W = 240
 const GRAFIK_H = 64
@@ -179,6 +182,8 @@ export function pitaKesehatan(w) {
     ...mati.map((l) => `${l.nama}: ${l.saran}`),
     ...(diskMasalah ? ['disk: bersihkan runs/ lama, prune Docker/Colima'] : []),
   ]
+  if (!mati.length)
+    return `<section class="ws-pita warn" role="status" aria-label="Lingkungan"><b class="warn-t">! Layanan hidup, disk menipis</b>${disBut}<span class="dim ws-pita-saran">Saran: ${esc(saran.join(' · '))}</span></section>`
   return `<section class="ws-pita bad" role="alert" aria-label="Lingkungan"><b class="bad-t">⚠ Lingkungan tidak siap</b>${butir}${disBut}<span class="dim ws-pita-saran">Minta di chat: ${esc(saran.join(' · '))}</span></section>`
 }
 
@@ -201,20 +206,17 @@ export const rupiahToken = (n) =>
       ? `${Math.round(n / 1e3)} rb`
       : String(n)
 
-/** Kelas gaya satu baris terminal menurut awalannya (gaya Claude Code). */
-export function kelasBaris(t) {
-  if (t.startsWith('> ')) return 'tm-pengguna'
-  if (/^⏺ [A-Z][A-Za-z]*\(/.test(t)) return 'tm-alat'
-  if (t.startsWith('⏺')) return 'tm-balas'
-  if (t.startsWith('  ⎿')) return 'tm-hasil'
-  return 'tm-lain'
-}
-
 function batangTahap(ke, status) {
   return `<div class="ws-tahap" role="img" aria-label="Tahap ${ke} dari 6: ${esc(NAMA_TAHAP[ke - 1] ?? '')}">${NAMA_TAHAP.map(
     (n, i) =>
       `<i title="${esc(n)}" class="${i + 1 < ke ? 'sudah' : i + 1 === ke ? `kini ${status}` : ''}"></i>`,
   ).join('')}</div>`
+}
+
+/** Chip kepala: pemakaian token + biaya setara API seluruh sesi hari ini (rentang transkrip). */
+export function chipHariIni(h) {
+  if (!h) return ''
+  return `<span class="chip ws-hari" title="Token seluruh sesi tiket hari ini (masuk + cache + keluar) dan biaya setara API">Hari ini · ${esc(rupiahToken(h.token))} token · ≈ $${h.usd.toFixed(2)}</span>`
 }
 
 /** Satu kolom slot: kepala (tiket, tahap, status, pertanyaan, token) + terminal yang mengisi sisa tinggi. */
@@ -241,7 +243,7 @@ export function kolomSlot(c, aktif = true) {
     ? `<span class="chip ws-biaya" title="Token sesi tiket (masuk + cache + keluar) dan biaya setara API">${esc(rupiahToken(term.token))} token · $${term.usd.toFixed(2)}</span>`
     : ''
   const baris = term?.baris?.length
-    ? term.baris.map((b) => `<div class="${kelasBaris(b)}">${esc(b)}</div>`).join('')
+    ? barisTerminalHtml(term.baris)
     : `<div class="tm-lain dim">${t ? 'Belum ada transkrip sesi untuk tiket ini.' : 'Tidak ada sesi tiket di slot ini.'}</div>`
   return `<article class="db-panel ws-kolom ${c.status}${c.janggal ? ' janggal' : ''}${aktif ? ' ws-aktif' : ''}" aria-label="${esc(judul)}">
     <div class="ws-kolom-kepala">
@@ -267,7 +269,7 @@ export function stripIntegrasi(g) {
   const peringatan = []
   if (g.diarsipkan?.length)
     peringatan.push(
-      `Berisi ${g.diarsipkan.length} tiket yang sudah diarsipkan (${g.diarsipkan.join(', ')}): perlu dibangun ulang`,
+      `Berisi tiket yang diarsipkan (${g.diarsipkan.join(', ')}) — perlu dibangun ulang`,
     )
   for (const t of lain.filter((x) => x.status === 'konflik')) peringatan.push(`Konflik di ${t.key}`)
   const status = [
@@ -280,17 +282,38 @@ export function stripIntegrasi(g) {
     <div class="ws-gb-kepala"><span class="mono">${esc(g.branch)}</span> <span class="dim">dari development ${esc(g.base)}</span></div>
     <div>${esc(status.join(' · '))}</div>
     <div class="dim">${esc(g.langkah)}</div>
-    ${peringatan.map((p) => `<div class="warn-t">⚠ ${esc(p)}</div>`).join('')}
+    ${peringatan.map((p) => `<div class="warn-t ws-peringatan">⚠ ${esc(p)}</div>`).join('')}
     ${lain.length ? `<div class="dim">Menunggu/dikeluarkan: ${lain.map((t) => `<a class="mono" href="#/kerja/${esc(t.key)}">${esc(t.key)}</a> ${esc(t.status)}`).join(', ')}</div>` : ''}
     <details class="ws-rinci"><summary class="dim ws-rinci-ringkas">Tiket tergabung (${tergabung.length})</summary><div class="ws-gb-lipat">${tergabung.map((t) => `<a class="mono" href="#/kerja/${esc(t.key)}">${esc(t.key)}</a>`).join(' ')}</div></details></section>`
 }
 
-/** Antrean global yang sudah dibersihkan dari tiket tergabung/diarsipkan/selesai. */
-export function stripAntrean(antre, dibuang = 0) {
-  const isi = antre.length
-    ? `<ol class="ws-antre">${antre.map((a) => `<li><a class="mono" href="#/kerja/${esc(a.key)}">${esc(a.key)}</a><span class="ws-antre-judul">${esc(a.judul)}</span></li>`).join('')}</ol>`
+/**
+ * Butir antrean gabungan: antrean per slot (tujuan "Slot n") lebih dulu, lalu antrean global
+ * (tujuan belum ditentukan, `null`).
+ * @param {any[]} antre @param {any[]} [slot] w.slot; tiap item punya `antrean` [{ key, judul, ditunda }]
+ */
+export function butirAntrean(antre, slot = []) {
+  const perSlot = slot.flatMap((s) =>
+    (s.antrean ?? []).map((a) => ({
+      key: a.key,
+      judul: a.judul,
+      tujuan: `Slot ${s.n}`,
+      ditunda: !!a.ditunda,
+    })),
+  )
+  return [
+    ...perSlot,
+    ...antre.map((a) => ({ key: a.key, judul: a.judul, tujuan: null, ditunda: false })),
+  ]
+}
+
+/** Antrean dengan kolom tujuan slot; antrean global (tanpa slot) = "belum ditentukan". */
+export function stripAntrean(antre, dibuang = 0, slot = []) {
+  const butir = butirAntrean(antre, slot)
+  const isi = butir.length
+    ? `<ol class="ws-antre">${butir.map((a) => `<li><a class="mono" href="#/kerja/${esc(a.key)}">${esc(a.key)}</a><span class="ws-antre-judul">${esc(a.judul)}${a.ditunda ? ' <span class="dim">(ditunda)</span>' : ''}</span><span class="ws-antre-tujuan ${a.tujuan ? 'mono' : 'dim'}" title="Tujuan">${a.tujuan ? `→ ${esc(a.tujuan)}` : 'belum ditentukan'}</span></li>`).join('')}</ol>`
     : '<p class="dim">Antrean kosong.</p>'
-  return `<section class="db-panel ws-antrean" aria-label="Antrean"><h2 class="db-lajur-h">Antrean <span class="dim">${antre.length}</span></h2>${isi}${dibuang ? `<p class="dim ws-catatan">${dibuang} tiket basi disembunyikan (sudah tergabung/diarsipkan/selesai)</p>` : ''}</section>`
+  return `<section class="db-panel ws-antrean" aria-label="Antrean"><h2 class="db-lajur-h">Antrean <span class="dim">${butir.length}</span></h2>${isi}${dibuang ? `<p class="dim ws-catatan">${dibuang} tiket basi disembunyikan (sudah tergabung/diarsipkan/selesai)</p>` : ''}</section>`
 }
 
 /** Label pendek tab slot (ponsel): "Slot 1", "Slot 2", "Chat". */
@@ -323,7 +346,7 @@ export function tabSlot(kolom, aktif) {
  * @param {{ galat?: string | null, monitor?: any, slotAktif?: number | null }} [opsi]
  */
 export function halamanWorkspace(w, { galat = null, monitor = null, slotAktif = null } = {}) {
-  const kepala = `<div class="titlerow db-kepala"><div class="titlebox"><div class="ctx">Scenario Runner · kerja paralel</div><h1>Workspace</h1></div><span class="dim ws-pantau">Hanya memantau · diperbarui otomatis</span></div>`
+  const kepala = `<div class="titlerow db-kepala"><div class="titlebox"><div class="ctx">Scenario Runner · kerja paralel</div><h1>Workspace</h1></div>${chipHariIni(w?.hariIni)}<span class="dim ws-pantau">Hanya memantau · diperbarui otomatis</span></div>`
   if (galat)
     return `${kepala}<div class="errbox" role="alert"><b>Workspace gagal dimuat</b><div class="mono">${esc(galat)}</div></div>`
   if (!w) return `${kepala}<div class="empty">Memuat workspace…</div>`
@@ -333,7 +356,7 @@ export function halamanWorkspace(w, { galat = null, monitor = null, slotAktif = 
     <section class="ws-monitor" id="ws-monitor" aria-label="Monitor perangkat">${monitorPerangkat(monitor)}</section>
     ${tabSlot(kolom, aktif)}
     <div class="ws-kolom-baris" id="ws-kolom">${kolom.map((c, i) => kolomSlot(c, i === aktif)).join('')}</div>
-    <div class="ws-bawah">${stripIntegrasi(w.integrasi)}${stripAntrean(w.antre ?? [], w.antreDibuang)}</div></div>`
+    <div class="ws-bawah">${stripIntegrasi(w.integrasi)}${stripAntrean(w.antre ?? [], w.antreDibuang, w.slot ?? [])}</div></div>`
 }
 
 /** Isi dialog pilihan slot saat Ambil / Tempatkan (R-7.1a). */

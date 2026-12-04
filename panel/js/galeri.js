@@ -77,7 +77,7 @@ const tglJam = (iso) =>
 export function metaKartu(f) {
   if (!f.valid) return `Skema tidak valid: ${esc(f.masalah?.[0]?.message ?? '')}`
   const h = f.hasil ?? {}
-  const tir = h.tiruan ? ` · ◆ ${h.tiruan} tiruan` : ''
+  const tir = h.tiruan ? ` · <span class="gl-tir">◆ ${h.tiruan} tiruan</span>` : ''
   const w = tglJam(h.waktu)
   if (h.status === 'belum') return `Belum pernah dijalankan${tir}`
   if (h.status === 'gagal')
@@ -100,11 +100,24 @@ export function bilahBab(langkah, jumlah = 0) {
   return `<span class="gl-bab" aria-hidden="true">${n.map((l) => `<span class="bab-${l.status}" title="${l.n ? `Langkah ${l.n}: ` : ''}${esc(LABEL_CHAPTER[l.status] ?? l.status)}"></span>`).join('')}</span>`
 }
 
-/** Thumbnail: screenshot langkah kunci; tanpa jalan → kerangka kosong. */
-export function thumbnail(jalan) {
+/** Chip tiket kartu: paling banyak `maks` kunci, sisanya "+N". */
+export function ringkasChip(kunci, maks = 3) {
+  const k = kunci ?? []
+  return { tampil: k.slice(0, maks), sisa: Math.max(0, k.length - maks), semua: k }
+}
+
+/** Alasan placeholder thumbnail: skenario tak valid, belum dijalankan, atau jalan tanpa screenshot. */
+export function alasanTanpaThumb(f, jalan) {
+  if (f && f.valid === false) return 'Skema tidak valid'
+  if (!jalan?.run_id) return 'Belum dijalankan'
+  return 'Tanpa tangkapan layar'
+}
+
+/** Thumbnail: screenshot langkah kunci; tanpa itu → placeholder ikon + alasan. */
+export function thumbnail(jalan, f) {
   if (jalan?.run_id && jalan.thumb)
     return `<img class="gl-img" loading="lazy" alt="" src="/runs/${esc(jalan.run_id)}/${esc(jalan.thumb)}">`
-  return '<span class="gl-kosong" aria-hidden="true"><i></i><i></i><i></i></span>'
+  return `<span class="gl-kosong"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9.5 5 2.5-5 2.5z"/></svg><span>${esc(alasanTanpaThumb(f, jalan))}</span></span>`
 }
 
 /** Kartu: thumbnail + badge hasil + bilah chapter; judul, meta, tiket. Klik → halaman tonton. */
@@ -113,16 +126,21 @@ export function kartuGaleri(f, jalan) {
   const j = jalan?.[f.slug]
   const tiket = (f.tiket ?? []).map((t) => t.key)
   const belok = f.alur?.jenis === 'belok' ? `↳ belok di langkah ${f.alur.langkah}` : ''
-  const lepas = [belok, ...(tiket.length ? [tiket.join(' · ')] : [])].filter(Boolean).join(' · ')
+  const chip = ringkasChip(tiket)
+  const chipHtml = chip.tampil.map((k) => `<span class="gl-chip-tiket">${esc(k)}</span>`).join('')
+  const sisaHtml = chip.sisa
+    ? `<span class="gl-chip-tiket sisa" title="${esc(chip.semua.slice(3).join(', '))}">+${chip.sisa}</span>`
+    : ''
+  const lepas = belok
   const aria = `${f.title ?? f.slug}, ${LABEL_HASIL[st]}`
   return `<a class="gl-kartu" href="#/tonton/${esc(f.slug)}" data-slug="${esc(f.slug)}" aria-label="${esc(aria)}">
-    <span class="gl-thumb st-${st}">${thumbnail(j)}
+    <span class="gl-thumb st-${st}">${thumbnail(j, f)}
       <span class="gl-badge ${st}">${IKON_HASIL[st]} ${LABEL_HASIL[st]}</span>
       <span class="gl-jml mono">${f.langkah ?? 0} langkah</span>
       ${bilahBab(j?.langkah, f.langkah ?? 0)}</span>
     <span class="gl-teks"><b class="gl-judul">${esc(f.title ?? f.slug)}</b>
       <span class="gl-meta">${metaKartu(f)}</span>
-      ${lepas ? `<span class="gl-tiket mono">${esc(lepas)}</span>` : ''}</span></a>`
+      ${lepas || chipHtml ? `<span class="gl-tiket mono">${lepas ? `<span>${esc(lepas)}</span>` : ''}${chipHtml}${sisaHtml}</span>` : ''}</span></a>`
 }
 
 /** Ringkasan satu baris di judul modul: "6 skenario · ✓ 2 · × 1 · ◌ 1 · ○ 2". */

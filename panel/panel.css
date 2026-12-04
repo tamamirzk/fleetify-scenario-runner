@@ -4833,8 +4833,27 @@ a.ticket:hover {
   gap: 12px;
   align-items: flex-start;
   overflow-x: auto;
-  padding-bottom: 8px;
+  max-width: 100%;
+  padding-bottom: 12px;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: 12px;
+}
+/* Ruang di ujung kanan: kolom terakhir tidak menempel tepi dan jelas masih bisa digulir. */
+.tg-papan::after {
+  content: '';
+  flex: 0 0 16px;
+}
+/* Bilah gulir mendatar selalu terlihat (macOS menyembunyikan yang bawaan). */
+.tg-papan::-webkit-scrollbar {
+  height: 10px;
+}
+.tg-papan::-webkit-scrollbar-track {
+  background: var(--sr-fill-1);
+  border-radius: 5px;
+}
+.tg-papan::-webkit-scrollbar-thumb {
+  background: var(--sr-line-strong);
+  border-radius: 5px;
 }
 .tg-kolom {
   flex: 0 0 300px;
@@ -7973,6 +7992,26 @@ details.kj-tiket > summary h2 {
 .ws-pita.ok {
   background: var(--sr-success-bg);
 }
+.ws-pita.warn {
+  background: var(--sr-warning-bg);
+  border-color: var(--sr-warning-text);
+}
+.ws-hari {
+  margin-left: auto;
+  margin-right: 12px;
+  white-space: nowrap;
+}
+.ws-antre-tujuan {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-size: var(--sr-text-xs);
+  white-space: nowrap;
+}
+.ws-peringatan {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--sr-warning-bg);
+}
 .ws-pita.bad {
   padding: 12px 16px;
   background: var(--sr-danger-bg);
@@ -8176,9 +8215,20 @@ details.kj-tiket > summary h2 {
 .tm-balas {
   color: var(--sr-text);
 }
+.tm-alat b {
+  font-weight: 700;
+}
 .tm-hasil,
-.tm-lain {
+.tm-lain,
+.tm-lanjut {
   color: var(--sr-text-2);
+}
+.tm-pikir {
+  color: #e8944a;
+}
+.tm-hasil.tm-peringatan,
+.tm-peringatan {
+  color: var(--sr-warning-text);
 }
 .ws-bawah {
   display: grid;
@@ -8986,15 +9036,14 @@ details.kj-tiket > summary h2 {
 :root {
   --sr-basi: #bf5af2;
   --sr-basi-bg: #5b3d8a;
-  /* Warna per tiket di peta jalur (urut; berulang bila tiket > 8). */
-  --sr-tiket-1: #8ab4ff;
-  --sr-tiket-2: #e8946a;
-  --sr-tiket-3: #6fd08c;
-  --sr-tiket-4: #c9a0ff;
-  --sr-tiket-5: #f0c75e;
-  --sr-tiket-6: #5ed0d0;
-  --sr-tiket-7: #f28fb5;
-  --sr-tiket-8: #b5c76a;
+  /* Warna per tiket di peta jalur (urut; berulang bila tiket > 6). Terang dan gelap selang-seling
+     supaya tiket bersebelahan tetap terbedakan walau hue-nya berdekatan. */
+  --sr-tiket-1: #9cc2ff;
+  --sr-tiket-2: #e0622f;
+  --sr-tiket-3: #8fe0a6;
+  --sr-tiket-4: #9467e0;
+  --sr-tiket-5: #f5d56a;
+  --sr-tiket-6: #1fa3ad;
 }
 .gl-bar {
   display: flex;
@@ -9113,14 +9162,15 @@ details.kj-tiket > summary h2 {
 }
 .gl-kosong {
   position: absolute;
-  inset: 12% 8%;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6%;
-}
-.gl-kosong i {
-  border-radius: 6px;
-  background: var(--sr-fill-2);
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--sr-text-2);
+  font-size: 12px;
+  background: repeating-linear-gradient(135deg, var(--sr-fill-1) 0 10px, var(--sr-fill-2) 10px 11px);
 }
 .gl-badge {
   position: absolute;
@@ -9165,11 +9215,12 @@ details.kj-tiket > summary h2 {
   bottom: 0;
   height: 5px;
   display: flex;
-  gap: 1px;
+  gap: 2px;
+  background: rgba(0, 0, 0, 0.35);
 }
 .gl-bab span {
   flex: 1;
-  background: #4a4f5c;
+  background: #5b6272;
 }
 .gl-bab .bab-lulus {
   background: var(--sr-success);
@@ -9195,8 +9246,25 @@ details.kj-tiket > summary h2 {
   font-size: 12px;
 }
 .gl-tiket {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
   color: var(--sr-info-text);
   font-size: 11px;
+}
+.gl-chip-tiket {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--sr-info-bg, var(--sr-fill-2));
+  color: var(--sr-info-text);
+}
+.gl-chip-tiket.sisa {
+  background: var(--sr-fill-2);
+  color: var(--sr-text-2);
+}
+.gl-tir {
+  color: var(--sr-warning-text);
 }
 
 /* Tonton */
@@ -9225,6 +9293,22 @@ details.kj-tiket > summary h2 {
   padding: 0 8px;
   font: inherit;
   font-size: 12px;
+}
+.tn-info {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.tn-info:has(.tn-alasan),
+.tn-info:has(#tn-lain > a) {
+  display: flex;
+}
+.tn-info .tn-alasan {
+  flex: 1 1 320px;
+}
+.tn-info .jl-lain {
+  margin: 0;
 }
 .tn-alasan {
   border-radius: 10px;
@@ -9657,8 +9741,6 @@ details.kj-tiket > summary h2 {
 .w4 { --tk: var(--sr-tiket-4); }
 .w5 { --tk: var(--sr-tiket-5); }
 .w6 { --tk: var(--sr-tiket-6); }
-.w7 { --tk: var(--sr-tiket-7); }
-.w8 { --tk: var(--sr-tiket-8); }
 .tn-dlg {
   display: flex;
   flex-direction: column;
@@ -9736,13 +9818,15 @@ details.kj-tiket > summary h2 {
 }
 .am-baris {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  row-gap: 4px;
   min-height: 40px;
-  min-width: max-content;
 }
 .am-rantai {
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
 }
 .am-sambung {
   width: 18px;
@@ -9782,12 +9866,34 @@ details.kj-tiket > summary h2 {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 160px;
+  flex: 0 0 260px;
+  width: 260px;
+  min-width: 0;
   font-size: 12px;
 }
 .am-label a {
   color: var(--sr-text);
   text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.am-label .dim {
+  overflow-wrap: anywhere;
+}
+.am-tanda {
+  flex: 0 0 auto;
+  width: 1.2em;
+  text-align: center;
+  font-weight: 700;
+  color: var(--sr-text-2);
+}
+.am-tanda.lulus {
+  color: var(--sr-success-text);
+}
+.am-tanda.gagal {
+  color: var(--sr-danger-text);
+}
+.am-tanda.tiruan {
+  color: var(--sr-warning-text);
 }
 .am-st {
   font-size: 11px;
@@ -10933,4 +11039,8 @@ details.tn-tx > summary {
   gap: 12px;
   flex-wrap: wrap;
   padding: 4px 0 14px;
+}
+.ws-antre li > a {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
