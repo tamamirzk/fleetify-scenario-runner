@@ -1471,7 +1471,7 @@ function renderRincianLangsung() {
   const info = m.n !== m.aktifN ? `<div class="jl-pin" role="status">Melihat langkah ${m.n}, bukan langkah berjalan <button type="button" class="btn tb" data-ikuti>Ikuti langkah berjalan</button></div>` : ''
   const hint = el.querySelector('.tn-r-isi')
   const gulir = hint?.scrollTop ?? 0
-  if (setHtml(el, info + rincianLangkah({ ...m.l, dbMode: m.n === m.aktifN ? 'terakhir' : 'langkah' }, S.jlTab ?? 'aksi', tiketDiLangkah(m.peta, m.n)))) { const x = el.querySelector('.tn-r-isi'); if (x && gulir) x.scrollTop = gulir }
+  if (setHtml(el, info + rincianLangkah({ ...m.l, dbMode: m.n === m.aktifN ? 'terakhir' : 'langkah', keteranganKini: m.n === m.aktifN ? S.run?.keterangan : null, berikutnya: m.n === m.aktifN ? m.langkah.find((x) => x.n === m.n + 1)?.title : null }, S.jlTab ?? 'aksi', tiketDiLangkah(m.peta, m.n)))) { const x = el.querySelector('.tn-r-isi'); if (x && gulir) x.scrollTop = gulir }
 }
 
 /** Info langkah berjalan: Harus terlihat, keterangan, aksi berikutnya, "Berikutnya: …". */
@@ -1480,7 +1480,9 @@ function renderInfoLangsung() {
   const r = S.run
   if (!el || !r) return
   const nx = S.antrean.length ? S.files.find((f) => f.slug === S.antrean[0])?.title : null
-  const html = kartuLangkah(r, { satuAksi: S.satuAksiSampai > Date.now(), logTerakhir: S.logs.at(-1), hrefLaporan: r.started_at ? hrefLaporan(r.run_id) : null, antrean: nx })
+  // Info langkah berjalan sudah ada di kepala Rincian langkah; kartu ini hanya untuk sebelum mulai / sesudah selesai.
+  const aktif = ['berjalan', 'jeda'].includes(r.status)
+  const html = aktif ? '' : kartuLangkah(r, { satuAksi: S.satuAksiSampai > Date.now(), logTerakhir: S.logs.at(-1), hrefLaporan: r.started_at ? hrefLaporan(r.run_id) : null, antrean: nx })
   el.classList.toggle('mulai', !!r.started_at)
   setHtml(el, html)
 }

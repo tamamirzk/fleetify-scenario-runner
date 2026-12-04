@@ -478,7 +478,8 @@ export function rincianLangkah(l, tab, chipTiket) {
   return `<section class="tn-rincian" aria-label="Rincian langkah">
     <div class="tn-r-hd"><span class="mono dim">Langkah ${l.n}${l.who_name ? ` · ${esc(l.who_name)}` : ''}${l.ms != null ? ` · ${esc(dtk(l.ms))}` : ''}</span>
       <b>${esc(l.title)}</b>${l.deskripsi ? `<p class="dim tn-desk">${esc(l.deskripsi)}</p>` : ''}
-      <div class="tn-tks">${chips}</div></div>
+      ${l.expect ? `<div class="tn-harus"><span class="dim">Harus terlihat</span> ${esc(l.expect)}</div>` : ''}${l.keteranganKini ? `<div class="tn-kini">${esc(l.keteranganKini)}</div>` : ''}
+      <div class="tn-tks">${chips}</div>${l.berikutnya ? `<div class="dim tn-berikut">Berikutnya: ${esc(l.berikutnya)}</div>` : ''}</div>
     <div class="tn-tabs" role="tablist" aria-label="Bagian langkah">${tabs}</div>
     <div class="tn-r-isi" role="tabpanel">${(ISI_TAB[tab] ?? tabAksi)(l)}</div></section>`
 }

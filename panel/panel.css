@@ -10899,3 +10899,13 @@ details.tn-tx > summary {
 .jl-pemutar .jl-info h2 {
   font-size: 15px;
 }
+.tn-harus,
+.tn-kini,
+.tn-berikut {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.tn-kini {
+  border-left: 2px solid var(--sr-line-strong, #444);
+  padding-left: 8px;
+}
