@@ -10655,11 +10655,214 @@ details.kj-tiket > summary h2 {
 .tn-bab-p:hover {
   transform: scaleY(1.6);
 }
-/* Rincian langsung di halaman Sedang berjalan (komponen tonton). */
-.rn-rincian {
-  margin-top: 12px;
+
+/* ── Mode langsung di halaman tonton (satu tata letak dengan tonton) ───────────────── */
+.jl {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
-.rn-rincian .tn-rincian {
-  max-height: 46vh;
+.jl-hd .tn-meta.warn-t {
+  color: var(--sr-warning-text, #f5c451);
+}
+.jl-kontrol {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.jl-kontrol .pill {
+  display: inline-flex;
+}
+.jl-pemutar {
+  flex: 3 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.jl-main {
+  flex: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+.jl-main .rn-shot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: var(--ar, 1.6);
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.jl-pemutar .tn-bab,
+.jl-pemutar .tn-ctl {
+  position: static;
+  background: none;
+}
+.jl-pemutar .tn-bab {
+  height: 8px;
+  padding: 0 2px;
+}
+.jl-pemutar .tn-ctl {
+  padding: 0;
+  color: var(--sr-text);
+}
+.jl-pemutar .tn-btn {
+  color: var(--sr-text);
+}
+#jl-ctl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#jl-ctl .tn-ctl {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.tn-bab-p.jalan {
+  background: var(--sr-info-text, #5ac8fa);
+  opacity: 1;
+  animation: jl-kedip 1.2s ease-in-out infinite;
+}
+@keyframes jl-kedip {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tn-bab-p.jalan {
+    animation: none;
+  }
+}
+.jl-rincian {
+  flex: 2 1 360px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.jl-rincian .tn-rincian {
+  flex: 1;
+  max-height: 60vh;
+}
+.jl-rincian .tn-r-isi {
   overflow: auto;
+}
+.jl-pin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--sr-line-2);
+  background: var(--sr-fill-2);
+  font-size: 13px;
+}
+.jl-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.jl-note label {
+  font-size: var(--sr-text-sm);
+  font-weight: 600;
+  color: var(--sr-text-2);
+}
+.jl-note .field {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.jl-note select {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--sr-line-2);
+  background: var(--sr-fill-2);
+  color: var(--text);
+  font-size: var(--sr-text-sm);
+}
+.jl-note .info {
+  font-size: var(--sr-text-xs);
+  color: var(--sr-text-2);
+}
+.jl-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.jl-info:empty {
+  display: none;
+}
+.jl-info .kartu {
+  padding: 14px 16px;
+}
+.jl-info.mulai .kartu h1,
+.jl-info.mulai .kartu > p {
+  display: none;
+}
+.jl-lain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--sr-line-strong);
+  background: var(--sr-fill-2);
+  color: var(--sr-text);
+  font-size: 13px;
+  text-decoration: none;
+}
+.jl-lain:hover {
+  background: var(--sr-fill-active);
+}
+.jl-titik {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sr-info-text, #5ac8fa);
+}
+#tn-lain:empty {
+  display: none;
+}
+/* Fokus layar: pemutar memenuhi jendela, yang lain disembunyikan (Esc / F keluar). */
+.jl.fokus .jl-hd,
+.jl.fokus .jl-rincian,
+.jl.fokus .jl-info,
+.jl.fokus #jl-peta,
+.jl.fokus #jl-bab,
+.jl.fokus #jl-ctl,
+.jl.fokus .jl-note {
+  display: none;
+}
+.jl.fokus .jl-main {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  aspect-ratio: auto;
+  border-radius: 0;
+  border: 0;
+}
+.jl.fokus .jl-hd {
+  display: none;
+}
+@media (max-width: 720px) {
+  .jl-kontrol {
+    margin-left: 0;
+  }
+  .jl-pemutar,
+  .jl-rincian {
+    flex: none;
+    width: 100%;
+  }
 }

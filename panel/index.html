@@ -22,7 +22,7 @@ import { detailSimpul, matriksTiket, pohonAlur, susunMatriks } from '/js/alur-mo
 import { halamanDasbor, halamanStatistik } from '/js/dasbor.js'
 import { bagianModul, barSaring, cocokChip, hitungChip, saringGaleri } from '/js/galeri.js'
 import { barisTerminalHtml, laporanKerja } from '/js/kerja.js'
-import { aksiKini, chipJalan, chipTiketDaftar, cincinTarget, durasiPanjang, esc, jamDetik, kartuLangkah, kerangkaRunner, langkahKini, lunakGagal, petaLangkah, relLangkah } from '/js/komponen.js'
+import { chipJalan, chipStatus, chipTiketDaftar, cincinTarget, esc, jamDetik, kartuLangkah, kerangkaLangsung, langkahKini } from '/js/komponen.js'
 import { cekTerpilih, chipTabel, kartuCek, kartuLangkahHasil, kartuRingkasan, kartuRingkasanDb, kartuTransaksi, kerangkaLaporanDb, kerangkaLaporanUi, kotakMerah, LEBAR_PANEL_DB, langkahAwal, REL_HASIL, relHasil, saringTransaksi, subJudul, tabelTransaksi } from '/js/laporan.js'
 import { menuKecepatan, muatPilihan, rasioLaptop, simpanPilihan, teksKecepatan, teksSkala } from '/js/pilihan.js'
 import { aksiPintasan, dariEvent } from '/js/pintasan.js'
@@ -30,8 +30,7 @@ import { alurLangkah, bagianLipat, bilahPutar, daftarPersona, halamanRingkasan, 
 import { isiKonfirmasi, lebihLama, ringkasHapus, teksByte } from '/js/riwayat.js'
 import { balik, bukaAktif, grupAktif, lipatSemua, muatSidebar, simpanSidebar, terbuka } from '/js/sidebar-ciut.js'
 import { chipFilter, daftarSkenario, kelompokModul, LABEL_FILTER, labelNilai, metaSkenario, nilaiFilter, papanSkenario, ringkasSlot, saringSkenario, sidebar, sidebarBawah, urutAlur } from '/js/skenario.js'
-import { perluGeser } from '/js/tata-letak.js'
-import { gabungLangkah, halamanTonton, isiDialogTiket, langkahAwal as langkahAwalTonton, rincianLangkah } from '/js/tonton.js'
+import { bilahBab, gabungLangkah, gabungLangsung, halamanTonton, isiDialogTiket, kontrolLangkah, langkahAktifN, langkahAwal as langkahAwalTonton, petaJalur, rincianLangkah, susunPeta, tiketDiLangkah } from '/js/tonton.js'
 import { halamanTugas, mingguBerjalan } from '/js/tugas.js'
 import { halamanWorkspace, isiPilihSlot, monitorPerangkat } from '/js/workspace.js'
 
@@ -929,7 +928,7 @@ function menuLainnya(anchor, slug) {
 }
 
 async function putarSemua(modul) {
-  try { await api('/api/queue', { task: modul, speed: kecepatan() }); location.hash = '#/jalan' } catch (e) { toast(e.message, true) }
+  try { await api('/api/queue', { task: modul, speed: kecepatan() }); keJalan() } catch (e) { toast(e.message, true) }
 }
 
 
@@ -937,9 +936,13 @@ async function putarSemua(modul) {
 async function renderTonton(slug, stamp, nAwal) {
   S.modulAktif = null
   const main = appMain('skenario')
+  if (langsungUntuk(slug, stamp)) { await renderLangsung(slug); return }
+  tutupLangsung()
   main.innerHTML = '<div class="empty">Memuat…</div>'
   let data
-  try { data = await api(`/api/tonton/${encodeURIComponent(slug)}${stamp ? `?run=${encodeURIComponent(`${slug}/${stamp}`)}` : ''}`) } catch (e) {
+  // Jalan yang baru selesai di panel ini ditonton lebih dulu (selama punya screenshot).
+  const baru = !stamp && S.run?.scenario === slug && S.run.steps?.some((x) => x.shot) ? S.run.run_id : null
+  try { data = await api(`/api/tonton/${encodeURIComponent(slug)}${stamp ? `?run=${encodeURIComponent(`${slug}/${stamp}`)}` : baru ? `?run=${encodeURIComponent(baru)}` : ''}`) } catch (e) {
     main.innerHTML = `<header class="tn-hd"><a class="tn-balik" href="#/">‹ Galeri</a></header><div class="empty">${esc(e.message)}</div>`
     return
   }
@@ -952,7 +955,7 @@ function gambarTonton() {
   const { data, n, tab } = S.tn
   if (!main || !data) return
   const tinggi = window.scrollY
-  main.innerHTML = halamanTonton(data, { n, tab })
+  main.innerHTML = `<div id="tn-lain">${htmlBannerLain(data.slug)}</div>${halamanTonton(data, { n, tab })}`
   window.scrollTo(0, tinggi)
   const jumlah = data.langkah.length
   const ke = (x) => { S.tn.n = Math.min(Math.max(1, x), jumlah); gambarTonton() }
@@ -978,15 +981,32 @@ function gambarTonton() {
     putar.disabled = true
     try {
       await api('/api/prepare', { scenario: putar.dataset.tnPutar, autostart_step: 1, speed: kecepatan() })
-      location.hash = '#/jalan'
+      putar.disabled = false // tetap di halaman ini; SSE memindahkannya ke mode langsung
     } catch (err) { toast(err.message, true); putar.disabled = false }
   }
   const pilih = $('#tn-jalan')
   if (pilih) pilih.onchange = () => { location.hash = `#/tonton/${slug0()}/${pilih.value.split('/')[1]}` }
 }
 const slug0 = () => S.tn.slug
+/** Banner kecil bila ada jalan aktif untuk skenario lain. */
+function htmlBannerLain(slug) {
+  const r = S.run
+  if (!r || !RUN_LANGSUNG.includes(r.status) || r.scenario === slug) return ''
+  return `<a class="jl-lain" href="#/tonton/${encodeURIComponent(r.scenario)}"><span class="jl-titik" aria-hidden="true"></span>Sedang berjalan: <b>${esc(r.title)}</b> — tonton</a>`
+}
+function segarBannerLain() {
+  const el = $('#tn-lain')
+  if (el && S.tn?.slug) setHtml(el, htmlBannerLain(S.tn.slug))
+}
+/** `#/jalan`: arahkan ke tontonan jalan aktif; tanpa jalan aktif, pesan kosong. */
+function renderJalanAlih() {
+  const r = S.run
+  if (r && RUN_LANGSUNG.includes(r.status)) { location.replace(`#/tonton/${encodeURIComponent(r.scenario)}`); return }
+  tutupLangsung()
+  appMain('skenario').innerHTML = '<div class="empty">Tidak ada jalan yang sedang berlangsung. <a href="#/">Buka galeri skenario</a></div>'
+}
 document.addEventListener('keydown', (e) => {
-  if (route()[0] !== 'tonton' || !S.tn.data || e.metaKey || e.ctrlKey || e.altKey) return
+  if (route()[0] !== 'tonton' || S.jl || !S.tn.data || e.metaKey || e.ctrlKey || e.altKey) return
   if (e.target.closest?.('input, textarea, select') || $('#sr-modal')) return
   const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
   if (!d) return
@@ -1119,7 +1139,7 @@ async function renderRingkasan(slug) {
     try { await api('/api/prepare', { scenario: slug, from_run: butuhData ? S.dataRun : undefined, speed: kecepatan() }) } catch (e) { toast(e.message, true) }
   })
   $('#btn-play')?.addEventListener('click', async () => {
-    try { await api('/api/start', { from_step: S.startStep }); location.hash = '#/jalan' } catch (e) { toast(e.message, true) }
+    try { await api('/api/start', { from_step: S.startStep }); keJalan(S.detail?.slug ?? S.run?.scenario) } catch (e) { toast(e.message, true) }
   })
   $('#btn-cancel')?.addEventListener('click', () => api('/api/stop', {}).catch(() => {}))
 }
@@ -1155,11 +1175,11 @@ async function replay(runId, step, slug) {
     // Pakai data jalan itu bila ia berhenti tepat sebelum langkah ini; selain itu data segar + capai.
     const pakaiData = s?.jump_runs.includes(runId) || !s?.reach
     await api('/api/prepare', { scenario: slug, from_run: pakaiData ? runId : undefined, autostart_step: step, speed: kecepatan() })
-    location.hash = '#/jalan'
+    keJalan(slug)
   } catch (e) { toast(e.message, true) }
 }
 
-// ── Layar jalan: toolbar kendali, rel/peta langkah, screenshot besar, kartu deskripsi ─────
+// ── Mode langsung di halaman tonton: kepala + kontrol, pemutar, rincian, info, peta jalur ─────
 let liveSrc = null
 function openLive() {
   if (liveSrc) return
@@ -1169,7 +1189,7 @@ function openLive() {
     if (!img) return
     img.src = `data:image/jpeg;base64,${e.data}`
     amatiLayar()
-    if (!S.frame) { S.frame = true; renderJalanShot() }
+    if (!S.frame) { S.frame = true; renderPemutarLangsung() }
   })
 }
 function closeLive() { liveSrc?.close(); liveSrc = null; amatLayar?.disconnect(); amatLayar = null }
@@ -1207,95 +1227,153 @@ const hrefLaporan = (runId) => `#/laporan/${runId}`
 /** Kecepatan untuk jalan baru: pilihan terakhir yang diingat (localStorage), bawaan 1×. */
 const kecepatan = () => muatPilihan(localStorage).kecepatan
 const teksSpeed = teksKecepatan
-
-function renderJalan() {
-  document.querySelector('.win')?.classList.add('runner')
-  if (!$('#rn')) {
-    $('#view').innerHTML = kerangkaRunner()
-    $('#temuan').addEventListener('focus', pauseForNote)
-    $('#temuan-jenis').addEventListener('change', (e) => { S.jenis = e.target.value })
-    $('#temuan-jenis').value = S.jenis
-    openLive()
-  }
-  renderJalanBar()
-  renderJalanShot()
-  renderJalanRel()
-  renderJalanSide()
-  renderNoteInfo()
+/** Menuju tontonan langsung (jalan aktif); tanpa slug, `#/jalan` mengarahkan ke jalan aktif. */
+const keJalan = (slug) => { location.hash = slug ? `#/tonton/${encodeURIComponent(slug)}` : '#/jalan' }
+const RUN_LANGSUNG = ['menyiapkan', 'siap', 'berjalan', 'jeda']
+/** Halaman tonton `slug` (jalan `stamp` bila ada) ditampilkan sebagai mode langsung? */
+const langsungUntuk = (slug, stamp) => !!S.run && RUN_LANGSUNG.includes(S.run.status) && S.run.scenario === slug && (!stamp || S.run.run_id === `${slug}/${stamp}`)
+/** Isi elemen hanya bila HTML berubah (menjaga posisi gulir dan fokus saat state berdetak). */
+function setHtml(el, html) {
+  if (!el || el._h === html) return false
+  el._h = html
+  el.innerHTML = html
+  return true
 }
 
-function renderJalanBar() {
+function tutupLangsung() {
+  closeLive()
+  S.jl = null
+  S.frame = false
+  S.fokus = false
+}
+
+async function renderLangsung(slug) {
+  const main = appMain('skenario')
+  S.jl = { slug, runId: S.run.run_id, kerangka: null, kunciMuat: '', m: null }
+  S.viewStep = null
+  S.jlTab ??= 'aksi'
+  S.frame = false
+  main.innerHTML = kerangkaLangsung()
+  const note = $('#temuan')
+  note.addEventListener('focus', pauseForNote)
+  $('#temuan-jenis').addEventListener('change', (e) => { S.jenis = e.target.value })
+  $('#temuan-jenis').value = S.jenis
+  $('#jl-kepala').onclick = klikKepala
+  main.onclick = klikLangsung
+  openLive()
+  segarLangsung()
+}
+
+/** Kerangka tiket + info tiket: sekali per jalan (diulang bila gagal, tiap status berganti). */
+async function muatKerangka() {
+  const j = S.jl
+  if (!j || j.kerangka) return
+  const kunci = `${S.run.run_id}:${S.run.status}`
+  if (j.kunciMuat === kunci) return
+  j.kunciMuat = kunci
+  try {
+    const d = await api(`/api/tonton/${encodeURIComponent(j.slug)}?run=${encodeURIComponent(S.run.run_id)}`)
+    if (S.jl !== j) return
+    j.kerangka = d
+    segarLangsung()
+  } catch { /* dicoba lagi saat status berganti */ }
+}
+
+function modelJl() {
   const r = S.run
-  const bar = $('#bar')
-  const kembali = `<a class="btn icon" href="#/" aria-label="Kembali ke daftar skenario" title="Daftar skenario">${svg('back', 16)}</a>`
-  const toggle = `<button type="button" class="btn icon" id="b-peta" aria-label="Buka atau tutup peta langkah" aria-pressed="${S.peta}" title="Peta langkah ( [ )" ${r?.steps?.length ? '' : 'disabled'}>${svg('sidebar', 16)}</button>`
-  const fokus = `<button type="button" class="btn tb" id="b-fokus" aria-pressed="${S.fokus}">${svg('full', 14, 2)}Fokus layar <kbd>F</kbd></button>`
-  if (!r) {
-    bar.innerHTML = `${kembali}<div class="bar-title"><b>Belum ada jalan</b><span>${esc(labelSasaran())}</span></div><div class="bar-end">${fokus}</div>`
-    wireJalanBar()
-    return
-  }
+  const langkah = gabungLangsung(r, S.jl.kerangka)
+  const aktifN = langkahAktifN(r)
+  const n = Math.min(Math.max(1, S.viewStep ?? aktifN), Math.max(1, langkah.length))
+  const peta = susunPeta(langkah, S.jl.kerangka?.tiket ?? [], S.jl.kerangka?.info_tiket ?? {})
+  return { r, langkah, aktifN, n, l: langkah.find((x) => x.n === n) ?? null, peta, aktif: ACTIVE.includes(r.status) }
+}
+
+function segarLangsung() {
+  if (!S.jl || !$('#jl')) return
+  S.jl.m = modelJl()
+  $('#jl').classList.toggle('fokus', S.fokus)
+  renderKepalaLangsung()
+  renderPemutarLangsung()
+  renderRincianLangsung()
+  renderInfoLangsung()
+  renderPetaLangsung()
+  renderNoteInfo()
+  muatKerangka()
+}
+
+function renderKepalaLangsung() {
+  const r = S.run
+  const el = $('#jl-kepala')
+  if (!el || !r) return
   const cur = langkahKini(r)
   const n = r.steps.length
+  const c = chipJalan(r, { satuAksi: S.satuAksiSampai > Date.now() })
   const st = {
     menyiapkan: ['', 'Menyiapkan data lewat API…'],
     siap: ['', 'Data siap · tekan Putar'],
-    berjalan: ['', `Berjalan · langkah ${cur?.n ?? 1} dari ${n}`],
+    berjalan: ['', `Langkah ${cur?.n ?? 1} dari ${n}`],
     jeda: ['warn-t', `Dijeda · langkah ${cur?.n ?? 1} dari ${n}`],
-    gagal: ['bad-t', cur?.status === 'gagal' ? `Gagal · langkah ${cur.n} dari ${n}` : 'Gagal menyiapkan data'],
-    selesai: lunakGagal(r) ? ['warn-t', `Selesai dengan catatan · ${lunakGagal(r)} cek lunak tidak terpenuhi · ${durasiPanjang(r.duration_ms)}`] : ['ok-t', `Selesai · ${r.steps.filter((s) => s.status === 'lulus').length} dari ${n} lulus · ${durasiPanjang(r.duration_ms)}`],
-    dihentikan: ['', `Dihentikan${cur && r.started_at ? ` · langkah ${cur.n} dari ${n}` : ''}`],
-    dibatalkan: ['', 'Dibatalkan'],
   }[r.status] ?? ['', r.status]
   const aktif = ['berjalan', 'jeda'].includes(r.status)
-  let pil = ''
+  let pil
   if (aktif || r.status === 'menyiapkan') {
     const yakin = S.stopArm > Date.now()
     pil = `<div class="pill kendali" role="group" aria-label="Kendali jalan">
       <button type="button" class="utama" id="c-pause" ${aktif ? '' : 'disabled'}>${r.status === 'jeda' ? `${svg('playfill', 11, 0)}Lanjut` : r.status === 'menyiapkan' ? 'Menyiapkan…' : `${svg('pause', 11, 0)}Jeda`}</button>
       <button type="button" id="c-step" ${aktif ? '' : 'disabled'} title="Satu aksi (→)">Satu aksi</button>
       <button type="button" class="stop${yakin ? ' yakin' : ''}" id="c-stop" title="Hentikan (butuh klik, tanpa pintasan)">${yakin ? 'Yakin hentikan?' : 'Hentikan'}</button>
-    </div>
-    ${tombolKecepatan(r)}`
-  } else if (r.status === 'siap') {
+    </div>${tombolKecepatan(r)}`
+  } else {
     const from = S.detail?.slug === r.scenario ? S.startStep : 1
     pil = `<div class="pill kendali" role="group" aria-label="Kendali jalan"><button type="button" class="utama" id="c-play">${svg('playfill', 11, 0)}Putar dari langkah ${from}</button><button type="button" id="c-cancel">Batal</button></div>${tombolKecepatan(r)}`
-  } else {
-    const g = r.steps.find((s) => s.status === 'gagal' || s.status === 'dihentikan')
-    const fromN = r.started_at ? g?.n : null
-    const ulang = fromN && fromN > 1 ? `<button type="button" class="utama" id="e-replay">${svg('redo', 13)}Ulang dari langkah ${fromN}</button>` : ''
-    const lap = r.started_at ? `<a class="${ulang ? '' : 'utama'}" href="${hrefLaporan(r.run_id)}" aria-current="${ulang ? 'false' : 'true'}">Lihat laporan</a>` : ''
-    pil = `<div class="pill kendali" role="group" aria-label="Setelah jalan">${ulang}${lap}<button type="button" id="e-again">${svg('play', 12, 2)}${r.status === 'selesai' ? 'Putar lagi' : 'Putar dari awal'}</button></div>`
   }
-  // Antrean "Putar semua": skenario k dari n + nama berikutnya.
   const total = S.antreanTotal ?? 0
   const antre = total > 1 ? ` · skenario ${total - S.antrean.length} dari ${total}${S.antrean[0] ? ` · berikutnya: ${S.files.find((f) => f.slug === S.antrean[0])?.title ?? S.antrean[0]}` : ''}` : ''
-  bar.innerHTML = `${kembali}${toggle}<div class="bar-title"><b>${esc(r.title)}</b><span class="${st[0]}">${esc(st[1] + antre)}</span></div><div class="bar-mid">${pil}</div><div class="bar-end">${fokus}</div>`
-  wireJalanBar()
-}
-
-function wireJalanBar() {
-  const r = S.run
-  $('#b-peta')?.addEventListener('click', () => togglePeta())
-  $('#b-fokus')?.addEventListener('click', () => toggleFokus())
-  $('#c-pause')?.addEventListener('click', togglePause)
-  $('#c-step')?.addEventListener('click', stepOne)
-  $('#c-stop')?.addEventListener('click', stopRun)
-  $('#c-speed')?.addEventListener('click', (e) => { e.stopPropagation(); S.speedMenu = !S.speedMenu; renderSpeedMenu() })
-  $('#c-play')?.addEventListener('click', async () => {
-    const from = S.detail?.slug === r.scenario ? S.startStep : 1
-    try { await api('/api/start', { from_step: from }) } catch (e) { toast(e.message, true) }
-  })
-  $('#c-cancel')?.addEventListener('click', () => api('/api/stop', {}).catch(() => {}))
-  if (r) {
-    const g = r.steps.find((s) => s.status === 'gagal' || s.status === 'dihentikan')
-    $('#e-replay')?.addEventListener('click', () => replay(r.run_id, g?.n, r.scenario))
-    $('#e-again')?.addEventListener('click', () => api('/api/prepare', { scenario: r.scenario, autostart_step: 1, speed: kecepatan() }).catch((e) => toast(e.message, true)))
-  }
+  setHtml(el, `<a class="tn-balik" href="#/">‹ Galeri</a><h1>${esc(r.title)}</h1>${chipStatus(c.t, c.n)}<span class="tn-meta dim ${st[0]}">${esc(st[1] + antre)} · <span class="mono">${esc(r.scenario)}</span></span><div class="jl-kontrol">${pil}<button type="button" class="btn tb" id="b-fokus" aria-pressed="${S.fokus}">${svg('full', 14, 2)}Fokus layar <kbd>F</kbd></button></div>`)
   renderSpeedMenu()
 }
 
-/** Tombol kecepatan di toolbar; " · jeda" bila "Jeda tiap langkah" nyala. */
+function klikKepala(e) {
+  const b = e.target.closest?.('button')
+  const r = S.run
+  if (!b || !r) return
+  if (b.id === 'b-fokus') toggleFokus()
+  else if (b.id === 'c-pause') togglePause()
+  else if (b.id === 'c-step') stepOne()
+  else if (b.id === 'c-stop') stopRun()
+  else if (b.id === 'c-speed') { S.speedMenu = !S.speedMenu; renderSpeedMenu() }
+  else if (b.id === 'c-play') {
+    const from = S.detail?.slug === r.scenario ? S.startStep : 1
+    api('/api/start', { from_step: from }).catch((err) => toast(err.message, true))
+  } else if (b.id === 'c-cancel') api('/api/stop', {}).catch(() => {})
+}
+
+async function klikLangsung(e) {
+  const t = e.target.closest?.('[data-geser],[data-ke],[data-tab-tn],[data-tiket],[data-salin-galat],[data-ikuti]')
+  if (!t || !S.jl?.m) return
+  const m = S.jl.m
+  const pilih = (x) => {
+    const k = Math.min(Math.max(1, x), m.langkah.length)
+    S.viewStep = k === m.aktifN ? null : k
+    segarLangsung()
+  }
+  if (t.dataset.geser) pilih(m.n + Number(t.dataset.geser))
+  else if (t.dataset.ke) pilih(Number(t.dataset.ke))
+  else if (t.dataset.ikuti !== undefined) { S.viewStep = null; segarLangsung() }
+  else if (t.dataset.tabTn) { S.jlTab = t.dataset.tabTn; segarLangsung() }
+  else if (t.dataset.tiket) {
+    const key = t.dataset.tiket
+    const dlg = modal(key, isiDialogTiket(key, S.jl.kerangka?.info_tiket?.[key], m.langkah))
+    dlg.onclick = (ev) => { const l = ev.target.closest?.('[data-lompat]'); if (l) { dlg.remove(); pilih(Number(l.dataset.lompat)) } }
+  } else if (t.dataset.salinGalat) {
+    try {
+      const g = await api(`/api/runs/${S.run.run_id}/galat?langkah=${Number(t.dataset.salinGalat)}`)
+      await salin(g.teks, 'Galat disalin untuk chat')
+    } catch (err) { toast(err.message, true) }
+  }
+}
+
+/** Tombol kecepatan; " · jeda" bila "Jeda tiap langkah" nyala. */
 function tombolKecepatan(r) {
   const jeda = !!S.jedaTiapLangkah
   return `<button type="button" class="btn tb" id="c-speed" aria-label="Kecepatan ${teksSpeed(r.speed ?? 1)}${jeda ? ', jeda tiap langkah nyala' : ''}" aria-haspopup="menu" aria-expanded="${S.speedMenu}" title="Kecepatan dan jeda tiap langkah">${teksSpeed(r.speed ?? 1)}${jeda ? ' <span class="dim">· jeda</span>' : ''}</button>`
@@ -1329,42 +1407,54 @@ function renderSpeedMenu() {
 }
 document.addEventListener('click', (e) => { if (S.speedMenu && !e.target.closest?.('#rn-speed, #c-speed')) { S.speedMenu = false; renderSpeedMenu() } })
 
-function renderJalanShot() {
+/**
+ * Pemutar: layar langsung bila langkah yang dilihat = langkah berjalan; selain itu screenshot langkah itu.
+ * Bilah chapters mengikuti status langkah langsung.
+ */
+function renderPemutarLangsung() {
+  const m = S.jl?.m
   const shot = $('#rn-shot')
-  if (!shot) return
-  const r = S.run
+  if (!m || !shot) return
+  const { r, l, n } = m
   const img = $('#live-img')
+  const arsip = $('#jl-arsip')
   const wait = $('#rn-wait')
   const ring = $('#rn-ring')
   const pill = $('#rn-pill')
-  const area = $('#rn-area')
-  // Rasio kotak = rasio bingkai yang sedang tampil (persona ponsel memberi bingkai tegak), supaya gambar
-  // tidak ber-letterbox dan cincin target tetap tepat; sebelum bingkai pertama: rasio laptop jalan ini.
-  area.style.setProperty('--ar', String(S.rasio ?? rasioLaptop(r?.tampilan)))
+  const area = $('#jl-main')
+  // Rasio kotak = rasio bingkai yang sedang tampil (persona ponsel memberi bingkai tegak), supaya cincin target tepat.
+  area.style.setProperty('--ar', String(S.rasio ?? rasioLaptop(r.tampilan)))
   img.onload = () => {
     const q = img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : null
-    if (q && Math.abs(q - (S.rasio ?? 0)) > 0.01) { S.rasio = q; renderJalanShot() }
+    if (q && Math.abs(q - (S.rasio ?? 0)) > 0.01) { S.rasio = q; renderPemutarLangsung() }
   }
-  const aktif = !!r && ACTIVE.includes(r.status)
-  const fallback = r?.last_shot ? `/runs/${r.run_id}/${r.last_shot}` : null
-  if (!r) {
-    img.hidden = true; wait.hidden = false; ring.hidden = true
-    wait.innerHTML = `<span>Belum ada jalan. Pilih skenario, siapkan data, lalu Putar.</span><a class="btn tb" href="#/">Ke daftar skenario</a>`
-  } else if (!S.frame && !aktif && fallback) {
-    if (img.getAttribute('src') !== fallback) img.src = fallback
-    img.hidden = false; wait.hidden = true
+  const langsung = m.aktif && n === m.aktifN
+  const fallback = n === m.aktifN && r.last_shot ? r.last_shot : null
+  const berkas = l?.shot ?? fallback
+  // Layar langsung hanya selama jalan aktif dan langkahnya yang dilihat; sisanya arsip screenshot.
+  const tampilArsip = !langsung && !!berkas
+  shot.hidden = tampilArsip
+  arsip.hidden = !tampilArsip
+  if (tampilArsip) {
+    const src = `/runs/${r.run_id}/${berkas}`
+    if (arsip.getAttribute('src') !== src) arsip.src = src
+    arsip.alt = `Screenshot langkah ${n}: ${l?.title ?? ''}`
+  } else if (!langsung) {
+    img.hidden = true; ring.hidden = true; wait.hidden = false
+    wait.innerHTML = '<span>Langkah ini belum punya screenshot.</span>'
   } else if (!S.frame) {
     img.hidden = true; wait.hidden = false
-    wait.innerHTML = r.status === 'menyiapkan' ? `<span>Menyiapkan data lewat API…</span><span class="mono">${esc(S.logs.at(-1) ?? '')}</span>` : r.status === 'siap' ? '<span>Data siap. Tekan Putar.</span>' : aktif ? '<span>Membuka jendela browser…</span>' : '<span>Tidak ada tampilan.</span>'
+    wait.innerHTML = r.status === 'menyiapkan' ? `<span>Menyiapkan data lewat API…</span><span class="mono">${esc(S.logs.at(-1) ?? '')}</span>` : r.status === 'siap' ? '<span>Data siap. Tekan Putar.</span>' : '<span>Membuka jendela browser…</span>'
   } else { img.hidden = false; wait.hidden = true }
   // Cincin target: hanya saat dijeda, dari bbox yang dikirim runner (bukan ditebak).
-  const c = r?.status === 'jeda' && S.frame ? cincinTarget(r.target) : null
+  const c = langsung && r.status === 'jeda' && S.frame ? cincinTarget(r.target) : null
   ring.hidden = !c
   if (c) Object.assign(ring.style, { left: c.left, top: c.top, width: c.width, height: c.height, borderRadius: c.radius })
-  aturGeser(c ? r.target : null)
-  // Pil status kecil di pojok saat Fokus layar.
-  pill.hidden = !S.fokus || !r
-  if (S.fokus && r) {
+  $('#jl-tiruan').hidden = !l?.tiruan
+  setHtml($('#jl-bab'), bilahBab(m.langkah, n))
+  setHtml($('#jl-ctl'), kontrolLangkah(m.langkah, n))
+  pill.hidden = !S.fokus
+  if (S.fokus) {
     const cur = langkahKini(r)
     const ch = chipJalan(r, { satuAksi: S.satuAksiSampai > Date.now() })
     const nada = { warn: 's-aktif-jeda', bad: 's-gagal', ok: 's-lulus', run: 's-aktif-jalan' }[ch.n] ?? 's-menunggu'
@@ -1372,63 +1462,37 @@ function renderJalanShot() {
   }
 }
 
-/**
- * Sasaran aksi berikutnya tidak boleh tertutup kartu kanan: ukur pada tata letak biasa (tutupan ±40 px);
- * bila cincin bertumpuk dengan kartu, perkecil screenshot (kelas .geser) sampai berhenti sebelum kartu.
- */
-function aturGeser(target) {
-  const rn = $('#rn')
-  if (!rn) return
-  rn.classList.remove('geser')
-  if (!target || S.fokus) return
-  const shot = $('#rn-shot').getBoundingClientRect()
-  const panels = [...$('#rn-side').children].map((el) => el.getBoundingClientRect())
-  if (perluGeser(target, shot, panels)) rn.classList.add('geser')
+/** Rincian (Aksi/API/Database/Pemeriksaan/Galat v2) langkah yang dilihat; default = langkah berjalan. */
+function renderRincianLangsung() {
+  const m = S.jl?.m
+  const el = $('#jl-rincian')
+  if (!m || !el) return
+  if (!m.l) { setHtml(el, '<section class="tn-rincian"><div class="tn-r-isi dim">Belum ada langkah.</div></section>'); return }
+  const info = m.n !== m.aktifN ? `<div class="jl-pin" role="status">Melihat langkah ${m.n}, bukan langkah berjalan <button type="button" class="btn tb" data-ikuti>Ikuti langkah berjalan</button></div>` : ''
+  const hint = el.querySelector('.tn-r-isi')
+  const gulir = hint?.scrollTop ?? 0
+  if (setHtml(el, info + rincianLangkah(m.l, S.jlTab ?? 'aksi', tiketDiLangkah(m.peta, m.n)))) { const x = el.querySelector('.tn-r-isi'); if (x && gulir) x.scrollTop = gulir }
 }
 
-function renderJalanRel() {
-  const rel = $('#rn-rel')
-  const peta = $('#rn-peta')
-  if (!rel) return
+/** Info langkah berjalan: Harus terlihat, keterangan, aksi berikutnya, "Berikutnya: …". */
+function renderInfoLangsung() {
+  const el = $('#jl-info')
   const r = S.run
-  const jeda = r?.status === 'jeda'
-  rel.hidden = !r
-  rel.innerHTML = r ? relLangkah(r.steps, { jeda }) : ''
-  for (const b of rel.querySelectorAll('[data-n]')) b.onclick = () => togglePeta(true)
-  peta.hidden = !S.peta || !r
-  $('#rn').classList.toggle('peta-buka', S.peta && !!r)
-  $('#rn').classList.toggle('fokus', S.fokus)
-  if (S.peta && r) peta.innerHTML = petaLangkah(r.steps, { jeda, aksi: aksiKini(r) })
-}
-
-function renderJalanSide() {
-  const el = $('#rn-side')
-  if (!el) return
-  const r = S.run
+  if (!el || !r) return
   const nx = S.antrean.length ? S.files.find((f) => f.slug === S.antrean[0])?.title : null
-  el.innerHTML = r ? kartuLangkah(r, { satuAksi: S.satuAksiSampai > Date.now(), logTerakhir: S.logs.at(-1), hrefLaporan: r.started_at ? hrefLaporan(r.run_id) : null, antrean: nx }) + rincianJalan(r) : ''
-  aturGeser(r?.status === 'jeda' && S.frame ? r.target : null)
+  const html = kartuLangkah(r, { satuAksi: S.satuAksiSampai > Date.now(), logTerakhir: S.logs.at(-1), hrefLaporan: r.started_at ? hrefLaporan(r.run_id) : null, antrean: nx })
+  el.classList.toggle('mulai', !!r.started_at)
+  setHtml(el, html)
 }
 
-/** Rincian langsung (Aksi/API/Database/Pemeriksaan/Galat v2) untuk langkah yang dilihat atau sedang jalan. */
-function rincianJalan(r) {
-  const steps = r.steps ?? []
-  const idx = S.viewStep != null ? S.viewStep : (r.current_step ?? steps.length - 1)
-  const s = steps[idx]
-  if (!s) return ''
-  const l = { ...s, aksi: s.aksi ?? [], requests: s.requests ?? [], cek: s.cek ?? [], db: s.db ?? null, galat: s.galat ?? [], tiruan: false }
-  const chip = (s.membuktikan ?? []).map((m, i) => { const [key, label] = m.split('#'); return { key, label, warna: i % 6 } })
-  return `<div class="rn-rincian" id="rn-rincian">${rincianLangkah(l, S.jlTab ?? 'db', chip)}</div>`
+function renderPetaLangsung() {
+  const m = S.jl?.m
+  const el = $('#jl-peta')
+  if (!m || !el) return
+  setHtml(el, S.petaTutup ? '<button type="button" class="btn tb" id="jl-peta-buka">Tampilkan peta jalur tiket <kbd>[</kbd></button>' : petaJalur(m.peta, m.langkah, m.n))
+  const b = $('#jl-peta-buka')
+  if (b) b.onclick = () => togglePeta()
 }
-document.addEventListener('click', async (e) => {
-  const t = e.target.closest?.('#rn-rincian [data-tab-tn], #rn-rincian [data-salin-galat]')
-  if (!t || !S.run) return
-  if (t.dataset.tabTn) { S.jlTab = t.dataset.tabTn; renderJalanSide(); return }
-  try {
-    const r = await api(`/api/runs/${S.run.run_id}/galat?langkah=${Number(t.dataset.salinGalat)}`)
-    await salin(r.teks, 'Galat disalin untuk chat')
-  } catch (err) { toast(err.message, true) }
-})
 
 function renderNoteInfo() {
   const info = $('#temuan-info')
@@ -1446,18 +1510,17 @@ async function aturJedaTiapLangkah(nyala) {
   simpanPilihan(localStorage, { jedaTiapLangkah: nyala })
   try { await api('/api/jeda-tiap-langkah', { nyala }) } catch (e) { toast(e.message, true) }
   toast(nyala ? 'Jeda tiap langkah: nyala — runner berhenti di awal setiap langkah' : 'Jeda tiap langkah: mati')
-  if (route()[0] === 'jalan') { renderJalanBar(); S.speedMenu = true; renderSpeedMenu() }
+  if (S.jl) { renderKepalaLangsung(); S.speedMenu = true; renderSpeedMenu() }
 }
 
-function togglePeta(buka) {
-  S.peta = buka ?? !S.peta
-  renderJalanRel()
-  renderJalanBar()
+/** `[` : tampil/sembunyikan peta jalur tiket. */
+function togglePeta() {
+  S.petaTutup = !S.petaTutup
+  renderPetaLangsung()
 }
 function toggleFokus(nyala) {
   S.fokus = nyala ?? !S.fokus
-  if (S.fokus) S.peta = false
-  renderJalan()
+  segarLangsung()
 }
 function pauseForNote() {
   if (S.run?.status === 'berjalan') {
@@ -1484,15 +1547,12 @@ async function saveFinding() {
 const togglePause = () => {
   if (!S.run || !['berjalan', 'jeda'].includes(S.run.status)) return
   S.pausedByNote = false
-  const lanjut = S.run.status === 'jeda'
-  // Peta langkah menutup lagi otomatis saat Lanjut.
-  if (lanjut && S.peta) togglePeta(false)
-  api(lanjut ? '/api/resume' : '/api/pause', {}).catch((e) => toast(e.message, true))
+  api(S.run.status === 'jeda' ? '/api/resume' : '/api/pause', {}).catch((e) => toast(e.message, true))
 }
 const stepOne = () => {
   if (!S.run || !['berjalan', 'jeda'].includes(S.run.status)) return
   S.satuAksiSampai = Date.now() + 1500
-  setTimeout(() => { if (route()[0] === 'jalan') { renderJalanSide(); renderJalanShot() } }, 1600)
+  setTimeout(() => { if (S.jl) segarLangsung() }, 1600)
   api('/api/step', {}).catch((e) => toast(e.message, true))
 }
 /** Hentikan: klik pertama meminta konfirmasi (3 dtk), klik kedua menghentikan. Tanpa pintasan keyboard. */
@@ -1500,8 +1560,8 @@ const stopRun = () => {
   if (!S.run || !['menyiapkan', 'siap', 'berjalan', 'jeda'].includes(S.run.status)) return
   if (!(S.stopArm > Date.now())) {
     S.stopArm = Date.now() + 3000
-    renderJalanBar()
-    setTimeout(() => { if (route()[0] === 'jalan') renderJalanBar() }, 3100)
+    renderKepalaLangsung()
+    setTimeout(() => { if (S.jl) renderKepalaLangsung() }, 3100)
     return
   }
   S.stopArm = 0
@@ -1706,7 +1766,7 @@ async function renderLaporan(slug, stamp, tab = 'ui', sel = '') {
     </div></div>
     <div class="bar-end">${ekspor}${ulang}</div>`
   $('#lp-ulang')?.addEventListener('click', () => replay(r.run_id, ulangN, r.scenario))
-  $('#lp-lagi')?.addEventListener('click', () => api('/api/prepare', { scenario: r.scenario, autostart_step: 1, speed: kecepatan() }).then(() => { location.hash = '#/jalan' }, (e) => toast(e.message, true)))
+  $('#lp-lagi')?.addEventListener('click', () => api('/api/prepare', { scenario: r.scenario, autostart_step: 1, speed: kecepatan() }).then(() => keJalan(r.scenario), (e) => toast(e.message, true)))
   $('#lp-ekspor-db')?.addEventListener('click', () => {
     const blob = new Blob([JSON.stringify({ run_id: r.run_id, db: ld.db, ringkasan: ld.ringkasan.db, transaksi: ld.transaksi }, null, 2)], { type: 'application/json' })
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `transaksi-${r.scenario}.json` })
@@ -1984,16 +2044,16 @@ async function render() {
   const [r, a, b] = route()
   const page = r === 'jalan' ? 'jalan' : r === 'laporan' ? 'laporan' : r === 'riwayat' ? 'riwayat' : r === 'ringkasan' ? 'ringkasan' : r === 'tugas' ? 'tugas' : r === 'dasbor' ? 'dasbor' : r === 'workspace' ? 'workspace' : r === 'statistik' ? 'statistik' : r === 'kerja' ? 'kerja' : r === 'tonton' ? 'tonton' : r === 'modul' && b === 'alur' ? 'alur' : 'skenario'
   if (page !== 'laporan' && page !== 'kerja') document.querySelector('.win')?.classList.remove('lapor')
-  if (page === 'jalan' || page === 'laporan' || page === 'kerja') document.querySelector('.win')?.classList.remove('sb-mode')
-  if (page !== 'jalan') { closeLive(); S.frame = false; S.fokus = false; S.peta = false }
+  if (page === 'laporan' || page === 'kerja') document.querySelector('.win')?.classList.remove('sb-mode')
+  if (page !== 'tonton') tutupLangsung()
   if (page !== lastPage) {
     S.viewStep = null
     window.scrollTo(0, 0)
-    if (['jalan', 'laporan', 'kerja'].includes(page) || ['jalan', 'laporan', 'kerja'].includes(lastPage)) $('#view').innerHTML = ''
+    if (['laporan', 'kerja'].includes(page) || ['laporan', 'kerja'].includes(lastPage)) $('#view').innerHTML = ''
   }
   lastPage = page
   tutupMenu()
-  if (page === 'jalan') renderJalan()
+  if (page === 'jalan') renderJalanAlih()
   else if (page === 'laporan') await renderLaporan(a, b, ...route().slice(3))
   else if (page === 'riwayat') await renderRiwayat(a && b ? `${a}/${b}` : null)
   else if (page === 'ringkasan') await renderRingkasan(a)
@@ -2019,15 +2079,21 @@ function onState(st) {
   S.antreanTotal = st.antrean_total ?? 0
   if (S.cfg && st.headed !== undefined) S.cfg.headed = st.headed
   if (prev?.run_id !== S.run?.run_id) { S.frame = false; S.rasio = null; S.viewStep = null; $('#live-img')?.removeAttribute('src') }
-  const [r, a] = route()
-  // Jalan mulai (Putar, Ulang, Putar semua): pindah ke layar jalan.
-  if (S.run?.status === 'berjalan' && !['berjalan', 'jeda'].includes(prev?.status) && r !== 'jalan') { location.hash = '#/jalan'; return }
-  if (r === 'jalan') renderJalan()
-  else if ($('#sb-atas')) renderSidebar()
+  const [r, a, b] = route()
+  // Jalan mulai (Putar, Ulang, Putar semua) dan halaman ini bukan tontonannya: pindah ke tontonan langsung.
+  if (S.run?.status === 'berjalan' && !['berjalan', 'jeda'].includes(prev?.status) && !(r === 'tonton' && a === S.run.scenario && langsungUntuk(a, b))) { keJalan(S.run.scenario); return }
+  if (r === 'jalan') render()
+  else if (r === 'tonton') {
+    const lang = langsungUntuk(a, b)
+    if (lang !== !!S.jl || (lang && S.jl.runId !== S.run.run_id)) render()
+    else if (lang) segarLangsung()
+    else segarBannerLain()
+    if (prev?.status !== S.run?.status && $('#sb-atas')) renderSidebar()
+  } else if ($('#sb-atas')) renderSidebar()
   else if (r === 'ringkasan' && S.run?.scenario === a && !S.run.started_at) renderRingkasan(a)
   const ended = prev && ACTIVE.includes(prev.status) && S.run && !ACTIVE.includes(S.run.status)
   if (ended) S.lap = null
-  if (ended) loadFiles().then(() => { if (route()[0] !== 'jalan') render() })
+  if (ended) loadFiles().then(() => { if (route()[0] !== 'tonton') render() })
 }
 
 async function init() {
@@ -2057,13 +2123,13 @@ async function init() {
   es.addEventListener('log', (e) => {
     S.logs.push(JSON.parse(e.data))
     if (S.logs.length > 200) S.logs.shift()
-    if (S.run?.status === 'menyiapkan') { const [r, a] = route(); if (r === 'jalan') { renderJalanShot(); renderJalanSide() } else if (r === 'ringkasan' && a === S.run.scenario) renderRingkasan(a) }
+    if (S.run?.status === 'menyiapkan') { const [r, a] = route(); if (S.jl) { renderPemutarLangsung(); renderInfoLangsung() } else if (r === 'ringkasan' && a === S.run.scenario) renderRingkasan(a) }
   })
   es.addEventListener('riwayat', () => { if (route()[0] === 'riwayat') renderRiwayat(route()[1] ? `${route()[1]}/${route()[2]}` : null) })
   es.addEventListener('scenarios', async () => {
     await loadFiles()
     S.detail = null
-    if (route()[0] !== 'jalan') render()
+    if (!S.jl) render()
   })
   window.addEventListener('hashchange', () => { if (document.querySelector('.app.laci-buka')) laci(false); if (route()[0] !== 'tugas') S.tgLaci = null; render() })
   render()
@@ -2071,7 +2137,7 @@ async function init() {
 
 // ── Pintasan: Spasi, →, T, Ctrl/⌘↩, F, [, Esc. Tidak aktif saat mengetik; Hentikan tanpa pintasan ─
 document.addEventListener('keydown', (ev) => {
-  const aksi = aksiPintasan(dariEvent(ev), { halaman: route()[0], peta: S.peta, fokus: S.fokus, sidebar: !!$('#app-main') && !['jalan', 'laporan', 'kerja'].includes(route()[0]) })
+  const aksi = aksiPintasan(dariEvent(ev), { halaman: S.jl ? 'jalan' : route()[0], peta: false, fokus: S.fokus, sidebar: !!$('#app-main') && !['laporan', 'kerja'].includes(route()[0]) })
   if (!aksi) return
   ev.preventDefault()
   if (aksi === 'jeda-lanjut') togglePause()
@@ -2079,8 +2145,7 @@ document.addEventListener('keydown', (ev) => {
   else if (aksi === 'fokus-temuan') { const t = $('#temuan'); if (t && !t.disabled) t.focus() }
   else if (aksi === 'simpan-temuan') saveFinding()
   else if (aksi === 'fokus-layar') toggleFokus()
-  else if (aksi === 'peta') { if (S.run?.steps?.length) togglePeta() }
-  else if (aksi === 'tutup-peta') togglePeta(false)
+  else if (aksi === 'peta') { if (S.jl) togglePeta() }
   else if (aksi === 'keluar-fokus') toggleFokus(false)
   else if (aksi === 'lepas-isian') ev.target.blur()
   else if (aksi === 'sidebar') { if (layarSempit()) laci(!document.querySelector('.app.laci-buka')); else aturCiut(!S.sb.ciut) }

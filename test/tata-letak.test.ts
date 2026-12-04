@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { type Browser, chromium, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { kartuLangkah, kerangkaRunner } from '../panel/js/komponen.js'
+import { kerangkaLangsung } from '../panel/js/komponen.js'
 import { bertumpuk, kotakCincin, perluGeser, tutupan } from '../panel/js/tata-letak.js'
 
 const kotak = (left: number, top: number, right: number, bottom: number) => ({
@@ -46,111 +46,57 @@ describe('aturan tata letak (murni)', () => {
 const css = ['tokens.css', 'panel.css']
   .map((f) => readFileSync(path.join(import.meta.dirname, '../panel', f), 'utf8'))
   .join('\n')
-const run = {
-  run_id: 'x/1',
-  title: 'Permintaan barang',
-  status: 'jeda',
-  started_at: '2026-11-14T10:00:00Z',
-  from_step: 0,
-  current_step: 1,
-  current_aksi: 0,
-  findings: [],
-  steps: [1, 2, 3].map((n) => ({
-    n,
-    title: `Langkah ${n} dengan judul yang cukup panjang untuk dua baris`,
-    expect: 'Status berubah menjadi Menunggu persetujuan',
-    deskripsi:
-      n === 2
-        ? 'Wati membuka MR berstatus Draf berisi dua Torque Wrench lalu menekan Ajukan.'
-        : null,
-    who_name: 'Putri (Planner)',
-    status: n === 1 ? 'lulus' : n === 2 ? 'berjalan' : 'menunggu',
-    aksi: [{ teks: 'Klik tombol “Ajukan”', status: 'berjalan' }],
-    belakang: false,
-  })),
-}
 
-describe('tata letak runner di browser (1440×900)', () => {
+describe('tata letak mode langsung di browser', () => {
   let browser: Browser
   let page: Page
   beforeAll(async () => {
     browser = await chromium.launch()
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     await page.setContent(
-      `<!doctype html><html><head><style>${css}</style></head><body><div class="page"><div class="win runner"><header class="win-bar" style="height:57px"></header><main class="win-body">${kerangkaRunner()}</main></div></div></body></html>`,
+      `<!doctype html><html><head><style>${css}</style></head><body><div class="page"><div class="win"><main class="win-body">${kerangkaLangsung()}</main></div></div></body></html>`,
     )
-    await page.evaluate((html) => {
-      const side = document.getElementById('rn-side')
-      if (side) side.innerHTML = html
-      document.getElementById('rn-area')?.style.setProperty('--ar', String(1280 / 800))
-    }, kartuLangkah(run))
+    await page.evaluate(() => {
+      document.getElementById('jl-main')?.style.setProperty('--ar', String(1280 / 800))
+      const r = document.getElementById('jl-rincian')
+      if (r) r.innerHTML = '<section class="tn-rincian"><div class="tn-r-isi">isi</div></section>'
+    })
   }, 30_000)
   afterAll(async () => {
     await browser?.close()
   })
 
-  const ukur = () =>
-    page.evaluate(() => {
-      const r = (id: string) => {
-        const b = document.getElementById(id)?.getBoundingClientRect()
-        return b ? { left: b.left, top: b.top, right: b.right, bottom: b.bottom } : null
-      }
-      const panels = [...(document.getElementById('rn-side')?.children ?? [])].map((el) => {
-        const b = el.getBoundingClientRect()
-        return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }
-      })
-      return { shot: r('rn-shot'), note: r('rn-note'), rel: r('rn-rel'), panels }
-    })
+  const kotakEl = (id: string) =>
+    page.evaluate((i) => {
+      const b = document.getElementById(i)?.getBoundingClientRect()
+      return b ? { left: b.left, top: b.top, right: b.right, bottom: b.bottom } : null
+    }, id)
 
-  test('tanpa bingkai jendela tiruan: panel memenuhi viewport, toolbar menempel di tepi atas', async () => {
-    const w = await page.evaluate(() => {
-      const win = document.querySelector('.win') as HTMLElement
-      const bar = document.querySelector('.win-bar') as HTMLElement
-      const b = win.getBoundingClientRect()
-      const cs = getComputedStyle(win)
-      return {
-        rect: [b.left, b.top, b.width, b.height],
-        radius: cs.borderTopLeftRadius,
-        border: cs.borderTopWidth,
-        barTop: bar.getBoundingClientRect().top,
-      }
-    })
-    expect(w.rect).toEqual([0, 0, 1440, 900])
-    expect(w.radius).toBe('0px')
-    expect(w.border).toBe('0px')
-    expect(w.barTop).toBe(0)
-    const html = readFileSync(path.join(import.meta.dirname, '../panel/index.html'), 'utf8')
-    expect(html).not.toContain('class="dots"')
+  test('desktop: pemutar dan rincian berdampingan; temuan di bawah pemutar', async () => {
+    const main = await kotakEl('jl-main')
+    const rin = await kotakEl('jl-rincian')
+    const note = await kotakEl('rn-note')
+    if (!main || !rin || !note) throw new Error('elemen tidak ada')
+    expect(rin.left).toBeGreaterThanOrEqual(main.right - 1)
+    expect(note.top).toBeGreaterThanOrEqual(main.bottom)
   })
 
-  test('baris Catat temuan menempel tepat di bawah screenshot, selebar screenshot', async () => {
-    const { shot, note } = await ukur()
-    if (!shot || !note) throw new Error('elemen tidak ada')
-    expect(note.top - shot.bottom).toBeGreaterThanOrEqual(8)
-    expect(note.top - shot.bottom).toBeLessThanOrEqual(16)
-    expect(Math.abs(note.left - shot.left)).toBeLessThan(1)
-    expect(Math.abs(note.right - shot.right)).toBeLessThan(1)
+  test('layar langsung berada di dalam kotak pemutar dan menjaga rasio', async () => {
+    const shot = await kotakEl('rn-shot')
+    const main = await kotakEl('jl-main')
+    if (!shot || !main) throw new Error('elemen tidak ada')
+    expect(shot.left).toBeGreaterThanOrEqual(main.left - 1)
+    expect(shot.right).toBeLessThanOrEqual(main.right + 1)
+    expect((shot.right - shot.left) / (shot.bottom - shot.top)).toBeCloseTo(1.6, 1)
   })
 
-  test('kartu kanan menutup screenshot paling banyak ±40 px; rel tidak menutup', async () => {
-    const { shot, panels, rel } = await ukur()
-    const t = Math.max(...panels.map((p) => tutupan(shot, p)))
-    expect(t).toBeGreaterThan(0)
-    expect(t).toBeLessThanOrEqual(41)
-    expect(tutupan(shot, rel)).toBe(0)
-  })
-
-  test('sasaran di bawah kartu → screenshot diperkecil, cincin tidak tertutup', async () => {
-    const target = { bbox: { x: 0.9125, y: 0.08, w: 0.0609, h: 0.05 } }
-    const a = await ukur()
-    expect(perluGeser(target, a.shot, a.panels)).toBe(true)
-    await page.evaluate(() => document.getElementById('rn')?.classList.add('geser'))
-    const b = await ukur()
-    expect(perluGeser(target, b.shot, b.panels)).toBe(false)
-    expect(Math.max(...b.panels.map((p) => tutupan(b.shot, p)))).toBe(0)
-    // Baris temuan tetap menempel sesudah digeser.
-    if (!b.shot || !b.note) throw new Error('elemen tidak ada')
-    expect(b.note.top - b.shot.bottom).toBeLessThanOrEqual(16)
-    await page.evaluate(() => document.getElementById('rn')?.classList.remove('geser'))
+  test('ponsel (390 px): rincian bertumpuk di bawah pemutar', async () => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const main = await kotakEl('jl-main')
+    const rin = await kotakEl('jl-rincian')
+    if (!main || !rin) throw new Error('elemen tidak ada')
+    expect(rin.top).toBeGreaterThanOrEqual(main.bottom - 1)
+    const lebar = await page.evaluate(() => document.documentElement.scrollWidth)
+    expect(lebar).toBeLessThanOrEqual(391)
   })
 })
