@@ -1574,9 +1574,10 @@ function bagianDetail(
       ? (k.dilakukan?.length ?? 0) + (k.temuan?.length ?? 0) + (k.keputusan?.length ?? 0)
       : '',
   }
-  return `<details class="kj-detail glass" id="kj-detail" data-kj-detail${terbuka ? ' open' : ''}><summary><b>Detail</b><span class="dim"> · riwayat, temuan, keputusan, kode, data, layar${n.laporan ? ` · ${n.laporan} butir` : ''}</span></summary>
-    <div class="kj-detail-isi"><section class="kj-ringkas" aria-label="Laporan kerja">${kartu}</section>
-    <section class="kj-laporan" id="kj-laporan"><div class="kj-sentinel" id="kj-sentinel" aria-hidden="true"></div>${kepalaLaporanKerja(d, tab, kode)}${isi}</section></div></details>`
+  // Laporan (Layar/Data/Kode/Catatan) selalu tampil; hanya log kerja AI yang dilipat di Detail.
+  return `<section class="kj-laporan" id="kj-laporan"><div class="kj-sentinel" id="kj-sentinel" aria-hidden="true"></div>${kepalaLaporanKerja(d, tab, kode)}${isi}</section>
+    <details class="kj-detail glass" id="kj-detail" data-kj-detail${terbuka ? ' open' : ''}><summary><b>Detail</b><span class="dim"> · riwayat, temuan, keputusan${n.laporan ? ` · ${n.laporan} butir` : ''}</span></summary>
+    <div class="kj-detail-isi"><section class="kj-ringkas" aria-label="Laporan kerja">${kartu}</section></div></details>`
 }
 
 /** Terminal sesi Claude Code (baca-saja): baris dari GET /api/kerja/<KEY>/terminal. */
