@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/node_modules", "!runs", "!.cache", "!patches"]
+    "includes": ["**", "!**/node_modules", "!runs", "!.cache", "!patches", "!.claude"]
   },
   "formatter": {
     "enabled": true,
