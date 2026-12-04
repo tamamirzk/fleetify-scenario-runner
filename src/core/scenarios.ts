@@ -160,6 +160,8 @@ export interface StepInfo {
   /** Bisa dimulai dari sini tanpa data jalan lain. */
   reach: boolean
   belakang: boolean
+  /** Kriteria tiket yang dibuktikan langkah ini (`FMS-266#3`); tidak ada bila tak diisi. */
+  membuktikan?: string[]
 }
 
 export const stepInfo = (s: Langkah, i: number): StepInfo => ({
@@ -172,6 +174,7 @@ export const stepInfo = (s: Langkah, i: number): StepInfo => ({
   who_name: s.sebagai ? personaName(s.sebagai) : null,
   reach: !!s.capai,
   belakang: !!s.diBelakangLayar,
+  ...(s.membuktikan ? { membuktikan: s.membuktikan } : {}),
 })
 
 /** Urutan dalam grup: alur lurus, lalu belok menurut langkah beloknya, lalu skenario lepas. */

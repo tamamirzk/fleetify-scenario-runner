@@ -203,6 +203,7 @@
       "deskripsi": "Biaya aktual unit mencatat pengeluaran stok Oli Mesin dari MR Order manual: kategori Sparepart, sumber Pergerakan stok, senilai 5 liter x HPP Rp 55.000. Fuel Filter beli lokal tidak keluar gudang sehingga tidak ikut.",
       "sebagai": "mbl.superintendent",
       "harusTerlihat": "Riwayat Biaya unit memuat entri Sparepart dari Pergerakan stok senilai Rp 275.000",
+      "membuktikan": ["FMS-267#1"],
       "capai": [
         {
           "api": "spk-manual-maju",
